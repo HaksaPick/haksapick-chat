@@ -1,0 +1,35 @@
+name: B-only checks
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  transfer-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test B-only export allowlist
+        run: python -m unittest discover -s scripts -p 'test_*.py' -v
+
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Poetry
+        run: python -m pip install poetry
+      - name: Test B Core (no Claude key)
+        working-directory: core
+        run: |
+          poetry install --no-interaction
+          poetry run pytest tests -q
