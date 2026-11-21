@@ -208,7 +208,8 @@ class CoreHttpRoundTripTest {
         for (String phrase : List.of("upstream-401", "upstream-422", "upstream-503", "invalid-json")) {
             String owner = "wire-" + UUID.randomUUID();
             mvc.perform(message(owner, phrase))
-                    .andExpect(status().is5xxServerError());
+                    .andExpect(phrase.equals("upstream-422") || phrase.equals("invalid-json")
+                            ? status().isBadGateway() : status().isServiceUnavailable());
             mvc.perform(user(get(API + "/preferences"), owner))
                     .andExpect(jsonPath("$.confirmed_preferences.conditions", hasSize(0)));
         }
