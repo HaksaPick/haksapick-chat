@@ -1,0 +1,50 @@
+package com.haksapick.chat;
+
+import com.haksapick.chat.ChatContract.*;
+import jakarta.validation.Valid;
+import java.util.Map;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+/** The authenticated JWT subject, never user text or Core output, determines ownership. */
+@RestController
+@RequestMapping("/api/tools/haksapick")
+public class ChatController {
+    private final PreferenceService preferences;
+    private final ChatService chat;
+
+    public ChatController(PreferenceService preferences, ChatService chat) {
+        this.preferences = preferences;
+        this.chat = chat;
+    }
+
+    private String owner(Jwt jwt) {
+        String subject = jwt == null ? null : jwt.getSubject();
+        if (subject == null || subject.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        return subject;
+    }
+
+    @GetMapping("/preferences")
+    public Snapshot preferences(@AuthenticationPrincipal Jwt jwt) {
+        return preferences.read(owner(jwt));
+    }
+
+    @PostMapping("/chat")
+    public Reply chat(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Message message) {
+        return chat.send(owner(jwt), message);
+    }
+
+    @PostMapping("/proposals/{proposalId}/approve")
+    public Snapshot approve(@AuthenticationPrincipal Jwt jwt, @PathVariable String proposalId) {
+        return preferences.approve(owner(jwt), proposalId);
+    }
+
+    @PostMapping("/proposals/{proposalId}/cancel")
+    public Map<String, String> cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable String proposalId) {
+        preferences.cancel(owner(jwt), proposalId);
+        return Map.of("status", "cancelled");
+    }
+}
