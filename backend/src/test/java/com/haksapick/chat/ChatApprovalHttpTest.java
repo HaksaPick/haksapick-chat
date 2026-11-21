@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class ChatApprovalHttpTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
+    @Autowired ProposalRepository proposals;
     @MockBean CoreInterpreter core;
 
     private static final String ROOT = "/api/tools/haksapick";
@@ -154,5 +155,70 @@ class ChatApprovalHttpTest {
                 .andExpect(jsonPath("$.decision").value("no_change"));
         mvc.perform(authenticated(get(ROOT + "/preferences"), user))
                 .andExpect(jsonPath("$.preference_version").value(0));
+    }
+
+    @Test
+    void expiredProposalCannotBeApplied() throws Exception {
+        String owner = newUser();
+        String id = UUID.randomUUID().toString();
+        String serialized = mapper.writeValueAsString(List.of(new Operation("add", null,
+                new Draft("notices", "include", "preferred", "장학금"))));
+        proposals.saveAndFlush(new PendingProposal(id, owner, 0, serialized,
+                java.time.Instant.now().minusSeconds(60)));
+        mvc.perform(authenticated(post(ROOT + "/proposals/" + id + "/approve"), owner))
+                .andExpect(status().isGone());
+        mvc.perform(authenticated(get(ROOT + "/preferences"), owner))
+                .andExpect(jsonPath("$.confirmed_preferences.conditions", hasSize(0)));
+    }
+
+    @Test
+    void multipleIncludeExcludeChangesAreAtomicAtApproval() throws Exception {
+        String user = newUser();
+        when(core.interpret(any())).thenReturn(new CoreReply("propose", "포함과 제외 조건을 적용할까요?",
+                List.of(
+                    new Operation("add", null, new Draft("notices", "include", "preferred", "현장실습")),
+                    new Operation("add", null, new Draft("notices", "exclude", "required", "국가장학금"))
+                ), null, "trace-3"));
+        String response = mvc.perform(send(user, "현장실습은 포함하고 국가장학금은 제외"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String id = mapper.readTree(response).path("proposal_id").asText();
+        mvc.perform(authenticated(get(ROOT + "/preferences"), user))
+                .andExpect(jsonPath("$.confirmed_preferences.conditions", hasSize(0)));
+        mvc.perform(authenticated(post(ROOT + "/proposals/" + id + "/approve"), user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.confirmed_preferences.conditions", hasSize(2)))
+                .andExpect(jsonPath("$.confirmed_preferences.conditions[1].polarity").value("exclude"));
+    }
+
+    @Test
+    void updateAndRemoveRequireExistingOwnerScopedConditionId() throws Exception {
+        String user = newUser();
+        String initialId = staged(user, "장학금");
+        String result = mvc.perform(authenticated(post(ROOT + "/proposals/" + initialId + "/approve"), user))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String conditionId = mapper.readTree(result).path("confirmed_preferences").path("conditions")
+                .get(0).path("condition_id").asText();
+
+        when(core.interpret(any())).thenReturn(new CoreReply("propose", "기존 조건을 수정할까요?",
+                List.of(new Operation("update", conditionId,
+                        new Draft("notices", "exclude", "required", "국가장학금"))), null, "trace-4"));
+        String update = mvc.perform(send(user, "기존 장학금 조건을 국가장학금 제외로 수정"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String updatedProposalId = mapper.readTree(update).path("proposal_id").asText();
+        mvc.perform(authenticated(post(ROOT + "/proposals/" + updatedProposalId + "/approve"), user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.confirmed_preferences.conditions[0].condition_id").value(conditionId))
+                .andExpect(jsonPath("$.confirmed_preferences.conditions[0].polarity").value("exclude"))
+                .andExpect(jsonPath("$.preference_version").value(2));
+
+        when(core.interpret(any())).thenReturn(new CoreReply("propose", "조건 삭제 제안",
+                List.of(new Operation("remove", conditionId, null)), null, "trace-5"));
+        String remove = mvc.perform(send(user, "이 조건 삭제해줘"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String removeId = mapper.readTree(remove).path("proposal_id").asText();
+        mvc.perform(authenticated(post(ROOT + "/proposals/" + removeId + "/approve"), user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.confirmed_preferences.conditions", hasSize(0)))
+                .andExpect(jsonPath("$.preference_version").value(3));
     }
 }
