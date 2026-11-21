@@ -15,17 +15,17 @@ public final class ChatValidation {
 
     static void validateTurnHistory(List<Turn> turns) {
         if (turns == null) return;
-        if (turns.size() > 12) bad();
+        if (turns.size() > 12) badUser();
         for (Turn turn : turns) {
             if (turn == null || !("user".equals(turn.role()) || "assistant".equals(turn.role()))
-                    || !text(turn.content(), 2000)) bad();
+                    || !text(turn.content(), 2000)) badUser();
         }
     }
 
     private static void draft(Draft c) {
         if (c == null || !text(c.scope(), 80) || !text(c.text(), 300)
-                || !!("include".equals(c.polarity()) || "exclude".equals(c.polarity()))
-                || !!("preferred".equals(c.strength()) || "required".equals(c.strength()))) bad();
+                || !("include".equals(c.polarity()) || "exclude".equals(c.polarity()))
+                || !("preferred".equals(c.strength()) || "required".equals(c.strength()))) bad();
     }
 
     static void validateCore(CoreReply reply, Snapshot snapshot) {
@@ -56,6 +56,8 @@ public final class ChatValidation {
             } else bad();
         }
     }
+
+    private static void badUser() { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_chat_history"); }
 
     private static void bad() { throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "invalid_core_output"); }
 }
