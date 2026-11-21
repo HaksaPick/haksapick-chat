@@ -5,9 +5,9 @@
 ## 무엇을 개발하나?
 
 - **대화 설정:** 사용자 ↔ Claude Haiku (LangChain), 추가 질문·조건 변경 분기 (LangGraph)
-- **사용자 승인:** 변경안 제안과 확정 설정을 분리. Spring Backend가 인증·소유권·버전·중복 승인·DB 저장을 책임짐 (후속 구현)
+- **사용자 승인:** B 저장소의 개발용 Spring Backend에서 소유권·설정 버전·중복 승인 검증 및 JPA 저장을 1차 구현하고 HTTP 테스트를 추가했습니다. 메인 서비스 인증·운영 DB 통합은 미완료입니다.
 - **공지 개인화:** A 파트의 공지 입력을 변환하고 후보 검색, 의미 분석, 최종 추천 정책을 독립 모듈로 구현 (후속 구현)
-- **채팅 UI:** [메인 저장소](https://github.com/HaksaPick/haksapick)의 기존 '관심 조건' 페이지를 **채팅** 화면으로 변경할 B 전용 컴포넌트 개발 (후속 구현)
+- **채팅 UI:** 독립 React 컴포넌트와 시연용 Mock 화면을 구현했습니다. 메인 서비스의 '관심 조건'→'채팅' 메뉴 변경 및 실제 인증 연동은 아직 진행하지 않았습니다.
 
 ## 기존 개발 자료 — 모두 이 저장소에 보관
 
@@ -42,7 +42,7 @@ python quality/checks/verify.py
 python -m unittest discover -s quality/tests -p 'test_*.py' -v
 ```
 
-GitHub Actions에는 원본 `Quality Gate`와 B 저장소 전용 `B-only checks`가 있습니다. 프로젝트 특성상 기존 `backend/`와 `frontend/`가 없는 동안에는 그 기능 테스트는 건너뛸 수 있으므로, **실행된 테스트와 미구현 영역을 구별**합니다.
+GitHub Actions의 `Quality Gate`는 현재 Core·Frontend·Backend 실제 테스트를 실행합니다. B 저장소 전용 `B-only checks`도 유지합니다. Mock 기반 테스트 통과는 운영 인증·DB·Claude E2E 검증 완료를 뜻하지 않습니다.
 
 ## 메인과 분리해 작업하는 방법
 

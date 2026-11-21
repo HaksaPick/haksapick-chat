@@ -16,3 +16,8 @@ build/
 *.key
 *.log
 .DS_Store
+
+# Standalone Backend local-only H2/JPA state
+backend/data/
+*.mv.db
+*.trace.db
