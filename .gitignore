@@ -1,0 +1,18 @@
+# Local-only mirror of selected main-repository code: NEVER commit it.
+.local-reference/
+# Dependencies, builds and secrets
+__pycache__/
+.pytest_cache/
+.venv/
+node_modules/
+dist/
+build/
+.gradle/
+.env
+.env.*
+*.db
+*.db-*
+*.pem
+*.key
+*.log
+.DS_Store
