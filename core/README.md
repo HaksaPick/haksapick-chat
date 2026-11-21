@@ -38,6 +38,61 @@ curl -X POST http://127.0.0.1:8000/internal/haksapick/interpret \
 
 **테스트는 Claude API 키가 필요 없습니다.** `tests/test_dialogue.py`는 Mock 의도 결과로 실제 LangGraph 분기를 검증하고 기본 Python 대체 실행도 같은 계약으로 검증합니다. `tests/test_api.py`는 내부 인증/실패 응답을 확인합니다.
 
+
+## 개발용 Mock Core HTTP 서버 (이번 모듈)
+
+**목적:** 실제 Claude 키나 비용 없이 Spring Backend의 **실제 HTTP 호출 형식**을 점검합니다.
+기존 app.main:app은 실제 Claude 어댑터를 사용하고, 이번에 추가한 app.dev_mock:create_dev_app은 개발 전용입니다.
+Mock은 언어모델이 아닙니다. 현장실습·장학금·인턴 등 한정된 시나리오만 고정 응답으로 처리합니다.
+
+Windows PowerShell에서 core 폴더로 이동해 실행:
+
+~~~powershell
+cd core
+$env:HAKSAPICK_ENABLE_DEV_MOCK = "1"
+$env:HAKSAPICK_CORE_INTERNAL_TOKEN = "local-only-change-before-real-testing"
+poetry install
+poetry run uvicorn app.dev_mock:create_dev_app --factory --host 127.0.0.1 --port 8000
+~~~
+
+별도의 PowerShell 창에서 HTTP 호출을 확인:
+
+~~~powershell
+$body = @{
+    message = "현장실습 모집은 포함하고 국가장학금 신청 안내는 제외해줘"
+    preference_version = 0
+    confirmed_preferences = @{ conditions = @() }
+    recent_history = @()
+    trace_id = "manual-local-1"
+} | ConvertTo-Json -Depth 6
+
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/internal/haksapick/interpret" -ContentType "application/json; charset=utf-8" -Headers @{ "X-HaksaPick-Internal-Token" = "local-only-change-before-real-testing" } -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+~~~
+
+응답은 decision, assistant_message, proposed_changes, clarification, trace_id 필드로 구성됩니다.
+**proposal_id는 Core가 발급하지 않습니다.** Backend가 인증 사용자·확정 버전·변경안 소유권을 확인하고 생성합니다.
+Core는 확정 조건을 저장하거나 승인하지 않습니다.
+
+### 안전 경계
+
+- HAKSAPICK_ENABLE_DEV_MOCK=1, HAKSAPICK_CORE_INTERNAL_TOKEN이 모두 없으면 서버를 시작하지 않습니다.
+- 원격 클라이언트는 403으로 차단합니다. 반드시 127.0.0.1에 바인딩하고 운영 배포에 사용하지 마세요.
+- 내부 토큰이 잘못되면 401, 요청 형식이 잘못되면 422입니다.
+- 만료·사용자 소유권·DB 반영·중복 승인 방어는 **Spring Backend의 책임**입니다.
+- 이 Demo는 실제 NLP 추출 정확도나 Claude API의 안정성을 입증하지 않습니다.
+- ANTHROPIC_API_KEY와 HAKSAPICK_CLAUDE_MODEL 환경변수가 필요하지 않습니다.
+
+### Mock Core 계약 테스트
+
+~~~powershell
+cd core
+poetry run pytest tests/test_dev_mock.py -q
+poetry run pytest tests -q
+~~~
+
+이 테스트는 FastAPI 경로, 내부 토큰, 루프백 제한, 구조화 JSON, ask/propose/no_change, 삭제 ID, 불법 입력 거절을 검증합니다.
+ASGI TestClient 기반이며 Spring·Claude와 실제 네트워크를 사용하지 않습니다. Spring→Core 실전 통합은 다음 모듈에서 진행합니다.
+
 ## 다음 구현 경계
 
 1. Backend의 사용자 인증·소유권·변경안 보관 및 승인 트랜잭션
