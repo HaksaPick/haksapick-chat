@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CHAT_BASE, createHttpChatGateway, parseChatResponse, parsePreferences } from './chatApi.ts';
+
+const data = (value: unknown) => new Response(JSON.stringify({ data: value }), {
+  status: 200, headers: { 'Content-Type': 'application/json' },
+});
+const proposal = {
+  decision: 'propose', assistant_message: '이대로 변경할까요?', clarification: null,
+  proposal_id: 'proposal-1', base_preference_version: 3,
+  proposed_changes: [{ operation: 'add', condition: {
+    scope: 'notices', polarity: 'exclude', strength: 'required', text: '국가장학금',
+  } }],
+};
+const snapshot = { preference_version: 3, confirmed_preferences: { conditions: [] } };
+
+test('requires Backend-generated ID and version before an approval is displayable', () => {
+  assert.equal(parseChatResponse(proposal).proposal_id, 'proposal-1');
+  assert.throws(() => parseChatResponse({ ...proposal, proposal_id: undefined }), /변경안 ID/);
+  assert.throws(() => parseChatResponse({ ...proposal, base_preference_version: -1 }), /변경안 ID/);
+});
+test('rejects contradictory or malicious model responses', () => {
+  assert.throws(() => parseChatResponse({ ...proposal, decision: 'ask', clarification: '어떤 걸?' }), /질문/);
+  assert.throws(() => parseChatResponse({ ...proposal, decision: 'no_change' }), /일반 대화/);
+  assert.throws(() => parseChatResponse({ ...proposal, proposed_changes: [{ operation: 'remove', target_condition_id: '' }] }), /형식/);
+  assert.throws(() => parseChatResponse({ ...proposal, proposed_changes: [{ operation: 'inject', condition: {} }] }), /형식/);
+});
+test('a malformed saved preference response is never treated as empty successful state', () => {
+  assert.deepEqual(parsePreferences(snapshot), { preference_version: 3, conditions: [] });
+  assert.throws(() => parsePreferences({ preference_version: 0, confirmed_preferences: {} }), /형식/);
+  assert.throws(() => parsePreferences({ preference_version: '0', confirmed_preferences: { conditions: [] } }), /형식/);
+});
+test('sends through authenticated Backend request adapter only', async () => {
+  const calls: Array<{ url: string; options: RequestInit | undefined }> = [];
+  const request = async (url: string, options?: RequestInit) => { calls.push({ url, options }); return data(proposal); };
+  const gateway = createHttpChatGateway({
+    requestApi: request, unwrap: body => (body as { data: unknown }).data,
+  });
+  assert.equal((await gateway.send('국가장학금 제외해줘', [{ role: 'user', content: '안녕' }])).decision, 'propose');
+  assert.equal(calls[0].url, CHAT_BASE + '/chat');
+  assert.equal(calls[0].options?.method, 'POST');
+  assert.deepEqual(JSON.parse(String(calls[0].options?.body)), {
+    message: '국가장학금 제외해줘', recent_history: [{ role: 'user', content: '안녕' }],
+  });
+});
+test('approve sends proposal ID only, without trusting client operations', async () => {
+  const calls: Array<{ url: string; options: RequestInit | undefined }> = [];
+  const request = async (url: string, options?: RequestInit) => { calls.push({ url, options }); return data({ ok: true }); };
+  const gateway = createHttpChatGateway({ requestApi: request, unwrap: body => (body as { data: unknown }).data });
+  await gateway.approve('abc/def');
+  assert.equal(calls[0].url, CHAT_BASE + '/proposals/abc%2Fdef/approve');
+  assert.equal(calls[0].options?.method, 'POST');
+  assert.equal(calls[0].options?.body, undefined);
+});
+test('404/409 Backend errors cannot be represented as successful approvals', async () => {
+  for (const [status, pattern] of [[404, /아직 연결/], [409, /버전/]] as const) {
+    const gateway = createHttpChatGateway({
+      requestApi: async () => new Response(null, { status }), unwrap: body => body,
+    });
+    await assert.rejects(gateway.approve('proposal-1'), pattern);
+  }
+});
+test('rejects oversized/empty input before any network request', async () => {
+  let calls = 0;
+  const gateway = createHttpChatGateway({
+    requestApi: async () => { calls++; return data({}); }, unwrap: body => body,
+  });
+  await assert.rejects(gateway.send(' ', []), /메시지/);
+  await assert.rejects(gateway.send('x'.repeat(2001), []), /메시지/);
+  assert.equal(calls, 0);
+});

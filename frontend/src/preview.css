@@ -1,0 +1,12 @@
+:root{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-synthesis:none;color:#1c2940;background:#f6f8fc}
+*{box-sizing:border-box}body{margin:0}button,textarea{font:inherit}
+.hp-preview{min-height:100vh;display:flex;flex-direction:column}
+.hp-preview-header{display:flex;align-items:center;justify-content:space-between;background:#fff;padding:15px 30px;border-bottom:1px solid #e7eaf1}
+.hp-preview-brand{display:flex;align-items:center;gap:10px;font-size:18px;line-height:1.25}
+.hp-preview-brand small{display:block;color:#748096;font-size:11px;font-weight:400;margin-top:2px}
+.hp-preview-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:#fff;background:#3d51ba;font-size:16px}
+.hp-preview-nav{display:flex;align-items:center;gap:20px;font-size:13px;color:#5d6b84}
+.hp-preview-nav strong{color:#3d51ba;border-radius:10px;padding:11px 17px;background:#edf0fc;font-weight:600}
+.hp-preview-content{flex:1;padding:28px 24px 40px}
+.hp-preview-footer{color:#78869b;text-align:center;border-top:1px solid #e7eaf1;background:#fff;font-size:11px;padding:18px}
+@media(max-width:650px){.hp-preview-header{padding:16px;align-items:start;flex-direction:column;gap:16px}.hp-preview-nav{width:100%;justify-content:space-between;gap:5px}.hp-preview-content{padding:18px 12px 28px}}
