@@ -32,6 +32,62 @@ CI는 GitHub Quality Gate의 backend-tests 작업에서 동일한 JUnit 테스�
 
 서비스 실행에는 환경변수 B_JWT_ISSUER, B_JWT_AUDIENCE, B_JWT_JWKS_URI, B_CORE_URL, HAKSAPICK_CORE_INTERNAL_TOKEN과 별도 승인된 DB 설정이 필요합니다. 저장소에 토큰 실값을 커밋하지 않습니다.
 
+## Spring Backend ↔ Core HTTP 계약 검증
+
+이번 변경은 **Backend만** 수정하며 Python Core 구현 및 Frontend 파일을 변경하지 않습니다.
+
+### 기본 회귀 테스트 — 별도 Python 서버 없이 자동 실행
+
+~~~powershell
+cd backend
+.\gradlew.bat test
+~~~
+
+- `CoreHttpRoundTripTest`는 로컬 임시 포트에 HTTP 서버를 띄웁니다. 실제 `HttpCoreInterpreter`를 통해 전송하므로 Java의 CoreInterpreter Mock을 사용하지 않습니다.
+- 실제 JSON, 내부 토큰 헤더, 최근 대화 및 확정 조건 전송, 변경안 생성과 승인 후 DB 적용을 검사합니다.
+- 비인증 접근, ask/no_change, 잘못된 연산, 인증 실패/422/503/잘못된 JSON을 검사하고 확정 설정 불변을 확인합니다.
+- **중요:** 이 임시 서버는 JUnit의 테스트 서버이지 Python FastAPI 프로세스가 아닙니다. 기본 CI 성공만으로 실제 Python 통합을 검증했다고 주장하지 않습니다.
+
+### 실제 Python FastAPI Mock을 사용하는 선택적 네트워크 테스트
+
+아래는 Windows PowerShell에서 Core와 Backend를 별도 터미널로 실행하는 방법입니다.
+Mock Core는 로컬 전용이며 실제 Claude API나 사용자 DB에 접근하지 않습니다.
+
+**PowerShell 터미널 A — Core 서버 실행**
+
+~~~powershell
+cd "C:\Users\hi\Desktop\projects_2026\haksapick-chat\core"
+$env:HAKSAPICK_ENABLE_DEV_MOCK = "1"
+$env:HAKSAPICK_CORE_INTERNAL_TOKEN = "local-test-secret-use-only-on-your-pc"
+poetry install
+poetry run uvicorn app.dev_mock:create_dev_app --factory --host 127.0.0.1 --port 8000
+~~~
+
+**PowerShell 터미널 B — Spring Backend에서 실제 FastAPI로 HTTP 요청**
+
+~~~powershell
+cd "C:\Users\hi\Desktop\projects_2026\haksapick-chat\backend"
+$env:B_TEST_CORE_URL = "http://127.0.0.1:8000/internal/haksapick/interpret"
+$env:B_TEST_CORE_TOKEN = "local-test-secret-use-only-on-your-pc"
+.\gradlew.bat test --tests "com.haksapick.chat.RealCoreHttpContractTest" --rerun-tasks
+~~~
+
+이 테스트는 `MockMvc`로 Spring 채팅 API를 호출하고, **실제 RestClient → FastAPI Mock Core 서버**로 요청을 보낸 다음, 제안·별도 승인·확정 조건 조회 및 ask/no_change 처리를 확인합니다.
+실제 Claude를 호출하지 않습니다. Gradle 테스트용 H2 인메모리 DB를 사용하며 운영 DB에는 접근하지 않습니다.
+
+`B_TEST_CORE_URL`이 없으면 `RealCoreHttpContractTest`는 **명시적으로 건너뜁니다(활성화된 실제 Core 통합 테스트 아님)**. 이 테스트는 이 값이 설정됐을 때만 실행됩니다.
+Core 서버의 토큰과 `B_TEST_CORE_TOKEN`은 일치해야 하고 외부 서버로 테스트하면 안 됩니다. 토큰 값을 GitHub에 커밋하지 마세요.
+
+### HTTP 실패 응답
+
+| Core 문제 | Spring 응답 |
+|---|---|
+| Core 요청이 잘못됐다는 400/422, 잘못된 JSON | 502 Bad Gateway (계약 불일치) |
+| Core 인증 실패 401, 서비스 503, 네트워크 연결 실패/타임아웃 | 503 Service Unavailable |
+| 잘못된 Core 조건 변경 명령 | 502 Bad Gateway (변경안 저장 안 함) |
+
+정상 Core 응답은 **확정 조건을 직접 변경하지 않으며**, 별도 Backend 승인 API에서만 DB를 갱신합니다.
+운영 환경에서는 별도 인증, DB 마이그레이션, 로그/모니터링 및 API 래퍼 합의가 필요합니다.
 ## 다음 단계
 
 1. UI에 인증된 requestApi/host response unwrap 연결 (실제 메인 통합 브랜치에서)
