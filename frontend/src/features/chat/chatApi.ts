@@ -1,0 +1,125 @@
+/** B-owned provisional FE/Backend contract. Browser never directly invokes Core or Claude. */
+export type RequestApi = (url: string, options?: RequestInit) => Promise<Response>;
+export type ResponseUnwrapper = (body: unknown) => unknown;
+
+export type Condition = {
+  condition_id: string; scope: string; polarity: 'include' | 'exclude';
+  strength: 'preferred' | 'required'; text: string;
+};
+export type ConditionDraft = Omit<Condition, 'condition_id'>;
+export type ChangeOperation =
+  | { operation: 'add'; target_condition_id?: null; condition: ConditionDraft }
+  | { operation: 'update'; target_condition_id: string; condition: ConditionDraft }
+  | { operation: 'remove'; target_condition_id: string; condition?: null };
+export type ConfirmedSnapshot = { preference_version: number; conditions: Condition[] };
+export type ChatTurn = { role: 'user' | 'assistant'; content: string };
+export type ChatResponse = {
+  decision: 'ask' | 'propose' | 'no_change';
+  assistant_message: string;
+  clarification: string | null;
+  proposed_changes: ChangeOperation[];
+  proposal_id?: string;
+  base_preference_version?: number;
+};
+export interface ChatGateway {
+  getPreferences(signal?: AbortSignal): Promise<ConfirmedSnapshot>;
+  send(message: string, history: ChatTurn[], signal?: AbortSignal): Promise<ChatResponse>;
+  approve(proposalId: string, signal?: AbortSignal): Promise<void>;
+  cancel(proposalId: string, signal?: AbortSignal): Promise<void>;
+}
+export const CHAT_BASE = '/api/tools/haksapick'; // provisional until B/C integration
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function nonempty(value: unknown, max = 2000): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+}
+function version(value: unknown): value is number {
+  return Number.isSafeInteger(value) && typeof value === 'number' && value >= 0;
+}
+function conditionDraft(value: unknown): value is ConditionDraft {
+  return record(value) && nonempty(value.text, 300) && nonempty(value.scope, 80)
+    && (value.polarity === 'include' || value.polarity === 'exclude')
+    && (value.strength === 'preferred' || value.strength === 'required');
+}
+function changeOperation(value: unknown): value is ChangeOperation {
+  if (!record(value)) return false;
+  if (value.operation === 'add') return value.target_condition_id == null && conditionDraft(value.condition);
+  if (value.operation === 'update') return nonempty(value.target_condition_id, 128) && conditionDraft(value.condition);
+  if (value.operation === 'remove') return nonempty(value.target_condition_id, 128) && value.condition == null;
+  return false;
+}
+export function parsePreferences(value: unknown): ConfirmedSnapshot {
+  if (!record(value) || !version(value.preference_version) || !record(value.confirmed_preferences)
+    || !Array.isArray(value.confirmed_preferences.conditions) || value.confirmed_preferences.conditions.length > 100
+    || !value.confirmed_preferences.conditions.every(c => record(c) && nonempty(c.condition_id, 128) && conditionDraft(c))) {
+    throw Error('확정 조건 응답 형식이 올바르지 않습니다.');
+  }
+  return { preference_version: value.preference_version,
+    conditions: value.confirmed_preferences.conditions as Condition[] };
+}
+export function parseChatResponse(value: unknown): ChatResponse {
+  if (!record(value) || !['ask', 'propose', 'no_change'].includes(String(value.decision))
+    || !nonempty(value.assistant_message) || !Array.isArray(value.proposed_changes)
+    || value.proposed_changes.length > 8 || !value.proposed_changes.every(changeOperation)) {
+    throw Error('채팅 응답 형식이 올바르지 않습니다.');
+  }
+  const changes = value.proposed_changes as ChangeOperation[];
+  if (value.decision === 'propose') {
+    if (!changes.length || !nonempty(value.proposal_id, 128) || !version(value.base_preference_version)
+      || value.clarification != null) throw Error('승인 가능한 변경안 ID 또는 기준 버전이 없습니다.');
+  } else if (value.decision === 'ask') {
+    if (changes.length || !nonempty(value.clarification, 500)) throw Error('추가 질문 응답이 올바르지 않습니다.');
+  } else if (changes.length || value.clarification != null) {
+    throw Error('일반 대화 응답에 잘못된 변경안이 포함됐습니다.');
+  }
+  return {
+    decision: value.decision as ChatResponse['decision'],
+    assistant_message: value.assistant_message,
+    clarification: typeof value.clarification === 'string' ? value.clarification : null,
+    proposed_changes: changes,
+    ...(value.decision === 'propose' ? {
+      proposal_id: value.proposal_id as string, base_preference_version: value.base_preference_version as number,
+    } : {}),
+  };
+}
+/** Request must be supplied by the host auth session; unwrap must follow host CommonResponse. */
+export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE }: {
+  requestApi: RequestApi; unwrap: ResponseUnwrapper; basePath?: string;
+}): ChatGateway {
+  async function request(path: string, method: 'GET' | 'POST', data?: unknown, signal?: AbortSignal): Promise<unknown> {
+    const response = await requestApi(basePath + path, {
+      method, signal,
+      ...(data === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 409) throw Error('관심 조건 버전이 변경됐어요. 최신 조건을 다시 확인해 주세요.');
+      if (response.status === 404 || response.status === 501) throw Error('채팅 API가 아직 연결되지 않았습니다.');
+      throw Error('서버 요청에 실패했습니다. 잠시 후 다시 확인해 주세요.');
+    }
+    const body: unknown = await response.json();
+    return unwrap(body);
+  }
+  return {
+    async getPreferences(signal) { return parsePreferences(await request('/preferences', 'GET', undefined, signal)); },
+    async send(message, history, signal) {
+      if (!nonempty(message)) throw Error('메시지는 1~2,000자 이내로 입력해 주세요.');
+      const turns = history.slice(-12);
+      if (!turns.every(t => ['user', 'assistant'].includes(t.role) && nonempty(t.content))) {
+        throw Error('전달할 대화 기록이 올바르지 않습니다.');
+      }
+      return parseChatResponse(await request('/chat', 'POST',
+        { message, recent_history: turns }, signal));
+    },
+    async approve(proposalId, signal) {
+      if (!nonempty(proposalId, 128)) throw Error('승인할 변경안 ID가 올바르지 않습니다.');
+      await request('/proposals/' + encodeURIComponent(proposalId) + '/approve', 'POST', undefined, signal);
+    },
+    async cancel(proposalId, signal) {
+      if (!nonempty(proposalId, 128)) throw Error('취소할 변경안 ID가 올바르지 않습니다.');
+      await request('/proposals/' + encodeURIComponent(proposalId) + '/cancel', 'POST', undefined, signal);
+    },
+  };
+}
