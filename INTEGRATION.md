@@ -26,9 +26,9 @@ Windows PowerShell:
 ## 2. B에서 작성할 코드
 
 - Python AI Core: core/app/, core/tests/, core/pyproject.toml
-- B 전용 UI: frontend/src/features/chat/ (추후 추가)
-- B 전용 Spring Backend: backend/src/main/java/com/haksapick/chat/ (추후 추가)
-- B 전용 Spring 테스트: backend/src/test/java/com/haksapick/chat/ (추후 추가)
+- B 전용 UI: frontend/src/features/chat/ (구현 완료, 메인 통합 전)
+- B 전용 Spring Backend: backend/src/main/java/com/haksapick/chat/ (개발용 구현 및 Mock HTTP 검증, 운영 통합 전)
+- B 전용 Spring 테스트: backend/src/test/java/com/haksapick/chat/ (JUnit HTTP 회귀 테스트 추가)
 
 이 저장소의 CI / 개인화 연구 문서 / 작업 도구는 B 저장소에만 남깁니다. 기존 메인 문서·검증 체계와 자동 병합하지 않습니다.
 
@@ -39,7 +39,7 @@ Windows PowerShell:
 3. B 모듈에서 통합에 필요한 실제 코드·테스트 파일만 해당 경로로 복사합니다.
 4. **복사한 경로**를 다음 검사기로 검증합니다.
 
-    python ../haksapick-chat/scripts/verify_integration_scope.py core/app/main.py frontend/src/features/chat/ChatPage.tsx
+    python ../haksapick-chat/scripts/verify_integration_scope.py core/app/main.py frontend/src/features/chat/ChatPanel.tsx
 
 브랜치 전체의 커밋된 변경을 검사할 때:
 
