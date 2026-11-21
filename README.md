@@ -25,6 +25,7 @@
 | 원래의 문서/구조 검사 체계 | [quality/README.md](quality/README.md), [quality/policies.json](quality/policies.json) |
 | 기존 GitHub Actions 품질 검사 | [.github/workflows/quality-gate.yml](.github/workflows/quality-gate.yml) |
 | 원본 저장소 README 보존본 | [archive/HyunKN-HaksaPick-README.md](archive/HyunKN-HaksaPick-README.md) |
+| 메인 쪽에서 작업했던 미병합 채팅 API 초안 | [archive/unmerged-chat-ui-experiment](archive/unmerged-chat-ui-experiment/README.md) (실행 불가 참고용) |
 
 원래 Core 구현과 테스트는 `core/`에 있으며, [실행 방법](core/README.md)을 참조하세요. **이전된 문서의 설계·가정은 구현 완료를 뜻하지 않습니다.**
 
