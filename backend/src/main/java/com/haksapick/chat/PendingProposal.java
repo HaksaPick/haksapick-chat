@@ -4,13 +4,13 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 @Entity
-@Table(name = "b_pending_proposal", indexes = @Index(name = "idx_b_proposal_owner", columnList = "ownerId"))
+@Table(name = "b_pending_proposal", indexes = @Index(name = "idx_b_proposal_owner", columnList = "owner_id"))
 public class PendingProposal {
     public enum Status { PENDING, APPLIED, CANCELLED }
     @Id
     @Column(length = 64)
     private String id;
-    @Column(nullable = false, length = 255)
+    @Column(name = "owner_id", nullable = false, length = 255)
     private String ownerId;
     @Column(nullable = false)
     private long baseVersion;
