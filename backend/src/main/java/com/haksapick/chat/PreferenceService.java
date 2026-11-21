@@ -20,6 +20,7 @@ public class PreferenceService {
     private final ObjectMapper json;
     private final Clock clock;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public PreferenceService(PreferenceRepository preferences, ProposalRepository proposals, ObjectMapper json) {
         this(preferences, proposals, json, Clock.systemUTC());
     }
