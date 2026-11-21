@@ -8,6 +8,8 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
@@ -38,9 +40,20 @@ public class HttpCoreInterpreter implements CoreInterpreter {
                     .body(request).retrieve().body(CoreReply.class);
             if (reply == null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "empty_core_response");
             return reply;
-        } catch (RestClientException ex) {
-            // Never expose input texts, provider exceptions, tokens or internal Core URLs.
+        } catch (RestClientResponseException ex) {
+            // A 400/422 from Core means the Backend/Core contract is incompatible.
+            // Do not leak provider responses or tokens in exception bodies.
+            int status = ex.getStatusCode().value();
+            if (status == 400 || status == 422) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "invalid_core_request_contract");
+            }
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "core_unavailable");
+        } catch (ResourceAccessException ex) {
+            // Connection refused and read/connect timeouts are transient availability failures.
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "core_unavailable");
+        } catch (RestClientException ex) {
+            // Invalid JSON / deserialization from Core is an upstream contract violation.
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "invalid_core_response");
         }
     }
 }
