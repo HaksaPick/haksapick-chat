@@ -1,14 +1,53 @@
-# HaksaPick B — AI 채팅·개인화 기능
+# HaksaPick B — 대화형 관심 조건 및 AI 개인화
 
-B 파트 독립 개발 저장소입니다. 메인 서비스는 [HaksaPick/haksapick](https://github.com/HaksaPick/haksapick)이며, 이곳에는 B 파트 코드와 해당 기능의 테스트만 유지합니다.
+**현재 B 파트의 기준 개발 저장소**입니다. 기존 `HyunKN/HaksaPick`의 **코드·설계 문서·검증 체계 전체**를 이전했습니다. 메인 서비스는 [HaksaPick/haksapick](https://github.com/HaksaPick/haksapick)이며, **B 저장소 전체를 메인에 병합하지 않습니다.**
 
-## 저장소 운영 원칙
+## 무엇을 개발하나?
 
-- 메인 저장소 전체를 clone/pull/merge해 반입하지 않습니다. 필요한 인터페이스 또는 코드만 **경로를 명시하여** 가져옵니다.
-- 메인의 `docs/`, `quality/`, `.github/`, `backend/` 전체 및 다른 파트 소스는 자동 복사하지 않습니다.
-- B 전용 Core·채팅 UI·B Backend 모듈·관련 테스트는 독립적으로 개발합니다.
-- 메인 통합은 최신 `haksapick/main`에서 만든 별도 통합 브랜치에 **선택 파일만 반영한 PR**로 수행합니다.
-- 운영 배포에 필요한 코드·계약 테스트는 통합하지만, B 전용 작업 문서 및 임시 검증 도구는 메인에 자동 반영하지 않습니다.
-- `git pull`은 같은 저장소 내 브랜치 업데이트용입니다. 서로 다른 Git 이력의 두 저장소를 그대로 병합하지 않습니다.
+- **대화 설정:** 사용자 ↔ Claude Haiku (LangChain), 추가 질문·조건 변경 분기 (LangGraph)
+- **사용자 승인:** 변경안 제안과 확정 설정을 분리. Spring Backend가 인증·소유권·버전·중복 승인·DB 저장을 책임짐 (후속 구현)
+- **공지 개인화:** A 파트의 공지 입력을 변환하고 후보 검색, 의미 분석, 최종 추천 정책을 독립 모듈로 구현 (후속 구현)
+- **채팅 UI:** [메인 저장소](https://github.com/HaksaPick/haksapick)의 기존 '관심 조건' 페이지를 **채팅** 화면으로 변경할 B 전용 컴포넌트 개발 (후속 구현)
 
-현재 단계: 독립 저장소 초기화. 실제 UI/API 통합은 구현 및 계약 검증 이후 진행합니다.
+## 기존 개발 자료 — 모두 이 저장소에 보관
+
+| 자료 | 파일 |
+|---|---|
+| 제품 요구사항 | [docs/PRD.md](docs/PRD.md) |
+| API 계약 | [docs/API_SPEC.md](docs/API_SPEC.md) |
+| DB/데이터 계약 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) |
+| 대화·변경안 승인 설계 | [docs/B_DIALOGUE_APPROVAL_DESIGN.md](docs/B_DIALOGUE_APPROVAL_DESIGN.md) |
+| 공지 추천 정책 | [docs/B_RECOMMENDATION_DESIGN.md](docs/B_RECOMMENDATION_DESIGN.md) |
+| LangChain·LangGraph 모듈 경계 | [docs/B_MODULE_ARCHITECTURE.md](docs/B_MODULE_ARCHITECTURE.md) |
+| LLM 평가·QA | [docs/B_LLM_EVALUATION_PLAN.md](docs/B_LLM_EVALUATION_PLAN.md) |
+| 검증 기반 개발 절차 | [docs/DEVELOPMENT_PROCESS.md](docs/DEVELOPMENT_PROCESS.md) |
+| 개발 시 지켜야 할 규칙 | [AGENTS.md](AGENTS.md) |
+| 원래의 문서/구조 검사 체계 | [quality/README.md](quality/README.md), [quality/policies.json](quality/policies.json) |
+| 기존 GitHub Actions 품질 검사 | [.github/workflows/quality-gate.yml](.github/workflows/quality-gate.yml) |
+| 원본 저장소 README 보존본 | [archive/HyunKN-HaksaPick-README.md](archive/HyunKN-HaksaPick-README.md) |
+
+원래 Core 구현과 테스트는 `core/`에 있으며, [실행 방법](core/README.md)을 참조하세요. **이전된 문서의 설계·가정은 구현 완료를 뜻하지 않습니다.**
+
+## 실행·테스트
+
+Python 3.11 및 Poetry 기준:
+
+```bash
+cd core
+poetry install
+poetry run pytest tests -q
+cd ..
+python quality/checks/verify.py
+python -m unittest discover -s quality/tests -p 'test_*.py' -v
+```
+
+GitHub Actions에는 원본 `Quality Gate`와 B 저장소 전용 `B-only checks`가 있습니다. 프로젝트 특성상 기존 `backend/`와 `frontend/`가 없는 동안에는 그 기능 테스트는 건너뛸 수 있으므로, **실행된 테스트와 미구현 영역을 구별**합니다.
+
+## 메인과 분리해 작업하는 방법
+
+- B 저장소에서는 B 관련 코드·문서·QA 도구를 모두 개발·관리합니다.
+- 메인 저장소의 채팅 UI·인증 코드가 변경되면 `scripts/sync_main_reference.py`로 **필요한 8개 파일만 로컬 참고용 폴더**에 갱신합니다. 전체 `git pull upstream main` / `git merge upstream/main`을 사용하지 않습니다.
+- 메인 통합은 최신 `HaksaPick/haksapick`의 새 기능 브랜치에서 **B의 필요한 실행 코드 및 테스트만** 선택 반영해 PR로 만듭니다. B의 `docs/`, `quality/`, `.github/`와 임시 개발 기록은 자동 이전하지 않습니다.
+- 통합 시 허용 파일 목록 검사기(`scripts/verify_integration_scope.py`)를 사용하고, 공통 `App.tsx`·`PreferencesPage.tsx` 수정은 별도 리뷰합니다. 상세: [INTEGRATION.md](INTEGRATION.md).
+
+**주의:** `.gitignore`는 이미 추적되는 파일의 이관을 막지 않습니다. 실제 통합 PR의 변경 경로를 검사하고 검증해야 합니다. 비밀키·토큰·사용자 개인정보는 저장소에 커밋하지 않습니다.
