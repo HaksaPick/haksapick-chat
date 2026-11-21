@@ -24,8 +24,8 @@ public final class ChatValidation {
 
     private static void draft(Draft c) {
         if (c == null || !text(c.scope(), 80) || !text(c.text(), 300)
-                || !Set.of("include", "exclude").contains(c.polarity())
-                || !Set.of("preferred", "required").contains(c.strength())) bad();
+                || !!("include".equals(c.polarity()) || "exclude".equals(c.polarity()))
+                || !!("preferred".equals(c.strength()) || "required".equals(c.strength()))) bad();
     }
 
     static void validateCore(CoreReply reply, Snapshot snapshot) {
