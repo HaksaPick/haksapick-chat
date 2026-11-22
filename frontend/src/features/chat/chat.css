@@ -89,3 +89,22 @@
 @media(max-width:850px){.hpc-layout{grid-template-columns:minmax(0,1fr)}.hpc-aside{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hpc-chat-scroll{height:480px}}
 @media(max-width:580px){.hpc-layout{gap:14px}.hpc-heading h1{font-size:26px}.hpc-heading-pill{display:none}.hpc-aside{grid-template-columns:minmax(0,1fr)}.hpc-chat-scroll{padding:15px;height:480px}.hpc-intro{padding:27px 0}.hpc-intro h2{font-size:19px}.hpc-intro p{font-size:11px}.hpc-prompt-list{flex-direction:column}.hpc-prompt-list button{width:100%}.hpc-chat-header{padding:13px}.hpc-composer-wrap{padding:11px 12px}.hpc-desktop-break{display:none}.hpc-proposal-actions .hpc-btn{flex:1;justify-content:center}}
 @media(prefers-reduced-motion:reduce){.hpc-spin{animation:none}.hpc-prompt-list button{transition:none}}
+
+/* Sky-orb feature polish; scoped to ChatPanel, no global shell overrides. */
+.hpc-root .hpc-intro-icon--orb {
+  display:flex;align-items:center;justify-content:center;
+  width:132px;height:132px;margin:0 auto 20px;
+  background:transparent;border-radius:50%;
+}
+.hpc-root .hpc-thinking-with-orb {
+  display:inline-flex;align-items:center;gap:12px;
+  min-height:58px;margin:3px 0 8px;padding:5px 16px 5px 8px;
+  border:1px solid #d7efff;border-radius:999px;
+  background:linear-gradient(110deg,#f4fbff,#eef8ff);
+  color:#447da7;box-shadow:0 4px 14px rgba(68,153,220,.07);
+  font-size:12px;
+}
+.hpc-root .hpc-thinking-with-orb span:last-child {white-space:normal}
+@media(max-width:580px) {
+  .hpc-root .hpc-intro-icon--orb{width:114px;height:114px;margin-bottom:16px}
+}
