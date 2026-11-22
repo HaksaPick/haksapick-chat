@@ -1,3 +1,4 @@
+@import './skyOrb.css';
 /* Feature-scoped styles. Does not override other HaksaPick pages. */
 .hpc-root{--hpc-ink:#18233c;--hpc-line:#e5e9f2;--hpc-main:#3e52bd;max-width:1160px;margin:auto;color:var(--hpc-ink);font-size:14px;line-height:1.55;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
 .hpc-root *{box-sizing:border-box}.hpc-root button,.hpc-root textarea{font:inherit}.hpc-root button{cursor:pointer}.hpc-root button:disabled{opacity:.48;cursor:not-allowed}
