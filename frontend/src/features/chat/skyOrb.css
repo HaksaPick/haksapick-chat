@@ -82,6 +82,7 @@
   from { transform: translate3d(-4%,1%,0) rotate(-15deg) scale(.97); }
   to { transform: translate3d(4%,-2%,0) rotate(18deg) scale(1.07); }
 }
+::view-transition-group(haksapick-chat-orb),
 ::view-transition-old(haksapick-chat-orb),
 ::view-transition-new(haksapick-chat-orb) {
   animation-duration: .7s;
