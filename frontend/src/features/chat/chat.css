@@ -98,11 +98,20 @@
   background:transparent;border-radius:50%;
 }
 .hpc-root .hpc-thinking-with-orb {
-  display:inline-flex;align-items:center;gap:12px;
-  min-height:58px;margin:3px 0 8px;padding:5px 16px 5px 8px;
-  border:1px solid #d7efff;border-radius:999px;
-  background:linear-gradient(110deg,#f4fbff,#eef8ff);
-  color:#447da7;box-shadow:0 4px 14px rgba(68,153,220,.07);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:3px;
+  width:min(100%,295px);
+  min-height:116px;
+  margin:8px auto 14px;
+  padding:10px 16px 12px;
+  border:1px solid #d7efff;
+  border-radius:18px;
+  background:linear-gradient(155deg,#fbfeff,#ecf8ff);
+  color:#447da7;
+  box-shadow:0 7px 20px rgba(68,153,220,.08);
   font-size:12px;
 }
 .hpc-root .hpc-thinking-with-orb span:last-child {white-space:normal}
