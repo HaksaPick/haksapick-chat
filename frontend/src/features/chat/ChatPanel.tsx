@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowRight, Check, CheckCircle2, CircleHelp, Info, LoaderCircle, MessageSquareText, Pencil, RotateCcw, Send, ShieldCheck, Sparkles, X } from './icons.tsx';
 import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot } from './chatApi.ts';
+import { SkyOrb } from './SkyOrb.tsx';
 
 export interface ChatPanelProps {
   gateway: ChatGateway;
@@ -69,6 +70,8 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  // This is deliberately separate from approval/cancel busy states.
+  const [waitingForReply, setWaitingForReply] = useState(false);
   const [error, setError] = useState('');
   const nextId = useRef(1);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -86,6 +89,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     setDraft('');
     setError('');
     setBusy(false);
+    setWaitingForReply(false);
     nextId.current = 1;
     gateway.getPreferences(controller.signal).then(value => {
       if (active) setSnapshot(value);
@@ -113,6 +117,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     setDraft('');
     setError('');
     setBusy(true);
+    setWaitingForReply(true);
     setEntries(prev => [...prev, { id: nextId.current++, role: 'user', text: clean }]);
     try {
       const answer = await gateway.send(clean, history, controller.signal);
@@ -124,7 +129,10 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '채팅 요청에 실패했습니다.');
     } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      if (!controller.signal.aborted) {
+        setBusy(false);
+        setWaitingForReply(false);
+      }
       if (requestAbort.current === controller) requestAbort.current = null;
     }
   }
@@ -183,7 +191,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
           </div>
           <div className="hpc-chat-scroll" role="log" aria-label="채팅 대화" aria-live="polite">
             <div className="hpc-intro">
-              <div className="hpc-intro-icon"><Sparkles size={25} aria-hidden="true"/></div>
+              <div className="hpc-intro-icon hpc-intro-icon--orb"><SkyOrb size="hero" thinking={waitingForReply} shared /></div>
               <h2>어떤 학교 소식이 필요하세요?</h2>
               <p>관심 있는 주제와 알림을 받고 싶지 않은 내용을 편하게 말씀해 주세요.
                 <br className="hpc-desktop-break"/> 필요한 내용은 제가 정리하고, 적용 전에는 꼭 확인받을게요.</p>
@@ -207,7 +215,14 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
                 </div>
               </div>
             ))}
-            {busy && <div className="hpc-thinking" role="status"><LoaderCircle size={15} className="hpc-spin" aria-hidden="true"/> 요청을 처리하고 있어요…</div>}
+            {waitingForReply ? (
+              <div className="hpc-thinking hpc-thinking-with-orb" role="status" aria-live="polite">
+                <SkyOrb size="thinking" thinking />
+                <span>HaksaPick이 답변을 정리하고 있어요…</span>
+              </div>
+            ) : busy && (
+              <div className="hpc-thinking" role="status"><LoaderCircle size={15} className="hpc-spin" aria-hidden="true"/> 변경 요청을 처리하고 있어요…</div>
+            )}
             <div ref={bottom}/>
           </div>
           <div className="hpc-composer-wrap">
