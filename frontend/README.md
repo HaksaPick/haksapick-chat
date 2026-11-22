@@ -22,15 +22,49 @@ npm test
 npm run build
 ~~~
 
+## 하늘색 AI 구체(Orb) UI
+
+- 독립 미리보기를 열면 화면 오른쪽 아래에 **일렁이는 하늘색 구체가 포함된 AI 채팅 버튼**이 나타납니다.
+- 버튼을 누르면 채팅 페이지로 이동하면서 작은 구체가 채팅 중앙의 큰 구체로 확대·이동합니다. 최신 Chrome/Edge에서는 View Transitions API를 사용하며, 미지원 브라우저에는 즉시 열림으로 대체됩니다.
+- 응답을 기다리는 동안 중앙의 구체와 채팅 대화 영역의 작은 구체가 더 빠르게 움직입니다. **승인/취소 대기와 답변 생성 대기를 구분**합니다.
+- 움직임 감소(`prefers-reduced-motion`) 설정에서는 애니메이션을 끕니다. 구체는 장식 요소이며 상태 설명은 일반 텍스트/접근성 영역에서 제공합니다.
+- 참고 효과를 그대로 복사하지 않고 CSS 그라데이션으로 만든 HaksaPick 하늘색 구체입니다. 별도 외부 이미지·영상·WebGL 사용 안 함.
+- 미리보기에서 대기 애니메이션을 보이게 하려고 **채팅 답변에만 약 1.4초의 인위적인 지연**을 넣었습니다. 실제 Backend 요청에는 이 지연을 추가하지 않습니다.
+
+### 모듈 구성
+
+| 모듈 | 역할 |
+|---|---|
+| `ChatExperience.tsx` | 버튼→채팅 전체 화면 전환 및 Shared Element 애니메이션 |
+| `SkyOrb.tsx`, `skyOrb.css` | 하늘색 구체의 아이들/답변 대기 애니메이션 |
+| `ChatPanel.tsx`, `chat.css` | 채팅 화면, 실제 `gateway.send()`를 기다리는 중에만 로딩 구체 표시 |
+| `chatExperience.css` | 독립 미리보기 및 채팅 진입 버튼의 스타일 |
+
+메인 서비스가 **이미 채팅 페이지를 소유**하고 있다면 `ChatPanel`과 `chat.css`만 적용하고, 공유 버튼→화면 전환을 쓰고 싶을 때에만 `ChatExperience`와 `chatExperience.css`를 추가합니다. 기존 메인 상단 메뉴/알림 페이지는 자동 변경되지 않습니다.
+
+### 테스트
+
+~~~powershell
+cd frontend
+npm ci
+npm test
+npm run build
+~~~
+
+정적 렌더 테스트는 초기 버튼·구체·접근성 상태와 CSS 감소 동작을 검증합니다. **눈에 보이는 전환 타이밍/부드러움은 실제 브라우저에서 수동으로 확인**해야 하며, 이 테스트만으로 60fps를 보장하지 않습니다.
 ## 메인 통합 시에만 가져갈 파일
 
 - frontend/src/features/chat/ChatPanel.tsx
+- frontend/src/features/chat/ChatExperience.tsx (버튼→채팅 페이지 전환이 필요한 경우)
+- frontend/src/features/chat/SkyOrb.tsx
+- frontend/src/features/chat/skyOrb.css
+- frontend/src/features/chat/chatExperience.css (ChatExperience 사용 시)
 - frontend/src/features/chat/chatApi.ts
 - frontend/src/features/chat/chat.css
 - frontend/src/features/chat/icons.tsx
 - frontend/src/features/chat/의 단위 테스트
 
-**미리보기 전용이며 메인에 복사하지 않을 파일:** src/main.tsx, src/preview.css, src/features/chat/previewGateway.ts.
+**미리보기 전용이며 메인에 복사하지 않을 파일:** src/main.tsx, src/preview.css, src/features/chat/previewGateway.ts. 인위적인 1.4초 지연도 메인에 복사하지 않습니다.
 
 ## 실제 연결 계약 (팀 합의 전 초안)
 
