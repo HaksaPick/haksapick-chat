@@ -5,7 +5,6 @@ import { createPreviewGateway } from './features/chat/previewGateway.ts';
 import type { ChatGateway } from './features/chat/chatApi.ts';
 import './preview.css';
 import './features/chat/chat.css';
-import './features/chat/skyOrb.css';
 import './features/chat/chatExperience.css';
 
 /**
