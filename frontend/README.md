@@ -24,11 +24,11 @@ npm run build
 
 ## 하늘색 AI 구체(Orb) UI
 
-- 독립 미리보기를 열면 화면 오른쪽 아래에 **일렁이는 하늘색 구체가 포함된 AI 채팅 버튼**이 나타납니다.
+- 독립 미리보기를 열면 오른쪽 아래에 **미세한 하늘색 구슬들이 3차원 궤도를 따라 회전하는 AI 채팅 버튼**이 나타납니다.
 - 버튼을 누르면 채팅 페이지로 이동하면서 작은 구체가 채팅 중앙의 큰 구체로 확대·이동합니다. 최신 Chrome/Edge에서는 View Transitions API를 사용하며, 미지원 브라우저에는 즉시 열림으로 대체됩니다.
-- 응답을 기다리는 동안 중앙의 구체와 채팅 대화 영역의 작은 구체가 더 빠르게 움직입니다. **승인/취소 대기와 답변 생성 대기를 구분**합니다.
-- 움직임 감소(`prefers-reduced-motion`) 설정에서는 애니메이션을 끕니다. 구체는 장식 요소이며 상태 설명은 일반 텍스트/접근성 영역에서 제공합니다.
-- 참고 효과를 그대로 복사하지 않고 CSS 그라데이션으로 만든 HaksaPick 하늘색 구체입니다. 별도 외부 이미지·영상·WebGL 사용 안 함.
+- 응답을 기다리는 동안 중앙의 구체와 채팅 영역의 구체에서 **입자의 3D 회전이 빨라지고** 광량이 약간 증가합니다. **승인/취소 대기와 답변 생성 대기를 구분**합니다.
+- 움직임 감소(`prefers-reduced-motion`) 설정에서는 CSS 애니메이션뿐 아니라 Canvas의 requestAnimationFrame 반복도 멈춥니다. 탭이 숨겨지면 렌더링을 중단하고, 컴포넌트 언마운트 시 리스너 및 ResizeObserver를 정리합니다. 구체는 장식 요소이며 상태는 텍스트로 제공합니다.
+- 참고 효과를 복제하지 않고 **Canvas 2D + 3D 수학 투영**으로 직접 그린 HaksaPick 하늘색 파티클 오브입니다. 중심은 반투명 유리 구슬, 주변에는 둥근 입자와 3개의 비스듬한 궤도가 앞뒤 깊이감 있게 회전합니다. 외부 이미지·영상·WebGL·Three.js 의존성 없이 구동합니다.
 - 미리보기에서 대기 애니메이션을 보이게 하려고 **채팅 답변에만 약 1.4초의 인위적인 지연**을 넣었습니다. 실제 Backend 요청에는 이 지연을 추가하지 않습니다.
 
 ### 모듈 구성
@@ -36,7 +36,9 @@ npm run build
 | 모듈 | 역할 |
 |---|---|
 | `ChatExperience.tsx` | 버튼→채팅 전체 화면 전환 및 Shared Element 애니메이션 |
-| `SkyOrb.tsx`, `skyOrb.css` | 하늘색 구체의 아이들/답변 대기 애니메이션 |
+| `SkyOrb.tsx`, `skyOrb.css` | Canvas 생명주기·정적 폴백·뷰 트랜지션 스타일 |
+| `orbGeometry.ts` | 3D 입자 궤도와 원근 투영 계산 |
+| `drawSkyOrb.ts` | 깊이에 따른 전후 파티클과 반투명 중심 구체 렌더링 |
 | `ChatPanel.tsx`, `chat.css` | 채팅 화면, 실제 `gateway.send()`를 기다리는 중에만 로딩 구체 표시 |
 | `chatExperience.css` | 독립 미리보기 및 채팅 진입 버튼의 스타일 |
 
@@ -51,13 +53,15 @@ npm test
 npm run build
 ~~~
 
-정적 렌더 테스트는 초기 버튼·구체·접근성 상태와 CSS 감소 동작을 검증합니다. **눈에 보이는 전환 타이밍/부드러움은 실제 브라우저에서 수동으로 확인**해야 하며, 이 테스트만으로 60fps를 보장하지 않습니다.
+정적 렌더 테스트는 버튼·접근성 상태·CSS 감소 동작을 확인하며, 새 수학/Canvas 테스트는 실제 입자 좌표 변화, 깊이 투영, Canvas 그리기 호출을 검증합니다. **눈에 보이는 전환 타이밍/부드러움은 실제 브라우저에서 수동으로 확인**해야 하며, 이 테스트만으로 60fps를 보장하지 않습니다.
 ## 메인 통합 시에만 가져갈 파일
 
 - frontend/src/features/chat/ChatPanel.tsx
 - frontend/src/features/chat/ChatExperience.tsx (버튼→채팅 페이지 전환이 필요한 경우)
 - frontend/src/features/chat/SkyOrb.tsx
 - frontend/src/features/chat/skyOrb.css
+- frontend/src/features/chat/orbGeometry.ts
+- frontend/src/features/chat/drawSkyOrb.ts
 - frontend/src/features/chat/chatExperience.css (ChatExperience 사용 시)
 - frontend/src/features/chat/chatApi.ts
 - frontend/src/features/chat/chat.css
