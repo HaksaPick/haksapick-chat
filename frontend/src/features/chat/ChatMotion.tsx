@@ -52,7 +52,7 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
       sprite.dataset.leanX=pose.glassX.toFixed(3);sprite.dataset.leanY=pose.glassY.toFixed(3);
       sprite.dataset.motion=media.matches?'reduced':'normal';
     };
-    function tick(stamp:number){
+    const tick=(stamp:number)=>{
       raf=0;
       if(disposed||!visible||document.hidden){last=0;return;}
       const dt=last?Math.min((stamp-last)/1000,.1):1/60;
@@ -71,7 +71,7 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
       if(stamp-lastDraw>=interval-4||!moving&&media.matches){draw();lastDraw=stamp;}
       // Accessibility: no autonomous drift/blink when reduced; pointer-directed pose still works.
       if(!media.matches||moving||dirty)schedule();else last=0;
-    }
+    };
     const sync=()=>{
       cancelAnimationFrame(raf);raf=0;last=0;
       const rect=sprite.getBoundingClientRect();
