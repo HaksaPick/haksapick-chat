@@ -26,10 +26,10 @@ npm run build
 
 - 기존 상단 메뉴 `알림 / 맞춤 공지 / 채팅`을 유지합니다. **상단 오른쪽 채팅 버튼 안에만** 작은 하늘색 회전 파티클을 표시합니다. 별도 소개 페이지·하단 플로팅 버튼은 사용하지 않습니다.
 - 독립 미리보기의 알림·맞춤 공지 화면은 기존 메인 서비스의 기본 목록/빈 상태 구조를 참고한 로컬 예시입니다. 실제 C 파트의 데이터 조회·라우팅·인증 구현은 복제하거나 변경하지 않습니다.
-- 버튼을 누르면 채팅 페이지로 이동하면서 작은 구체가 채팅 중앙의 유리 캡슐 캐릭터로 확대·이동합니다. 최신 Chrome/Edge에서는 View Transitions API를 사용하며, 미지원 브라우저에는 즉시 열림으로 대체됩니다.
-- 채팅 화면 내부는 유리 캡슐 속 하늘색 캐릭터(Cobalt Sprite 참고, CSS 자체 구현)로 변경했습니다. 부드러운 부유, 포인터 시선 추적, 눈 깜빡임을 표시합니다. 응답 대기 시 캐릭터 움직임이 빨라지고 입력창 테두리에 빛이 한 바퀴씩 이동합니다. **승인/취소 대기에는 이 효과가 활성화되지 않습니다.** 입력창은 메시지 입력 및 전송만 제공하며 첨부·음성·모델 선택은 추가하지 않습니다.
+- 버튼을 누르면 채팅 페이지로 이동하면서 작은 구체가 채팅 중앙의 유리 구체 캐릭터로 확대·이동합니다. 최신 Chrome/Edge에서는 View Transitions API를 사용하며, 미지원 브라우저에는 즉시 열림으로 대체됩니다.
+- 채팅 화면 내부는 완전한 원형 유리 구체 속 파란 3D 구체와 동그란 흰색 눈 두 개(Cobalt Sprite 참고, WebGL 자체 구현)로 변경했습니다. 부드러운 부유, 포인터 시선 추적, 눈 깜빡임을 표시합니다. 응답 대기 시 캐릭터 움직임이 빨라지고 입력창 테두리에 빛이 한 바퀴씩 이동합니다. **승인/취소 대기에는 이 효과가 활성화되지 않습니다.** 입력창은 메시지 입력 및 전송만 제공하며 첨부·음성·모델 선택은 추가하지 않습니다.
 - 움직임 감소(`prefers-reduced-motion`) 설정에서는 CSS 애니메이션뿐 아니라 Canvas의 requestAnimationFrame 반복도 멈춥니다. 탭이 숨겨지면 렌더링을 중단하고, 컴포넌트 언마운트 시 리스너 및 ResizeObserver를 정리합니다. 구체는 장식 요소이며 상태는 텍스트로 제공합니다.
-- 참고 효과를 복제하지 않고 **Canvas 2D + 3D 수학 투영**으로 직접 그린 HaksaPick 하늘색 파티클 오브입니다. 중심은 반투명 유리 구슬, 주변에는 둥근 입자와 3개의 비스듬한 궤도가 앞뒤 깊이감 있게 회전합니다. 외부 이미지·영상·WebGL·Three.js 의존성 없이 구동합니다.
+- 상단 버튼은 기존 Canvas 2D 파티클 오브를 유지합니다. 채팅 캐릭터는 WebGL에서 광선과 3D 구체의 교차, 반사·얇은 유리 굴절 근사, 적도 원형 테두리와 하단 반구를 직접 계산합니다. 외부 이미지·영상·Three.js 의존성은 없으며 WebGL 미지원 시 정적 원형 폴백을 사용합니다.
 - 미리보기에서 대기 애니메이션을 보이게 하려고 **채팅 답변에만 약 1.4초의 인위적인 지연**을 넣었습니다. 실제 Backend 요청에는 이 지연을 추가하지 않습니다.
 
 ### 모듈 구성
@@ -41,7 +41,8 @@ npm run build
 | `orbGeometry.ts` | 3D 입자 궤도와 원근 투영 계산 |
 | `drawSkyOrb.ts` | 깊이에 따른 전후 파티클과 반투명 중심 구체 렌더링 |
 | `ChatPanel.tsx`, `chat.css` | 채팅 화면, 실제 `gateway.send()` 대기 상태와 UI 연결 |
-| `ChatMotion.tsx`, `chatMotion.css` | 유리 캐릭터·눈 깜빡임·포인터 반응·입력창 테두리 조명 (CSS/SVG) |
+| `ChatMotion.tsx`, `chatMotion.css` | WebGL 렌더 생명주기·포인터 반응·입력창 테두리 조명 (SVG) |
+| `cobaltRenderer.ts` | 3D 구체 광선 교차·조명·반사·굴절 근사 셰이더 |
 | `chatExperience.css` | 독립 미리보기의 기존 목록 형태 및 상단 채팅 버튼 스타일 |
 
 메인 서비스 통합 시에는 기존 `App.tsx`의 상단 메뉴와 라우팅을 유지하고 해당 채팅 메뉴에만 `<SkyOrb size="launcher" shared />`를 배치합니다. 채팅 경로에서는 메뉴 구체를 제거하여 `ChatPanel`의 중앙 공유 구체와 이름이 중복되지 않게 합니다. 기존 알림·맞춤 공지·인증·라우팅은 유지합니다. `ChatExperience`와 `chatExperience.css`는 독립 미리보기 전용으로 메인에 복사하지 않습니다.
@@ -60,6 +61,7 @@ npm run build
 
 - frontend/src/features/chat/ChatPanel.tsx
 - frontend/src/features/chat/ChatMotion.tsx
+- frontend/src/features/chat/cobaltRenderer.ts
 - frontend/src/features/chat/chatMotion.css
 - frontend/src/features/chat/SkyOrb.tsx
 - frontend/src/features/chat/skyOrb.css

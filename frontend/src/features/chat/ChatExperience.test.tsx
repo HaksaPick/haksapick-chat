@@ -84,7 +84,8 @@ test('cobalt sprite uses decorative eyes, shared identity and distinct thinking 
   const html = renderToStaticMarkup(createElement(CobaltSprite, { size: 'thinking', thinking: true, shared: true }));
   assert.match(html, /hpc-cobalt-sprite--thinking/);
   assert.match(html, /data-sprite-mode="thinking"/);
-  assert.match(html, /hpc-cobalt-eyes/);
+  assert.match(html, /data-renderer="webgl-ray-spheres"/);
+  assert.match(html, /hpc-cobalt-canvas/);
   assert.match(html, /aria-hidden="true"/);
   assert.match(html, /hpc-sky-orb--shared/);
 });
@@ -101,9 +102,15 @@ test('composer light only activates for response pending and leaves a simple sub
   assert.match(styles, /prefers-reduced-motion:\s*reduce/);
 });
 
-test('glass sprite and inner blue character preserve a true circle', () => {
+test('3D renderer has a spherical shell, body and two round eye spheres', () => {
   const styles = readFileSync(new URL('./chatMotion.css', import.meta.url), 'utf8');
-  assert.match(styles, /\.hpc-cobalt-float\s*\{[^}]*width:88%;height:88%;aspect-ratio:1 \/ 1;/);
-  assert.match(styles, /\.hpc-cobalt-glass\s*\{[^}]*border-radius:50%;/);
-  assert.match(styles, /\.hpc-cobalt-creature\s*\{[^}]*width:70%;height:70%;border-radius:50%;/);
+  const shader = readFileSync(new URL('./cobaltRenderer.ts', import.meta.url), 'utf8');
+  assert.match(styles, /width:var\(--sprite-size\);height:var\(--sprite-size\);aspect-ratio:1 \/ 1/);
+  assert.match(shader, /const float SHELL=\.92/);
+  assert.match(shader, /const float BODY=\.54/);
+  assert.match(shader, /sphereHit\(ro,rd,e1,eyeRadius\)/);
+  assert.match(shader, /sphereHit\(ro,rd,e2,eyeRadius\)/);
+  assert.match(shader, /refract\(d,n,1\.\/1\.46\)/);
+  assert.match(shader, /reflect\(d,n\)/);
+  assert.match(shader, /getContext\('webgl'/);
 });

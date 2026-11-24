@@ -1,39 +1,82 @@
-import { useRef, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { createSpriteRenderer } from './cobaltRenderer.ts';
 
-/** Original lightweight CSS interpretation of a glass capsule character.
- * Decorative only: no input, network, or animation-frame loop.
- */
+/** Real-time ray-traced spherical glass character. No external assets. */
 export function CobaltSprite({ size = 'hero', thinking = false, shared = false }: {
   size?: 'hero' | 'thinking'; thinking?: boolean; shared?: boolean;
 }) {
-  const frame = useRef<HTMLSpanElement>(null);
-  function gaze(event: PointerEvent<HTMLSpanElement>) {
-    const el = frame.current;
-    if (!el || event.pointerType === 'touch') return;
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const clamp = (n: number) => Math.max(-1, Math.min(1, n));
-    el.style.setProperty('--gaze-x', clamp((event.clientX - rect.left) / rect.width * 2 - 1).toFixed(3));
-    el.style.setProperty('--gaze-y', clamp((event.clientY - rect.top) / rect.height * 2 - 1).toFixed(3));
+  const canvasRef=useRef<HTMLCanvasElement>(null);
+  const gaze=useRef({ x:0,y:0 });
+  const time=useRef(0);
+  const currentThinking=useRef(thinking);
+  const [generation,setGeneration]=useState(0);
+  useEffect(()=>{currentThinking.current=thinking;},[thinking]);
+  function pointer(event: PointerEvent<HTMLSpanElement>) {
+    if(event.pointerType==='touch')return;
+    const rect=event.currentTarget.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const clamp=(n:number)=>Math.max(-1,Math.min(1,n));
+    gaze.current={x:clamp((event.clientX-rect.left)/rect.width*2-1),
+      y:clamp(1-(event.clientY-rect.top)/rect.height*2)};
   }
-  function reset() {
-    frame.current?.style.removeProperty('--gaze-x');
-    frame.current?.style.removeProperty('--gaze-y');
-  }
+  useEffect(()=>{
+    const canvas=canvasRef.current;
+    if(!canvas)return;
+    let renderer: ReturnType<typeof createSpriteRenderer>=null;
+    try{renderer=createSpriteRenderer(canvas);}catch{return;}
+    if(!renderer)return;
+    const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+    let raf=0,last=0,stopped=false,x=0,y=0,visible=false;
+    const draw=()=>{
+      renderer?.draw({time:media.matches?0:time.current,thinking:currentThinking.current,
+        gazeX:media.matches?0:x,gazeY:media.matches?0:y});
+      canvas.dataset.ready='true';
+    };
+    const tick=(stamp:number)=>{
+      if(stopped)return;
+      if(last)time.current+=Math.min((stamp-last)/1000,.05);
+      last=stamp;x+=(gaze.current.x-x)*.13;y+=(gaze.current.y-y)*.13;
+      draw();raf=requestAnimationFrame(tick);
+    };
+    const sync=()=>{
+      cancelAnimationFrame(raf);last=0;
+      const rect=canvas.getBoundingClientRect();
+      visible=rect.width>0&&rect.height>0;
+      if(stopped||!visible)return;
+      const px=Math.min(320,Math.max(1,Math.round(Math.min(rect.width,rect.height)*Math.min(devicePixelRatio||1,2))));
+      if(canvas.width!==px||canvas.height!==px){canvas.width=px;canvas.height=px;}
+      draw();
+      if(!document.hidden&&!media.matches)raf=requestAnimationFrame(tick);
+    };
+    const lost=(event:Event)=>{
+      event.preventDefault();stopped=true;cancelAnimationFrame(raf);delete canvas.dataset.ready;
+    };
+    const restored=()=>setGeneration(n=>n+1);
+    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(sync):null;
+    observer?.observe(canvas);
+    canvas.addEventListener('webglcontextlost',lost);
+    canvas.addEventListener('webglcontextrestored',restored);
+    document.addEventListener('visibilitychange',sync);
+    window.addEventListener('resize',sync);
+    media.addEventListener?.('change',sync);
+    sync();
+    return ()=>{
+      stopped=true;cancelAnimationFrame(raf);observer?.disconnect();
+      canvas.removeEventListener('webglcontextlost',lost);
+      canvas.removeEventListener('webglcontextrestored',restored);
+      document.removeEventListener('visibilitychange',sync);
+      window.removeEventListener('resize',sync);
+      media.removeEventListener?.('change',sync);
+      renderer?.dispose();delete canvas.dataset.ready;
+    };
+  },[size,generation]);
   return (
-    <span ref={frame} className={['hpc-cobalt-sprite', 'hpc-cobalt-sprite--' + size,
-      shared ? 'hpc-sky-orb--shared' : ''].filter(Boolean).join(' ')}
-      data-sprite-mode={thinking ? 'thinking' : 'idle'} aria-hidden="true"
-      onPointerMove={gaze} onPointerLeave={reset}>
-      <span className="hpc-cobalt-float">
-        <span className="hpc-cobalt-glass">
-          <span className="hpc-cobalt-creature">
-            <span className="hpc-cobalt-eyes"><i/><i/></span>
-          </span>
-          <span className="hpc-cobalt-frost"/>
-          <span className="hpc-cobalt-reflection"/>
-        </span>
-      </span>
+    <span className={['hpc-cobalt-sprite','hpc-cobalt-sprite--'+size,
+      shared?'hpc-sky-orb--shared':''].filter(Boolean).join(' ')}
+      data-sprite-mode={thinking?'thinking':'idle'} data-renderer="webgl-ray-spheres"
+      aria-hidden="true" onPointerMove={pointer} onPointerLeave={()=>{gaze.current={x:0,y:0};}}>
+      <span className="hpc-cobalt-fallback"><span className="hpc-cobalt-fallback-body"><i/><i/></span></span>
+      <canvas ref={canvasRef} className="hpc-cobalt-canvas"/>
     </span>
   );
 }

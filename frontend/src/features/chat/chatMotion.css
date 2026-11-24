@@ -1,55 +1,23 @@
-/* Scoped to the chat panel. Original CSS, no third-party assets or dependencies. */
+/* WebGL draws the 3D glass. CSS only sizes the canvas and supplies a static fallback. */
 .hpc-cobalt-sprite {
-  --sprite-size: 112px; --gaze-x: 0; --gaze-y: 0;
-  display:inline-grid; place-items:center; position:relative; flex:none;
-  width:var(--sprite-size);height:var(--sprite-size); isolation:isolate;
+  --sprite-size:112px;
+  display:inline-grid;place-items:center;position:relative;flex:none;
+  width:var(--sprite-size);height:var(--sprite-size);aspect-ratio:1 / 1;isolation:isolate;
 }
-.hpc-cobalt-sprite--thinking { --sprite-size:68px; }
-.hpc-cobalt-float {
-  position:relative;display:block;width:88%;height:88%;aspect-ratio:1 / 1;
-  animation:hpc-cobalt-float 5.2s ease-in-out infinite;
+.hpc-cobalt-sprite--thinking {--sprite-size:68px}
+.hpc-cobalt-canvas {position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0}
+.hpc-cobalt-canvas[data-ready="true"]{opacity:1;background:transparent}
+.hpc-cobalt-sprite:has(.hpc-cobalt-canvas[data-ready="true"]) .hpc-cobalt-fallback{visibility:hidden}
+.hpc-cobalt-fallback {
+  position:absolute;inset:4%;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 32% 22%,#fff7,transparent 65%),#b6c8de25;
+  border:1px solid #a7b6cc;box-shadow:inset 0 -5px 8px #8495b24d;
 }
-.hpc-cobalt-glass {
-  position:absolute;inset:0;display:block;overflow:hidden;border-radius:50%;
-  border:1px solid #b7d8f0;background:linear-gradient(145deg,#fafdff 0%,#e5f3ff 38%,#b8d6f4 70%,#eef7ff 100%);
-  box-shadow:inset 2px 2px 5px #fff,inset -3px -5px 8px #a8c8e8,0 7px 14px #6a98c72c;
-  transform:rotate(calc(var(--gaze-x) * 5deg));transition:transform .45s cubic-bezier(.2,.7,.2,1);
+.hpc-cobalt-fallback-body{
+  width:59%;aspect-ratio:1 / 1;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:14%;
+  background:radial-gradient(circle at 30% 20%,#a9abff,#3022db 78%);
 }
-.hpc-cobalt-creature {
-  position:absolute;display:block;top:12%;left:15%;width:70%;height:70%;border-radius:50%;
-  background:radial-gradient(circle at 35% 20%,#b2d9ff 0%,#5b9aff 30%,#3264dc 66%,#21399c 100%);
-  box-shadow:inset 0 2px 6px #d9edff,0 1px 12px #3379ed60;
-  transform:translate(calc(var(--gaze-x) * 9%),calc(var(--gaze-y) * 8%));
-  transition:transform .35s cubic-bezier(.2,.7,.2,1);
-}
-.hpc-cobalt-eyes {
-  position:absolute;display:flex;align-items:center;justify-content:center;gap:15%;
-  width:76%;height:32%;left:12%;top:34%;
-  transform:translate(calc(var(--gaze-x) * 13%),calc(var(--gaze-y) * 11%));
-  transition:transform .35s ease-out;
-}
-.hpc-cobalt-eyes i {
-  display:block;width:15%;height:76%;border-radius:999px;background:#edf9ff;
-  box-shadow:0 1px 3px #153a9360,inset 0 1px 2px #fff;
-  animation:hpc-cobalt-blink 5.6s ease-in-out infinite;
-}
-.hpc-cobalt-frost {
-  position:absolute;display:block;left:-1%;right:-1%;bottom:-1%;height:41%;
-  border-top:1px solid #ffffffc0;border-radius:45% 45% 40% 40% / 13% 13% 50% 50%;
-  background:linear-gradient(158deg,#e6f4ffb0 4%,#eff8fff0 65%,#bcd9f1f5 100%);
-  box-shadow:inset 0 2px 6px #fff9;backdrop-filter:blur(3px);
-  transform:rotate(-4deg) scale(1.05);pointer-events:none;
-}
-.hpc-cobalt-reflection {
-  position:absolute;display:block;inset:4%;border-radius:inherit;pointer-events:none;
-  background:radial-gradient(ellipse at 24% 14%,#ffffffef 0%,#ffffff9c 8%,transparent 26%),
-    linear-gradient(120deg,#ffffff68,transparent 32%,transparent 75%,#ffffff63);
-}
-.hpc-cobalt-sprite[data-sprite-mode="thinking"] .hpc-cobalt-float {animation-duration:2.5s}
-.hpc-cobalt-sprite[data-sprite-mode="thinking"] .hpc-cobalt-eyes i {animation-duration:3.1s}
-@keyframes hpc-cobalt-float {0%,100%{transform:translateY(2px) rotate(-2deg)}50%{transform:translateY(-4px) rotate(2deg)}}
-@keyframes hpc-cobalt-blink {0%,42%,48%,100%{transform:scaleY(1)}45%{transform:scaleY(.09)}}
-
+.hpc-cobalt-fallback-body i{width:13%;aspect-ratio:1 / 1;border-radius:50%;background:white}
 .hpc-root .hpc-composer-light {position:relative;isolation:isolate;border-radius:24px}
 .hpc-root .hpc-composer-light .hpc-composer {
   border-radius:24px;min-height:60px;padding:9px 9px 9px 17px;
@@ -75,7 +43,6 @@
 .hpc-root .hpc-thinking-with-orb {border:0;background:transparent;box-shadow:none;min-height:96px;padding:6px 12px}
 @media(max-width:580px){.hpc-cobalt-sprite--hero{--sprite-size:96px}}
 @media(prefers-reduced-motion: reduce){
-  .hpc-cobalt-float,.hpc-cobalt-eyes i,.hpc-root .hpc-composer-rim rect{animation:none!important}
-  .hpc-cobalt-glass,.hpc-cobalt-creature,.hpc-cobalt-eyes{transform:none!important;transition:none}
+  .hpc-root .hpc-composer-rim rect{animation:none!important}
   .hpc-root .hpc-composer-rim{transition:none}
 }
