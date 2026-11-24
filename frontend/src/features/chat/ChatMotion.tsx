@@ -28,15 +28,19 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
     const media=window.matchMedia('(prefers-reduced-motion: reduce)');
     let raf=0,last=0,stopped=false,x=0,y=0,visible=false;
     const draw=()=>{
-      renderer?.draw({time:media.matches?0:time.current,thinking:currentThinking.current,
+      const rendered=renderer?.draw({time:media.matches?0:time.current,thinking:currentThinking.current,
         gazeX:media.matches?0:x,gazeY:media.matches?0:y});
-      canvas.dataset.ready='true';
+      if (!rendered) {
+        stopped=true;cancelAnimationFrame(raf);delete canvas.dataset.ready;
+        renderer?.dispose();return false;
+      }
+      canvas.dataset.ready='true';return true;
     };
     const tick=(stamp:number)=>{
       if(stopped)return;
       if(last)time.current+=Math.min((stamp-last)/1000,.05);
       last=stamp;x+=(gaze.current.x-x)*.13;y+=(gaze.current.y-y)*.13;
-      draw();raf=requestAnimationFrame(tick);
+      if(draw())raf=requestAnimationFrame(tick);
     };
     const sync=()=>{
       cancelAnimationFrame(raf);last=0;
@@ -45,7 +49,7 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
       if(stopped||!visible)return;
       const px=Math.min(320,Math.max(1,Math.round(Math.min(rect.width,rect.height)*Math.min(devicePixelRatio||1,2))));
       if(canvas.width!==px||canvas.height!==px){canvas.width=px;canvas.height=px;}
-      draw();
+      if(!draw())return;
       if(!document.hidden&&!media.matches)raf=requestAnimationFrame(tick);
     };
     const lost=(event:Event)=>{

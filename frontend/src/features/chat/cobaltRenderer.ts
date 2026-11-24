@@ -108,11 +108,16 @@ export interface SpriteFrame {
 
 /** One fullscreen triangle strip; the fragment shader traces actual 3D surfaces. */
 export function createSpriteRenderer(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true });
+  let gl: WebGLRenderingContext | null;
+  try { gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true }); }
+  catch { return null; }
   if (!gl) return null;
   const vs=gl.createShader(gl.VERTEX_SHADER), fs=gl.createShader(gl.FRAGMENT_SHADER);
   const program=gl.createProgram(), buffer=gl.createBuffer();
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     if(buffer)gl!.deleteBuffer(buffer);
     if(program)gl!.deleteProgram(program);
     if(vs)gl!.deleteShader(vs);
@@ -136,12 +141,16 @@ export function createSpriteRenderer(canvas: HTMLCanvasElement) {
   const gaze=gl.getUniformLocation(program,'uGaze');
   const thinking=gl.getUniformLocation(program,'uThinking');
   return {
-    draw(frame: SpriteFrame) {
+    draw(frame: SpriteFrame): boolean {
+      if (disposed || gl.isContextLost()) return false;
+      try {
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.uniform2f(resolution,canvas.width,canvas.height);
       gl.uniform1f(time,frame.time);gl.uniform2f(gaze,frame.gazeX,frame.gazeY);
       gl.uniform1f(thinking,frame.thinking?1:0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      return !gl.isContextLost();
+      } catch { return false; }
     }, dispose,
   };
 }

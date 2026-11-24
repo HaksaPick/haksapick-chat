@@ -18,8 +18,10 @@ npm run dev
 
 ~~~powershell
 npm run typecheck
+npm run lint
 npm test
 npm run build
+npm run test:browser
 ~~~
 
 ## 하늘색 AI 구체(Orb) UI
@@ -56,7 +58,7 @@ npm test
 npm run build
 ~~~
 
-정적 렌더 테스트는 버튼·접근성 상태·CSS 감소 동작을 확인하며, 새 수학/Canvas 테스트는 실제 입자 좌표 변화, 깊이 투영, Canvas 그리기 호출을 검증합니다. **눈에 보이는 전환 타이밍/부드러움은 실제 브라우저에서 수동으로 확인**해야 하며, 이 테스트만으로 60fps를 보장하지 않습니다.
+정적 렌더 테스트는 버튼·접근성 상태·CSS 감소 동작을 확인하며, 수학/Canvas 테스트는 실제 입자 좌표 변화와 그리기 호출을 검증합니다. WebGL 단위 테스트는 컴파일/링크 실패, 그리기 실패와 리소스 정리를 확인합니다. 브라우저 기술 스모크 테스트는 Node 22와 설치된 Chrome/Chromium(필요 시 CHROME_BIN 지정)에서 실제 셰이더·픽셀, 대체 표시, 요청 실패 후 로더 종료, 숨김/언마운트 정리를 검증합니다. 이 테스트는 사용자 시각적 품질 검수를 대신하지 않습니다. **눈에 보이는 전환 타이밍/부드러움은 실제 브라우저에서 수동으로 확인**해야 하며, 이 테스트만으로 60fps를 보장하지 않습니다.
 ## 메인 통합 시에만 가져갈 파일
 
 - frontend/src/features/chat/ChatPanel.tsx
