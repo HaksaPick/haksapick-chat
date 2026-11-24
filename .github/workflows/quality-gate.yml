@@ -52,6 +52,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Execute Backend tests when source exists
         shell: bash
         run: |
@@ -63,6 +66,15 @@ jobs:
           else
             echo "Backend source not added yet. No Backend tests were run."
           fi
+
+      - name: Execute actual Spring-to-FastAPI HTTP contract (no Claude key)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install poetry
+          cd core
+          poetry install --no-interaction
+          poetry run python ../scripts/run_backend_core_contract.py
 
   frontend-tests:
     name: frontend-tests

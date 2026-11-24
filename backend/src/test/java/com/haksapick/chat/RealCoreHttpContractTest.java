@@ -25,8 +25,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * real Python FastAPI dev_mock on loopback. No Claude key is necessary.
  *
  * Requires B_TEST_CORE_URL and B_TEST_CORE_TOKEN matching the running Mock Core.
- * Default CI never silently claims this test was executed: it is skipped when
- * no live Core URL is provided.
+ * The normal offline suite skips this class without a live Core URL.
+ * The separate CI network step requires this class to execute without skips.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -83,6 +83,32 @@ class RealCoreHttpContractTest {
         mvc.perform(user(post(API + "/proposals/" + proposalId + "/approve"), owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.preference_version").value(1));
+    }
+
+    @Test
+    void realFastApiProposalCannotBeApprovedByAnotherUserOrAfterCancellation() throws Exception {
+        String owner = "real-core-" + UUID.randomUUID();
+        String other = "real-core-" + UUID.randomUUID();
+        String response = mvc.perform(send(owner, "인턴 모집을 포함해줘"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("propose"))
+                .andReturn().getResponse().getContentAsString();
+        String proposalId = json.readTree(response).path("proposal_id").asText();
+        org.junit.jupiter.api.Assertions.assertFalse(proposalId.isBlank());
+
+        mvc.perform(user(post(API + "/proposals/" + proposalId + "/approve"), other))
+                .andExpect(status().isNotFound());
+        mvc.perform(user(post(API + "/proposals/" + proposalId + "/cancel"), owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("cancelled"));
+        mvc.perform(user(post(API + "/proposals/" + proposalId + "/approve"), owner))
+                .andExpect(status().isConflict());
+        for (String subject : List.of(owner, other)) {
+            mvc.perform(user(get(API + "/preferences"), subject))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.preference_version").value(0))
+                    .andExpect(jsonPath("$.confirmed_preferences.conditions", hasSize(0)));
+        }
     }
 
     @Test
