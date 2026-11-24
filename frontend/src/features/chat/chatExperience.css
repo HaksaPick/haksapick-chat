@@ -1,82 +1,46 @@
-/* Standalone B preview. Main app can use <ChatExperience> with its existing gateway. */
-.hpc-experience {
-  width:100%;
-  min-height:min(72vh,660px);
-  position:relative;
+/* Preview-only base layout, matching the existing service's list/empty-state structure. */
+.hp-preview-content:focus { outline:none; }
+.hp-preview-nav button {
+  border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;
+  padding:9px 13px;min-height:44px;border-radius:8px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
 }
-.hpc-experience-standby {
-  min-height:min(72vh,660px);
-  border:1px solid #e1eaf4;
-  border-radius:20px;
-  background:
-    radial-gradient(circle at 80% 23%, rgba(161,224,253,.19) 0%, transparent 39%),
-    linear-gradient(145deg,#ffffff 13%,#f6fbff 70%,#edf7ff);
-  position:relative;
-  overflow:visible;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  padding:48px 36px 105px;
-  box-shadow:0 14px 36px rgba(80,140,196,.045);
+.hp-preview-nav button[aria-current="page"] {
+  background:#edf0fc;color:#3d51ba;font-weight:600;
 }
-.hpc-experience-copy { max-width:660px; margin:0 auto;text-align:center; }
-.hpc-experience-eyebrow {
-  display:block;color:#6095be;letter-spacing:.17em;font-size:11px;font-weight:700;margin-bottom:23px;
+.hp-preview-nav button:focus-visible,
+.hp-base-preview button:focus-visible { outline:2px solid #3d51ba;outline-offset:3px; }
+.hp-preview-nav .hpc-nav-chat {
+  min-width:91px;
 }
-.hpc-experience-copy h1 {
-  margin:0;color:#173a63;font-size:clamp(25px,3.5vw,39px);
-  line-height:1.46;letter-spacing:-.065em;font-weight:690;word-break:keep-all;
+/* Keep the orb within the original header's height. */
+.hpc-nav-chat .hpc-sky-orb--launcher { --orb-size:26px; }
+
+.hp-base-preview { max-width:1160px;margin:0 auto;color:#1e293b; }
+.hp-base-preview h1 { margin:0;font-size:27px;font-weight:500;letter-spacing:-.7px;line-height:1.4; }
+.hp-base-lead { color:#626f83;font-size:13px;margin:7px 0 25px; }
+.hp-base-layout { display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:24px;align-items:start; }
+.hp-base-list,.hp-base-side { background:#fff;border:1px solid #e0e6ef;border-radius:12px;min-width:0; }
+.hp-base-toolbar {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  border-bottom:1px solid #e0e6ef;padding:14px 18px;font-size:12px;color:#626f83;
 }
-.hpc-experience-copy p {
-  color:#69849f;font-size:13px;line-height:1.9;margin:18px 0 0;
+.hp-base-filters { display:flex;gap:4px; }
+.hp-base-filters button {
+  padding:5px 11px;min-height:34px;border:1px solid transparent;border-radius:7px;
+  background:transparent;color:#626f83;font:inherit;cursor:pointer;
 }
-.hpc-experience-demo-label {
-  display:inline-block;margin-top:26px;padding:8px 13px;
-  border-radius:100px;background:#eaf6ff;color:#5b8db6;font-size:11px;
-}
-.hpc-experience-guide {
-  position:absolute;bottom:30px;left:36px;right:36px;display:flex;
-  align-items:center;gap:10px;color:#87a4bc;font-size:11px;
-}
-.hpc-experience-guide-line {
-  height:1px;flex:1;background:linear-gradient(90deg,#a9d7f2,transparent);
-}
-.hpc-experience-launcher {
-  position:fixed;right:clamp(17px,3.2vw,42px);bottom:clamp(18px,3vw,42px);
-  z-index:50;display:inline-flex;align-items:center;gap:12px;
-  padding:12px 19px 12px 12px;min-height:60px;
-  border:1px solid rgba(149,215,250,.76);border-radius:999px;
-  color:#286295;background:rgba(247,253,255,.96);backdrop-filter:blur(12px);
-  font-weight:700;font-size:13px;letter-spacing:-.02em;
-  box-shadow:0 9px 32px rgba(45,136,211,.19),0 2px 8px rgba(75,160,227,.10);
-  transition:transform .2s ease,box-shadow .2s ease;
-  cursor:pointer;
-}
-.hpc-experience-launcher:hover {
-  transform:translateY(-3px);
-  box-shadow:0 14px 35px rgba(45,136,211,.26),0 2px 8px rgba(75,160,227,.14);
-}
-.hpc-experience-launcher:focus-visible,.hpc-experience-back:focus-visible {
-  outline:3px solid #4baff0;outline-offset:4px;
-}
-.hpc-experience-launcher-label {white-space:nowrap}
-.hpc-experience-page { outline:0; }
-.hpc-experience-back {
-  margin:0 0 16px;padding:8px 10px;border:1px solid transparent;
-  border-radius:8px;background:transparent;color:#4d7ea5;
-  font-size:12px;font-weight:550;cursor:pointer;
-}
-.hpc-experience-back:hover {background:#e9f5ff}
-.hpc-experience-back span {margin-right:5px}
-@media(max-width:580px) {
-  .hpc-experience-standby {min-height:60vh;padding:55px 22px 108px;}
-  .hpc-experience-copy h1 {font-size:25px;}
-  .hpc-experience-copy p {font-size:12px;}
-  .hpc-experience-guide {left:22px;right:22px;bottom:28px;flex-wrap:wrap}
-  .hpc-experience-guide-line{display:none}
-  .hpc-experience-launcher {right:15px;bottom:18px;min-height:56px;padding:10px 14px 10px 10px;}
-}
-@media (prefers-reduced-motion: reduce) {
-  .hpc-experience-launcher { transition:none; }
-  .hpc-experience-launcher:hover { transform:none; }
+.hp-base-filters button[aria-pressed="true"] { background:#edf0fc;color:#3d51ba;font-weight:500; }
+.hp-base-empty { display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:46px 20px; }
+.hp-base-empty h2 { font-size:17px;font-weight:500;margin:0; }
+.hp-base-empty p,.hp-base-side p { font-size:12px;line-height:1.7;color:#626f83;margin:0; }
+.hp-base-action { border:1px solid #e0e6ef;background:#fff;color:#1e293b;padding:10px 14px;min-height:44px;border-radius:8px;font-size:13px;cursor:pointer; }
+.hp-base-side { padding:20px 18px; }
+.hp-base-side h2 { font-size:14px;font-weight:500;margin:0 0 5px; }
+.hp-base-link { border:0;background:transparent;color:#3d51ba;font:inherit;font-size:12px;padding:10px 0 0;cursor:pointer;text-align:left; }
+@media(max-width:760px) { .hp-base-layout { grid-template-columns:minmax(0,1fr);gap:18px; } }
+@media(max-width:540px) {
+  .hp-preview-nav button { flex:1;min-width:0;padding:8px 5px; }
+  .hp-preview-nav .hpc-nav-chat { min-width:0; }
+  .hp-base-preview h1 { font-size:24px; }
 }
