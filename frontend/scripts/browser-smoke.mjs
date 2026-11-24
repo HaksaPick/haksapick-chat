@@ -134,6 +134,29 @@ try {
     await expect("document.querySelectorAll('.hpc-proposal').length===2 && !!document.querySelector('.hpc-proposal-actions .hpc-btn-subtle')",'second proposal available');
     await click('.hpc-proposal-actions .hpc-btn-subtle');
     await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2",'cancel leaves approved conditions unchanged');
+    // Exercise native wheel scrolling on the actual nested chat and page.
+    // A new gesture at a boundary must chain to the outer page.
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
+    await expect("document.scrollingElement.scrollHeight>innerHeight+20 && document.querySelector('.hpc-chat-scroll').scrollHeight>document.querySelector('.hpc-chat-scroll').clientHeight+200",'inner and outer scroll ranges exist');
+    const wheel=async deltaY=>{
+      const point=await evaluate("(()=>{const r=document.querySelector('.hpc-chat-scroll').getBoundingClientRect();return {x:r.left+r.width/2,y:(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2}})()");
+      await call('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY});
+      await pause(350);
+    };
+    await evaluate("(()=>{window.scrollTo(0,0);document.querySelector('.hpc-chat-scroll').scrollTop=40})()");
+    await expect("window.scrollY===0 && document.querySelector('.hpc-chat-scroll').scrollTop>=39",'inner scroll positioned away from boundary');
+    await wheel(80);
+    await expect("window.scrollY===0 && document.querySelector('.hpc-chat-scroll').scrollTop>40",'wheel scrolls chat first while content remains');
+    await evaluate("(()=>{const s=document.querySelector('.hpc-chat-scroll');s.scrollTop=s.scrollHeight;window.scrollTo(0,0)})()");
+    await pause(400);
+    await wheel(180);
+    await expect("window.scrollY>0 && Math.abs(document.querySelector('.hpc-chat-scroll').scrollHeight-document.querySelector('.hpc-chat-scroll').clientHeight-document.querySelector('.hpc-chat-scroll').scrollTop)<2",'wheel at chat bottom chains to outer page');
+    await evaluate("(()=>{window.scrollTo(0,document.scrollingElement.scrollHeight);document.querySelector('.hpc-chat-scroll').scrollTop=0})()");
+    await pause(400);
+    const outerBottom=await evaluate('window.scrollY');
+    await wheel(-180);
+    await expect("window.scrollY<"+outerBottom+" && document.querySelector('.hpc-chat-scroll').scrollTop<2",'wheel at chat top chains to outer page');
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     const oldTimeOrigin=await evaluate('performance.timeOrigin');
     await call('Page.reload',{ignoreCache:true});
     await expect('performance.timeOrigin !== '+JSON.stringify(oldTimeOrigin)+" && document.readyState==='complete' && !!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'new document reloaded');
@@ -179,6 +202,36 @@ try {
     await expect(value('gazeY')+">.2",'real pointer up turns face up');
     await mouse(2,2);
     await expect("Math.abs("+value('gazeX')+")<.03 && Math.abs("+value('gazeY')+")<.03 && Math.abs("+value('leanX')+")<.03 && Math.abs("+value('leanY')+")<.03",'real pointer leaving chat restores neutral');
+    // Observe the real preview's short waiting lifecycle before sending, rather
+    // than racing separate CDP round trips against its 1400ms response timer.
+    await expect("!!document.querySelector('.hpc-prompt-list button') && !document.querySelector('.hpc-prompt-list button').disabled",'preview prompt available');
+    await evaluate(`(()=>{
+      const target=document.querySelector('.hpc-composer-light');
+      window.__hpcSmokeSawWaiting=false;
+      const observer=new MutationObserver(records=>{
+        if(target.dataset.composerWaiting==='true'||records.some(r=>r.oldValue==='true')){
+          window.__hpcSmokeSawWaiting=true;observer.disconnect();
+        }
+      });
+      observer.observe(target,{attributes:true,attributeFilter:['data-composer-waiting'],attributeOldValue:true});
+      document.querySelector('.hpc-prompt-list button').click();
+      return true;
+    })()`);
+    await expect("window.__hpcSmokeSawWaiting===true && !!document.querySelector('.hpc-proposal') && !!document.querySelector('[data-composer-waiting=false]')",'real preview enters waiting and receives proposal ('+(reduced?'reduced':'normal')+')');
+    await expect("Number(getComputedStyle(document.querySelector('.hpc-composer-rim')).opacity)<.01",'reply clears waiting outline');
+  }
+  // Measure real position changes with controlled responses in both media modes.
+  // No change to the application delay or production/runtime code.
+  for(const mode of ['normal','reduced']){
+    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:mode==='reduced'?'reduce':'no-preference'}]});
+    const query='?composer-motion='+mode;
+    await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/tests/browser-smoke.html'+query});
+    const report=await retry(async()=>{
+      const state=await evaluate("({query:location.search,status:document.documentElement.dataset.smoke,report:document.getElementById('result')?.textContent})");
+      return state?.query===query&&state.status?state:null;
+    },35000);
+    console.log(report.report);
+    if(report.status!=='pass')throw Error('Controlled composer motion failed: '+mode);
   }
 
   }

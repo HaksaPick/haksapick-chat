@@ -128,3 +128,10 @@ http://127.0.0.1:5173/tools/haksapick/ 에서 채팅 메뉴를 선택합니다. 
 ### 로컬 채팅 요청 디버깅
 
 F12 → Network → chat → Headers의 `X-HaksaPick-Trace-Id`와 Console의 `[Frontend]` 응답 로그를 확인합니다. 서버 실행 터미널에서 동일 trace_id의 `[Backend]`, `[Core]`, `[Proxy]` 로그를 찾습니다. `provider start`는 호출 준비, `provider ok/error`는 공급자 결과, `provider_parse error`는 구조화 응답 검증 실패, `provider blocked`는 세션 예산 제한입니다. 429는 여러 제한에서 발생할 수 있으므로 단계별 로그를 확인합니다. API 키·대화·응답 원문은 공유하지 않습니다.
+
+
+### 채팅 UX: 스크롤 및 응답 대기 효과
+
+- 대화 영역에서 휠을 굴리면 내부를 먼저 스크롤합니다. 최상단/최하단에 도달한 방향으로 계속 휠을 굴리면 브라우저의 기본 scroll chaining을 통해 바깥 페이지로 이어집니다. 별도 wheel 이벤트 가로채기 없음.
+- 응답 대기 중 입력창 테두리의 빛은 운영체제의 움직임 감소 설정과 무관하게 4.5초마다 순환합니다. 사용자 요청에 따른 대기 표시 한정 예외이며, 감소 모드에서는 투명도 전환만 제거합니다. 기존 봇 및 다른 화면의 접근성 동작은 유지합니다. 응답 또는 실패 후 사라지고 대기 중이 아니면 순환이 정지합니다.
+- DevTools Console에서 `matchMedia('(prefers-reduced-motion: reduce)').matches`가 true여도 대기 빛이 이동해야 합니다. Mock/preview에서 비용 없이 테스트할 수 있습니다.

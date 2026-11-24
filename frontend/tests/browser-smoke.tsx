@@ -103,10 +103,18 @@ async function run() {
     await until(()=>Number(fallbackSprite.dataset.gazeX)>.3,'fallback still tracks cursor without GPU');
     prompt()!.click();
     await until(() => rootElement.querySelector('[data-composer-waiting="true"]') && rejectSend, 'pending request enables composer loader');
+    const rim = rootElement.querySelector<SVGRectElement>('.hpc-rim-tail')!;
+    const overlay = rootElement.querySelector<SVGSVGElement>('.hpc-composer-rim')!;
+    check(getComputedStyle(overlay).pointerEvents === 'none', 'composer light does not intercept input');
+    const before = getComputedStyle(rim).strokeDashoffset;
+    await until(() => getComputedStyle(rim).strokeDashoffset !== before,
+      'actual SVG stroke dash offset advances during a pending request');
+    check(getComputedStyle(rim).animationPlayState === 'running', 'waiting rim animation is running');
     rejectSend!(Error('smoke-network-failure'));
     await until(() => rootElement.querySelector('[data-composer-waiting="false"]') &&
       rootElement.querySelector('.hpc-error')?.textContent?.includes('smoke-network-failure') &&
       !prompt()!.disabled, 'failed reply clears loader, reports error and enables sending');
+    await until(() => Number(getComputedStyle(overlay).opacity) < .01, 'waiting rim disappears after request failure');
     check((await gateway.getPreferences()).conditions.length === 0, 'failed reply does not alter confirmed conditions');
     mount(null);
   } finally {
@@ -159,7 +167,51 @@ async function run() {
     prototype.uniform2f=uniform2f;
   }
 }
-run().then(() => {
+// A controlled pending promise avoids racing the preview's short fixed delay.
+// Both media modes exercise the real ChatPanel and its actual imported CSS.
+async function runComposerMotion(expectedMode: string) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  check(reduced === (expectedMode === 'reduced'), 'requested browser motion preference is active');
+  for (const failed of [false, true]) {
+    const fixture = createPreviewGateway();
+    let release: (() => void) | undefined;
+    const gateway: ChatGateway = {
+      ...fixture,
+      send: (message, history, signal) => new Promise<ChatResponse>((resolve, reject) => {
+        release = () => {
+          if (failed) reject(Error('controlled-reply-failure'));
+          else fixture.send(message, history, signal).then(resolve, reject);
+        };
+      }),
+    };
+    mount(<ChatPanel gateway={gateway} mode="preview" />);
+    const prompt = () => rootElement.querySelector<HTMLButtonElement>('.hpc-prompt-list button');
+    await until(() => prompt() && !prompt()!.disabled, 'controlled reply can be requested');
+    prompt()!.click();
+    await until(() => release && rootElement.querySelector('[data-composer-waiting="true"]'),
+      'controlled reply remains pending');
+    const rim = rootElement.querySelector<SVGRectElement>('.hpc-rim-tail')!;
+    const overlay = rootElement.querySelector<SVGSVGElement>('.hpc-composer-rim')!;
+    check(getComputedStyle(rim).animationName === 'hpc-rim-travel' &&
+      getComputedStyle(rim).animationPlayState === 'running', 'actual rim animation runs (' + expectedMode + ')');
+    const before = getComputedStyle(rim).strokeDashoffset;
+    await until(() => getComputedStyle(rim).strokeDashoffset !== before &&
+      Number(getComputedStyle(overlay).opacity) > .9, 'actual visible rim position advances (' + expectedMode + ')');
+    check(rootElement.querySelector('[data-composer-waiting="true"]'), 'movement occurred while request was pending');
+    release!();
+    await until(() => rootElement.querySelector('[data-composer-waiting="false"]') &&
+      (failed ? rootElement.querySelector('.hpc-error')?.textContent?.includes('controlled-reply-failure')
+        : rootElement.querySelector('.hpc-proposal')) && !prompt()!.disabled,
+      'controlled ' + (failed ? 'failure' : 'success') + ' ends waiting state');
+    await until(() => Number(getComputedStyle(overlay).opacity) < .01 &&
+      getComputedStyle(rim).animationPlayState === 'paused', 'rim is hidden and paused after completion');
+    check((await gateway.getPreferences()).conditions.length === 0, 'chat does not commit confirmed conditions');
+    mount(null);
+  }
+}
+
+const motionMode = new URLSearchParams(location.search).get('composer-motion');
+(motionMode === 'normal' || motionMode === 'reduced' ? runComposerMotion(motionMode) : run()).then(() => {
   document.getElementById('result')!.textContent = results.join('\n');
   document.documentElement.dataset.smoke = 'pass';
 }).catch(error => {
