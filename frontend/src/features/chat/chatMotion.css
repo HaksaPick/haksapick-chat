@@ -17,7 +17,8 @@
   width:59%;aspect-ratio:1 / 1;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:14%;
   background:radial-gradient(circle at 30% 20%,#a9abff,#3022db 78%);
 }
-.hpc-cobalt-fallback-body i{width:13%;aspect-ratio:1 / 1;border-radius:50%;background:white}
+.hpc-cobalt-fallback-body i{width:13%;aspect-ratio:1 / 1;border-radius:50%;background:white;transform:translate(calc(var(--cobalt-face-x,0)*10px),calc(var(--cobalt-face-y,0)*-10px))}
+.hpc-cobalt-fallback{transform:rotate(calc(var(--cobalt-glass-x,0)*-15deg))}
 .hpc-root .hpc-composer-light {position:relative;isolation:isolate;border-radius:24px}
 .hpc-root .hpc-composer-light .hpc-composer {
   border-radius:24px;min-height:60px;padding:9px 9px 9px 17px;

@@ -95,7 +95,12 @@ async function run() {
     await until(() => prompt() && !prompt()!.disabled, 'chat usable without WebGL');
     check(!ready(), 'unavailable WebGL does not claim a rendered frame');
     const fallback = rootElement.querySelector('.hpc-cobalt-fallback')!;
-    check(getComputedStyle(fallback).visibility !== 'hidden', 'static fallback visible');
+    check(getComputedStyle(fallback).visibility !== 'hidden', 'fallback visible');
+    const fallbackSprite=fallback.parentElement!;
+    const fbRect=fallbackSprite.getBoundingClientRect();
+    const fbArea=fallback.closest('.hpc-chat-surface')!;
+    fbArea.dispatchEvent(new PointerEvent('pointermove',{clientX:fbRect.right+50,clientY:fbRect.top+10,pointerType:'mouse',bubbles:true}));
+    await until(()=>Number(fallbackSprite.dataset.gazeX)>.3,'fallback still tracks cursor without GPU');
     prompt()!.click();
     await until(() => rootElement.querySelector('[data-composer-waiting="true"]') && rejectSend, 'pending request enables composer loader');
     rejectSend!(Error('smoke-network-failure'));
@@ -115,23 +120,24 @@ async function run() {
   const drawArrays = prototype.drawArrays;
   const uniform2f=prototype.uniform2f;
   prototype.uniform2f=function(location,x,y){
-    if(Math.abs(x)<=1&&Math.abs(y)<=1)gazeX=x;
+    // The real pose is exposed on the sprite; distinguish face from the new glass uniform.
+    if(Math.abs(x)<=1&&Math.abs(y)<=1)gazeX=Number(rootElement.querySelector<HTMLElement>('.hpc-cobalt-sprite')?.dataset.gazeX??0);
     return uniform2f.call(this,location,x,y);
   };
   prototype.deleteProgram = function(program) { deletes++; return deleteProgram.call(this, program); };
   prototype.drawArrays = function(mode, first, count) { draws++; return drawArrays.call(this, mode, first, count); };
   try {
-    mount(<div id="sprite-container"><div className="hpc-chat-surface" style={{width:600,height:240}}><CobaltSprite /></div></div>);
+    mount(<div id="sprite-container"><div className="hpc-chat-surface" style={{width:600,height:240,display:'grid',placeItems:'center'}}><CobaltSprite /></div></div>);
     await until(ready, 'React sprite initializes real WebGL');
     await until(() => draws >= 3, 'animation executes real draw calls');
     const wrapper = document.getElementById('sprite-container')!;
     const bounds=ready()!.getBoundingClientRect();
     const area=wrapper.querySelector('.hpc-chat-surface')!;
-    area.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.right+250,clientY:bounds.top,pointerType:'mouse',bubbles:true}));
+    area.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.right+120,clientY:bounds.top+10,pointerType:'mouse',bubbles:true}));
     await until(()=>gazeX>.5,'pointer outside sprite moves gaze inside chat');
     const shift=()=>new DOMMatrixReadOnly(getComputedStyle(ready()!).transform).m41;
     await until(()=>shift()>5,'entire capsule visibly follows pointer to the right');
-    area.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.left-250,clientY:bounds.top,pointerType:'mouse',bubbles:true}));
+    area.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.left-120,clientY:bounds.top+10,pointerType:'mouse',bubbles:true}));
     await until(()=>gazeX<-.5&&shift()<-5,'entire capsule reverses toward left pointer');
     area.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
     await until(()=>Math.abs(gazeX)<.05&&Math.abs(shift())<.5,'pointer leave resets gaze and capsule position');
