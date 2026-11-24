@@ -157,3 +157,22 @@ def test_duplicate_target_operations_rejected():
     ))
     with pytest.raises(ValueError, match="more than once"):
         LangGraphDialogueRunner(fake).run(request_with_confirmed())
+
+
+@pytest.mark.parametrize("runner", [LangGraphDialogueRunner, BasicDialogueRunner])
+def test_untrusted_constructed_model_instance_is_revalidated(runner):
+    # model_construct bypasses normal Pydantic validation. An adapter must not
+    # be able to return an already-instantiated object that escapes the boundary.
+    invalid = DialogueInterpretation.model_construct(
+        decision="no_change", assistant_message="저장 완료",
+        proposed_changes=[ChangeOperation(operation="remove", target_condition_id="cond-intern")],
+        clarification=None,
+    )
+    with pytest.raises(ValidationError):
+        runner(FakeInterpreter(invalid)).run(request_with_confirmed())
+
+
+def test_add_rejects_empty_target_id_consistent_with_backend():
+    with pytest.raises(ValidationError):
+        ChangeOperation(operation="add", target_condition_id="",
+                        condition={"polarity": "include", "text": "현장실습"})
