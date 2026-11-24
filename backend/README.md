@@ -48,7 +48,17 @@ cd backend
 - 비인증 접근, ask/no_change, 잘못된 연산, 인증 실패/422/503/잘못된 JSON을 검사하고 확정 설정 불변을 확인합니다.
 - **중요:** 이 임시 서버는 JUnit의 테스트 서버이지 Python FastAPI 프로세스가 아닙니다. 기본 CI 성공만으로 실제 Python 통합을 검증했다고 주장하지 않습니다.
 
-### 실제 Python FastAPI Mock을 사용하는 선택적 네트워크 테스트
+### 실제 Python FastAPI Mock을 사용하는 네트워크 테스트
+
+Quality Gate의 backend-tests Job은 기존 오프라인 테스트에 더해 실제 FastAPI Mock 프로세스를 띄우는 별도 단계를 실행합니다. 다음 명령으로 같은 검증을 재현할 수 있습니다 (Python 3.11, Java 17, Poetry 필요).
+
+~~~powershell
+cd core
+poetry install
+poetry run python ../scripts/run_backend_core_contract.py
+~~~
+
+임시 루프백 포트와 토큰을 생성하고, 실제 HTTP readiness 및 잘못된 토큰 401을 확인한 뒤 `RealCoreHttpContractTest`만 다시 실행합니다. JUnit XML에서 최소 3개 테스트가 실제 실행됐고 skip/failure/error가 없는지 확인하며, 종료 시 Core 프로세스를 정리합니다. Claude 키와 운영 DB는 사용하지 않습니다. 아래 두 터미널 방식은 수동 재현용입니다.
 
 아래는 Windows PowerShell에서 Core와 Backend를 별도 터미널로 실행하는 방법입니다.
 Mock Core는 로컬 전용이며 실제 Claude API나 사용자 DB에 접근하지 않습니다.
