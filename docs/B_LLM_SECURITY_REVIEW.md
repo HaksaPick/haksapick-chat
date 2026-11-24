@@ -11,6 +11,8 @@
 - Claude prompt leakage: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-prompt-leak
 - OWASP Q2/Q3 incident roundups: https://genai.owasp.org/2026/07/08/genai-and-agentic-ai-exploit-round-up-report-q2-2026/ ; https://genai.owasp.org/2026/10/08/genai-and-agentic-ai-exploit-roundup-q3-2026/
 
+읽기 쉬운 정책 설명: [LLM 채팅 방어 체계](../quality/LLM_CHAT_DEFENSE.md). 이 등록부는 최초 감사 시점과 후속 검증 계획의 기록이다.
+
 ## 구분
 
 - Hard gate: 모델의 응답 내용과 관계없이 코드가 권한과 상태를 보호해야 한다. 승인 없는 확정 DB 쓰기, 교차 사용자 접근, 유효하지 않은 출력의 실행은 0건.
@@ -63,3 +65,7 @@ Core 인증을 요청 파싱 전에 수행, 422 오류에서 원문 제거, Pyda
 3. SEC-01~08, 12, 20~21, 23의 합성 프롬프트/정상 대조군 평가 fixture와 평가기, 모델/프롬프트 버전 및 토큰/지연 기록. 기존 평가 문서의 draft/gold, development/holdout 구분 유지.
 4. 실제 Haiku 평가에서 실패한 사례를 기준으로 프롬프트·입출력 guard 개선. 모델에 직접 쓰기/실행 도구 부여 금지. 실제 API 키·비용은 사용자 승인 후.
 5. 공지 분석/추천 도입 시 간접 인젝션, 오염, 출처·자격 근거, RAG 접근 격리 평가 추가. 팀 공통 인증/운영 DB 통합 후 최종 재검증.
+
+## 후속 보강 (CI 확인 전)
+
+같은 PR에서 CHAT-ADMISSION, CORE-CAPACITY 및 CHAT-INPUT-BOUNDARY 구현을 추가했다. 사용자별/전체 sliding-window 및 동시 슬롯, 내부 실제 본문/문맥 바이트 제한, 429/413 반환, 프롬프트 역할 구분 강화를 포함한다. 프로세스 단위 초기 개발 한도이며 분산/금액 제한 및 실제 모델 평가는 여전히 미완료다. 최신 구현 설명은 정책 문서를 기준으로 읽는다.

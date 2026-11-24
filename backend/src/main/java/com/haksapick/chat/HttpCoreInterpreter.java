@@ -24,7 +24,7 @@ public class HttpCoreInterpreter implements CoreInterpreter {
                                @Value("${haksapick.core.token:}") String token) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
-        factory.setReadTimeout(Duration.ofSeconds(12));
+        factory.setReadTimeout(Duration.ofSeconds(25)); // Core provider timeout is 20s
         this.client = RestClient.builder().requestFactory(factory).build();
         this.url = url;
         this.token = token;
@@ -44,6 +44,8 @@ public class HttpCoreInterpreter implements CoreInterpreter {
             // A 400/422 from Core means the Backend/Core contract is incompatible.
             // Do not leak provider responses or tokens in exception bodies.
             int status = ex.getStatusCode().value();
+            if (status == 429) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "core_capacity_limit");
+            if (status == 413) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "core_context_limit");
             if (status == 400 || status == 422) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "invalid_core_request_contract");
             }

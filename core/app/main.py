@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import logging
-import os
-import secrets
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,6 +11,7 @@ from pydantic import ValidationError
 from app.dialogue.workflow import LangGraphDialogueRunner
 from app.llm.adapter import DialogueInterpreter, LangChainClaudeInterpreter
 from app.schemas.dialogue import DialogueRequest, DialogueResponse
+from app.security import InternalRequestBoundary, ContextLimit, provider_slots, serialize_context
 
 logger = logging.getLogger("haksapick.api")
 
@@ -20,19 +19,8 @@ logger = logging.getLogger("haksapick.api")
 def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
     app = FastAPI(title="HaksaPick B Core", version="0.1.0")
 
-    @app.middleware("http")
-    async def authenticate_internal_request(request: Request, call_next):
-        # Authenticate the internal POST before FastAPI parses/validates its body.
-        if request.method == "POST" and request.url.path == "/internal/haksapick/interpret":
-            expected = os.getenv("HAKSAPICK_CORE_INTERNAL_TOKEN")
-            if not expected:
-                return JSONResponse(status_code=503, content={"detail": "internal_auth_not_configured"})
-            supplied = request.headers.get("X-HaksaPick-Internal-Token")
-            if not supplied or not secrets.compare_digest(
-                supplied.encode("utf-8"), expected.encode("utf-8")
-            ):
-                return JSONResponse(status_code=401, content={"detail": "unauthorized"})
-        return await call_next(request)
+    app.add_middleware(InternalRequestBoundary)
+    slots = provider_slots()
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, _error: RequestValidationError):
@@ -42,6 +30,12 @@ def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
 
     @app.post("/internal/haksapick/interpret", response_model=DialogueResponse)
     def interpret(request: DialogueRequest) -> DialogueResponse:
+        try:
+            serialize_context(request)
+        except ContextLimit:
+            raise HTTPException(status_code=413, detail="context_limit") from None
+        if not slots.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="core_capacity_limit")
         try:
             adapter = interpreter if interpreter is not None else LangChainClaudeInterpreter()
             return LangGraphDialogueRunner(adapter).run(request)
@@ -55,6 +49,8 @@ def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
                 request.trace_id, type(exc).__name__,
             )
             raise HTTPException(status_code=503, detail="llm_unavailable") from None
+        finally:
+            slots.release()
 
     return app
 
