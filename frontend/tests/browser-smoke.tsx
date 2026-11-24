@@ -58,6 +58,23 @@ async function run() {
   check(high.y-low.y>6, 'idle animation moves rendered blue body by more than 6px');
   const left=blueCenter(0,-1), right=blueCenter(0,1);
   check(right.x-left.x>5, 'gaze moves rendered blue body left and right');
+  // On the clear shell, the tilted equator changes the alpha pattern
+  // even outside the inner blue body. Compare left/right gaze at the same time.
+  function shellPixels(gazeX:number) {
+    check(renderer!.draw({time:0,thinking:false,gazeX,gazeY:0}), 'shell tilt sample drawn');
+    const pixels=new Uint8Array(112*112*4);
+    gl.readPixels(0,0,112,112,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    return pixels;
+  }
+  const shellLeft=shellPixels(-1),shellRight=shellPixels(1);
+  let changedShellPixels=0;
+  for(let y=15;y<97;y++)for(let x=5;x<107;x++){
+    const distance=Math.hypot(x-56,y-56);
+    if(distance<40||distance>49)continue;
+    const i=(y*112+x)*4;
+    if(Math.abs(shellLeft[i+3]-shellRight[i+3])>35)changedShellPixels++;
+  }
+  check(changedShellPixels>40,'glass shell equator tilts with pointer, outside blue body');
   renderer.dispose();
 
   // Context disabled: real React mounts fallback and chat remains usable.
@@ -112,8 +129,12 @@ async function run() {
     const area=wrapper.querySelector('.hpc-chat-surface')!;
     area.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.right+250,clientY:bounds.top,pointerType:'mouse',bubbles:true}));
     await until(()=>gazeX>.5,'pointer outside sprite moves gaze inside chat');
+    const shift=()=>new DOMMatrixReadOnly(getComputedStyle(ready()!).transform).m41;
+    await until(()=>shift()>5,'entire capsule visibly follows pointer to the right');
+    area.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.left-250,clientY:bounds.top,pointerType:'mouse',bubbles:true}));
+    await until(()=>gazeX<-.5&&shift()<-5,'entire capsule reverses toward left pointer');
     area.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
-    await until(()=>Math.abs(gazeX)<.05,'pointer leave resets gaze');
+    await until(()=>Math.abs(gazeX)<.05&&Math.abs(shift())<.5,'pointer leave resets gaze and capsule position');
     wrapper.hidden = true;
     await pause(250);
     const hiddenDraws = draws;

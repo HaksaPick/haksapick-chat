@@ -44,6 +44,12 @@ vec3 bodyLight(vec3 n,vec3 d){
   c+=vec3(.16,.20,.28)*pow(1.-abs(dot(n,-d)),3.);
   return mix(c,vec3(.98,.99,1.),gloss*.76);
 }
+// Rigid rotation: both eye directions turn together in 3D; studio lights stay fixed.
+vec3 turn(vec3 p,float yaw,float pitch){
+  float cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
+  p=vec3(cy*p.x+sy*p.z,p.y,-sy*p.x+cy*p.z);
+  return vec3(p.x,cp*p.y+sp*p.z,-sp*p.y+cp*p.z);
+}
 void main(){
   vec2 uv=(2.*gl_FragCoord.xy-uResolution)/min(uResolution.x,uResolution.y);
   float speed=mix(1.,1.7,uThinking);
@@ -67,8 +73,10 @@ void main(){
   float blink=abs(mod(uTime*speed+1.0,5.3)-2.65);
   float eyeRadius=EYE*mix(.32,1.,smoothstep(0.,.14,blink));
   // Equal-radius 3D eye spheres: no bars, headset, or accessories.
-  vec3 e1=c+BODY*normalize(vec3(-.34+.36*uGaze.x,.19+.32*uGaze.y,1.));
-  vec3 e2=c+BODY*normalize(vec3( .34+.36*uGaze.x,.19+.32*uGaze.y,1.));
+  float yaw=.64*uGaze.x;
+  float pitch=.46*uGaze.y;
+  vec3 e1=c+BODY*turn(normalize(vec3(-.34,.19,1.)),yaw,pitch);
+  vec3 e2=c+BODY*turn(normalize(vec3( .34,.19,1.)),yaw,pitch);
   float te1=sphereHit(ro,rd,e1,eyeRadius);
   float te2=sphereHit(ro,rd,e2,eyeRadius);
   float te=min(te1,te2);
@@ -77,7 +85,9 @@ void main(){
     color=mix(vec3(.76,.80,.96),vec3(1.),.65+.35*max(0.,en.y));
     t=te;opacity=1.;hasBody=true;
   }
-  vec3 axis=normalize(vec3(0.,.94,.34));
+  // Tilt the actual glass equator, independent of the inner face turn.
+  // Keep a positive z component so the ray/plane intersection stays stable.
+  vec3 axis=normalize(vec3(-.28*uGaze.x,.94,.34-.19*uGaze.y));
   float plane=dot(front,axis);
   // Lower hemisphere: soft transmissive/frosted silver, still revealing the blue body.
   float lower=1.-smoothstep(-.025,.025,plane);

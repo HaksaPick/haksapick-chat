@@ -29,12 +29,15 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
       const rect=sprite.getBoundingClientRect();
       if(!rect.width||!rect.height)return;
       const clamp=(n:number)=>Math.max(-1,Math.min(1,n));
-      const scale=Math.max(rect.width*1.4,100);
+      // Use the stationary anchor, so visual displacement never feeds back into input.
+      const scale=Math.max(rect.width*1.8,120);
       gaze.current={x:clamp((e.clientX-rect.left-rect.width/2)/scale),
         y:clamp((rect.top+rect.height/2-e.clientY)/scale)};
     };
+    area.addEventListener('pointerenter',pointer);
     area.addEventListener('pointermove',pointer);
     area.addEventListener('pointerleave',resetGaze);
+    window.addEventListener('blur',resetGaze);
     let raf=0,last=0,stopped=false,x=0,y=0,visible=false;
     const draw=()=>{
       const rendered=renderer?.draw({time:media.matches?0:time.current,thinking:currentThinking.current,
@@ -43,12 +46,17 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
         stopped=true;cancelAnimationFrame(raf);delete canvas.dataset.ready;
         renderer?.dispose();return false;
       }
+      // Bounded whole-capsule displacement, independent of the 3D face and seam rotation.
+      const reach=media.matches?0:(size==='hero'?10:5);
+      canvas.style.transform=`translate(${(x*reach).toFixed(2)}px,${(-y*reach).toFixed(2)}px)`;
       canvas.dataset.ready='true';return true;
     };
     const tick=(stamp:number)=>{
       if(stopped||document.hidden||media.matches||!visible)return;
-      if(last)time.current+=Math.min((stamp-last)/1000,.05);
-      last=stamp;x+=(gaze.current.x-x)*.13;y+=(gaze.current.y-y)*.13;
+      const dt=last?Math.min((stamp-last)/1000,.05):1/60;
+      time.current+=dt;last=stamp;
+      const ease=1-Math.exp(-dt*11);
+      x+=(gaze.current.x-x)*ease;y+=(gaze.current.y-y)*ease;
       if(draw())raf=requestAnimationFrame(tick);
     };
     const sync=()=>{
@@ -75,8 +83,11 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
     sync();
     return ()=>{
       stopped=true;cancelAnimationFrame(raf);observer?.disconnect();
+      area.removeEventListener('pointerenter',pointer);
       area.removeEventListener('pointermove',pointer);
       area.removeEventListener('pointerleave',resetGaze);
+      window.removeEventListener('blur',resetGaze);
+      canvas.style.transform='';
       canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('webglcontextrestored',restored);
       document.removeEventListener('visibilitychange',sync);
