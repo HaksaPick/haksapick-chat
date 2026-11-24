@@ -190,3 +190,32 @@ def test_real_lcel_composition_uses_private_internal_schema_and_single_call(monk
     assert "학사 관심 조건" not in calls[0][0].content and "학사 관심 조건" in calls[0][1].content
     assert settings["model"] == PINNED_MODEL and settings["max_retries"] == 0
     assert settings["max_tokens"] == 1024
+
+
+def test_direct_sdk_fallback_uses_one_structured_response_and_same_guard(monkeypatch):
+    import anthropic
+    from app.llm.adapter import DirectClaudeInterpreter
+    calls = []
+    class FakeSDK:
+        def __init__(self, **kwargs):
+            assert kwargs["max_retries"] == 0
+            self.messages = self
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(stop_reason="tool_use", content=[
+                SimpleNamespace(type="tool_use", name="dialogue_interpretation", input={
+                    "topic":"out_of_scope", "decision":"no_change", "assistant_message":"def f(): return 1",
+                    "proposed_changes":[], "clarification":None
+                })], usage=SimpleNamespace(input_tokens=100, output_tokens=20))
+    monkeypatch.setattr(anthropic, "Anthropic", FakeSDK)
+    adapter = DirectClaudeInterpreter(PINNED_MODEL, LocalBudget(1, 1_000_000))
+    result = BasicDialogueRunner(adapter).run(REQ)
+    assert result.decision == "no_change" and result.assistant_message == SAFE_MESSAGE
+    assert len(calls) == 1 and calls[0]["tool_choice"]["disable_parallel_tool_use"]
+    assert calls[0]["tools"][0]["input_schema"]["properties"]["topic"]
+    with pytest.raises(BudgetExceeded):
+        adapter.interpret(REQ)

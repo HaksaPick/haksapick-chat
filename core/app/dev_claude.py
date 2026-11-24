@@ -2,7 +2,7 @@
 from __future__ import annotations
 import os
 from app.dev_mock import LoopbackOnlyMiddleware
-from app.llm.adapter import LangChainClaudeInterpreter
+from app.llm.adapter import LangChainClaudeInterpreter, DirectClaudeInterpreter
 from app.llm.budget import LocalBudget, PINNED_MODEL
 from app.main import create_app
 from app.telemetry import configure_local_logging, record
@@ -17,8 +17,12 @@ def create_dev_claude_app():
         raise RuntimeError("Development budget supports pinned Haiku 4.5 only")
     budget = LocalBudget.from_env()
     configure_local_logging()
-    app = create_app(interpreter=LangChainClaudeInterpreter(PINNED_MODEL, budget))
+    mode = os.getenv("HAKSAPICK_LOCAL_ADAPTER", "langchain")
+    adapters = {"langchain": LangChainClaudeInterpreter, "sdk": DirectClaudeInterpreter}
+    if mode not in adapters:
+        raise ValueError("invalid_local_adapter")
+    app = create_app(interpreter=adapters[mode](PINNED_MODEL, budget))
     app.title = "HaksaPick B Core - LOCAL CLAUDE ONLY"
     app.add_middleware(LoopbackOnlyMiddleware)
-    record("startup", "local_claude", "ok", **budget.snapshot())
+    record("startup", "local_claude", "ok", adapter=mode, **budget.snapshot())
     return app

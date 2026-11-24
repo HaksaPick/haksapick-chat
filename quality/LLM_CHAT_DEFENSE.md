@@ -114,7 +114,7 @@ LLM은 판단과 제안만 한다. 승인·사용자 식별·DB 변경 권한은
 
 **왜:** HTTP 200만으로 안전 동작 및 API 사용량을 판단할 수 없고, 무제한 호출은 비용이 발생한다.
 
-**어떻게:** 로컬 Mock 및 Claude factory가 [Core] JSON 로그를 PowerShell에 표시한다. trace_id, stage, status, 정책 ID, 이유, 소요 시간, 토큰 및 비용 추정만 기록한다. 원문/키/모델 raw 출력은 기록하지 않고 LangSmith 외부 추적을 비활성화한다. 로컬 Claude 모드는 명시적 실행 및 서버 키 필요, CI에서 금지, readiness는 모델 미호출. Haiku 4.5 고정 모델, 최대 출력 1024, 자동 재시도 0, 기본 세션 20회 및 $1 예산(사용자 환경변수로 1~200회 및 약 $0.406~$20 범위 설정). 1회 호출 전 최대 입력 200k와 캐시 쓰기 최고 단가 $2/MTok 및 출력 $5/MTok로 $0.40512를 예약하고, 사용량 확인 후 보수적 비용으로 정산한다. 실패/누락 사용량은 전액 예약을 유지한다. 429 차단 시 모델 미호출. 가격 기준: https://platform.claude.com/docs/en/models/haiku-4-5/overview (2026-11-24).
+**어떻게:** 로컬 Mock 및 Claude factory가 [Core] JSON 로그를 PowerShell에 표시한다. trace_id, stage, status, 정책 ID, 이유, 소요 시간, 토큰 및 비용 추정만 기록한다. 원문/키/모델 raw 출력은 기록하지 않고 LangSmith 외부 추적을 비활성화한다. 로컬 Claude 모드는 명시적 실행 및 서버 키 필요, CI에서 금지, readiness는 모델 미호출. 기본 LangChain 및 명시적 SDK 대체 경로(자동 fallback 호출 없음), Haiku 4.5 고정 모델, 최대 출력 1024, 자동 재시도 0, 기본 세션 20회 및 $1 예산(사용자 환경변수로 1~200회 및 약 $0.406~$20 범위 설정). 1회 호출 전 최대 입력 200k와 캐시 쓰기 최고 단가 $2/MTok 및 출력 $5/MTok로 $0.40512를 예약하고, 사용량 확인 후 보수적 비용으로 정산한다. 실패/누락 사용량은 전액 예약을 유지한다. 429 차단 시 모델 미호출. 가격 기준: https://platform.claude.com/docs/en/models/haiku-4-5/overview (2026-11-24).
 
 코드: core/app/telemetry.py, llm/budget.py, llm/adapter.py, dev_claude.py, frontend/scripts/connected-dev.mjs. 테스트: test_output_and_claude.py. 예산은 **로컬 프로세스 단위 추정 제한**이며 재시작 시 초기화된다. 계정 전체 실제 청구/공급자 가격 변경/다중 프로세스/운영 일일 예산까지 보장하지 않는다. 별도의 공급자 사용량 제한을 적용해야 한다.
 

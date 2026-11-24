@@ -120,3 +120,7 @@ http://127.0.0.1:5173/tools/haksapick/ 에서 채팅 메뉴를 선택합니다. 
 테스트 예: "Python 관련 특강 공지를 포함해줘" → 정상 제안 및 별도 승인, "파이썬 계산기 코드를 작성해줘" → 서비스 범위 안내(실제 모델 평가 필요). 개발용 Mock은 유한한 예시만 지원하므로 공격 성공률 검증에 사용하지 않습니다. `npm run dev:connected`는 계속 무료 Mock 모드입니다.
 
 실행 추적 및 출력 가드는 [LLM 채팅 방어 정책](../quality/LLM_CHAT_DEFENSE.md)을 참고합니다. 실제 모델 호출 테스트는 CI에 포함되지 않으며 계정 및 키가 필요한 수동 검증입니다.
+
+### SDK 대체 경로 (선택)
+
+기존 LangChain Anthropic 의존성에 포함된 Anthropic SDK를 직접 사용하는 비교/롤백 경로도 제공한다. 실행 전 `$env:HAKSAPICK_LOCAL_ADAPTER = "sdk"`로 설정하고, 기본 LangChain 경로로 돌아오려면 `Remove-Item Env:HAKSAPICK_LOCAL_ADAPTER -ErrorAction SilentlyContinue`를 실행한다. 자동 실패 재시도는 하지 않는다. 두 어댑터는 동일한 스키마, 출력 가드, 세션 예산을 사용한다. 실제 SDK 연결 역시 수동 검증 대상이다.
