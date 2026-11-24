@@ -52,6 +52,26 @@ class ChatApprovalHttpTest {
     }
 
     @Test
+    void traceHeaderMatchesCoreRequestAndIgnoresClientTraceOnSuccessAndFailure() throws Exception {
+        String user = newUser();
+        when(core.interpret(any())).thenReturn(propose("현장실습"));
+        var ok = mvc.perform(send(user, "현장실습").header("X-HaksaPick-Trace-Id", "client-injected"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var captured = org.mockito.ArgumentCaptor.forClass(CoreRequest.class);
+        verify(core).interpret(captured.capture());
+        String trace = ok.getHeader("X-HaksaPick-Trace-Id");
+        org.junit.jupiter.api.Assertions.assertEquals(captured.getValue().trace_id(), trace);
+        org.junit.jupiter.api.Assertions.assertEquals(trace, UUID.fromString(trace).toString());
+        when(core.interpret(any())).thenThrow(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "local_session_budget"));
+        mvc.perform(send(user, "재요청")).andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("X-HaksaPick-Trace-Id"))
+                .andExpect(jsonPath("$.error").value("B_REQUEST_FAILED"));
+        mvc.perform(authenticated(get(ROOT + "/preferences"), user))
+                .andExpect(jsonPath("$.preference_version").value(0));
+    }
+
+    @Test
     void noJwtIsDenied() throws Exception {
         mvc.perform(get(ROOT + "/preferences")).andExpect(status().isUnauthorized());
         mvc.perform(post(ROOT + "/chat").contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"hi\"}"))

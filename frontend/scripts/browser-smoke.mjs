@@ -70,7 +70,10 @@ try {
         if(path.startsWith('/api/tools/haksapick/'))requests.set(m.params.requestId,path);
       }
       if(m.method==='Network.responseReceived'&&requests.has(m.params.requestId)){
-        network.push({path:requests.get(m.params.requestId),status:m.params.response.status});
+        const headers=m.params.response.headers;
+        const trace=Object.entries(headers).find(([name])=>name.toLowerCase()==='x-haksapick-trace-id')?.[1];
+        network.push({path:requests.get(m.params.requestId),status:m.params.response.status,
+          trace:typeof trace==='string'&&/^[0-9a-f-]{36}$/.test(trace)?trace:null});
       }
       if(m.method==='Network.loadingFailed'&&requests.has(m.params.requestId)){
         network.push({path:requests.get(m.params.requestId),failed:true,canceled:!!m.params.canceled});
@@ -121,6 +124,10 @@ try {
     await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 0')",'initial preferences loaded from Spring');
     await send('현장실습 모집은 포함하고 국가장학금 신청 안내는 제외해줘');
     await expect("document.querySelectorAll('.hpc-proposal-rows li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 0')",'FastAPI proposal returned; before approval confirmed DB remains unchanged');
+    if(!network.some(r=>r.path==='/api/tools/haksapick/chat'&&r.status===200&&r.trace)){
+      await diagnose('trace header missing');throw Error('trace header missing');
+    }
+    console.log('PASS: server trace header reaches browser');
     await click('.hpc-proposal .hpc-btn-primary');
     await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
     await send('인턴 모집을 포함해줘');

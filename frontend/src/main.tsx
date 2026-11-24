@@ -22,7 +22,22 @@ const preview: ChatGateway = {
 const claude = import.meta.env.DEV && import.meta.env.MODE === 'connected-claude';
 const connected = claude || (import.meta.env.DEV && import.meta.env.MODE === 'connected');
 const gateway = connected ? createHttpChatGateway({
-  requestApi: (url, options) => fetch(url, { ...options, credentials: 'omit', cache: 'no-store' }),
+  requestApi: async (url, options) => {
+    // Standalone connected development only; never log payloads or authorization.
+    const chat = url.endsWith('/chat');
+    const started = performance.now();
+    if (chat) console.info('[Frontend]', { stage: 'chat_request', status: 'start' });
+    try {
+      const response = await fetch(url, { ...options, credentials: 'omit', cache: 'no-store' });
+      if (chat) console.info('[Frontend]', { stage: 'chat_response', trace_id: response.headers.get('X-HaksaPick-Trace-Id'),
+        http_status: response.status, duration_ms: Math.round(performance.now() - started) });
+      return response;
+    } catch (error) {
+      if (chat) console.info('[Frontend]', { stage: 'chat_response', status: 'transport_error',
+        duration_ms: Math.round(performance.now() - started) });
+      throw error;
+    }
+  },
   unwrap: body => body, // standalone B Spring returns its DTO directly; not the host CommonResponse contract
 }) : preview;
 
