@@ -12,7 +12,22 @@ npm run dev
 
 브라우저 주소: http://127.0.0.1:5173/tools/haksapick/
 
-**주의:** 미리보기는 인메모리 시연 모드이며 실제 Claude·Backend·DB와 연결되지 않습니다. 새로고침하면 예시 대화와 조건이 사라집니다.
+**주의:** 기본 미리보기는 인메모리 시연 모드이며 실제 Claude·Backend·DB와 연결되지 않습니다. 새로고침하면 예시 대화와 조건이 사라집니다.
+
+## 실제 서버 연결 모드 (B 독립 개발 전용)
+
+Node.js 22, Java 17, Python 3.11, Poetry를 준비하고 frontend에서 실행합니다.
+
+~~~powershell
+npm ci
+npm run dev:connected
+~~~
+
+http://127.0.0.1:5173/tools/haksapick/ 의 채팅 메뉴를 엽니다. 로컬 실행기가 Core Poetry 의존성 설치, Spring bootJar 빌드, 임시 JWKS/서명 JWT, FastAPI Mock, Spring, Vite를 기동합니다. 5173 포트의 기존 UI 시연 서버는 먼저 종료해야 합니다. Ctrl+C로 종료합니다. 실제 서버에 승인된 조건은 새로고침 후 유지되지만 프로세스 종료 시 테스트 H2 인메모리 DB가 사라집니다. 실제 Claude 키와 실제 계정은 사용하지 않습니다. 알림·맞춤 공지는 예시 화면입니다.
+
+개발 전용 proxy는 loopback, 허용된 채팅 API, 동일 origin만 사용하며 서명 키와 토큰은 서버 메모리 안에만 존재합니다. 기존 Spring JWT 검증을 우회하지 않습니다. 운영 배포/메인 통합 금지. 일반 npm run dev 및 빌드에는 이 연결 모드를 활성화하지 않습니다.
+
+CI 재현: npm run test:connected (Chrome/Chromium 필요). 실제 브라우저로 전송, 제안, 승인 전 불변, 승인 후 재조회, 취소, 새로고침, JWT 거부·소유권 분리를 검사합니다.
 
 테스트 및 빌드:
 
@@ -88,5 +103,5 @@ npm run build
 
 ## 미완료
 
-B 저장소에 사용자별 승인·취소 및 버전 충돌 방어를 수행하는 **독립 Spring Backend 모듈**이 추가됐지만, 이 UI 미리보기는 아직 서버에 연결되지 않았습니다. 실제 메인 서비스 인증·DB 통합, 세션 복원, 대화 보존 정책 및 Claude E2E 검증은 미완료입니다.
+B 저장소의 독립 Spring Backend에는 명시적인 로컬 연결 모드에서 접근합니다. 기본 UI 시연 모드는 기존과 동일하며 메인 서비스 통합은 미완료입니다. 실제 메인 서비스 인증·DB 통합, 세션 복원, 대화 보존 정책 및 Claude E2E 검증은 미완료입니다.
 PRD/기존 검증 체계 원본은 수정하지 않았습니다.

@@ -1,0 +1,147 @@
+// Development-only loopback harness. Never copy into the host or ship as a server.
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer as httpServer } from 'node:http';
+import { generateKeyPairSync, randomUUID, randomBytes, sign } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { createServer as viteServer } from 'vite';
+
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const frontend=resolve(root,'frontend'), backend=resolve(root,'backend'), core=resolve(root,'core');
+const test=process.argv.includes('--test');
+const children=[];
+let vite,keys;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const env={...process.env};
+delete env.ANTHROPIC_API_KEY;
+delete env.HAKSAPICK_CLAUDE_MODEL;
+function command(bin,args,cwd,extra={}){
+  const r=spawnSync(bin,args,{cwd,env,stdio:'inherit',timeout:360000,...extra});
+  if(r.error||r.status!==0)throw Error('Command failed: '+bin);
+}
+function child(bin,args,cwd,extra={}){
+  const p=spawn(bin,args,{cwd,env:{...env,...extra},stdio:'inherit'});
+  p.on('error',()=>{console.error('Could not start '+bin);});
+  children.push(p);
+  return p;
+}
+async function listen(server){
+  await new Promise((ok,bad)=>{server.once('error',bad);server.listen(0,'127.0.0.1',ok);});
+  return server.address().port;
+}
+async function freePort(){
+  const s=httpServer(),port=await listen(s);
+  await new Promise(ok=>s.close(ok));
+  return port;
+}
+async function waitFor(fn,p,label,timeout=90000){
+  const end=Date.now()+timeout;
+  while(Date.now()<end){
+    if(p.exitCode!==null||p.signalCode)throw Error(label+' exited');
+    try{if(await fn())return;}catch{/* startup in progress */}
+    await sleep(350);
+  }
+  throw Error(label+' readiness timeout');
+}
+function check(value,label){if(!value)throw Error(label);console.log('PASS: '+label);}
+const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+const kid=randomUUID(),issuer='urn:haksapick:local:'+randomUUID(),subject='local-dev-'+randomUUID();
+const jwk={...publicKey.export({format:'jwk'}),kid,use:'sig',alg:'RS256'};
+function jwt(owner=subject,aud='haksapick'){
+  const now=Math.floor(Date.now()/1000);
+  const data=b64({alg:'RS256',typ:'JWT',kid})+'.'+b64({iss:issuer,sub:owner,aud:[aud],iat:now,exp:now+120});
+  return data+'.'+sign('RSA-SHA256',Buffer.from(data),privateKey).toString('base64url');
+}
+async function cleanup(){
+  await vite?.close();
+  for(const p of children.reverse()){
+    if(p.exitCode===null&&!p.signalCode){p.kill();await Promise.race([new Promise(r=>p.once('exit',r)),sleep(3000)]);}
+  }
+  if(keys)await new Promise(r=>keys.close(r));
+}
+const api='/api/tools/haksapick';
+try{
+  command('poetry',['install','--no-interaction'],core);
+  const python=spawnSync('poetry',['env','info','--executable'],{cwd:core,env,encoding:'utf8',timeout:15000});
+  if(python.status!==0||!python.stdout.trim())throw Error('Poetry Python executable unavailable');
+  command(process.platform==='win32'?'gradlew.bat':'./gradlew',['--no-daemon','bootJar'],backend,{shell:process.platform==='win32'});
+  keys=httpServer((req,res)=>{
+    if(req.method!=='GET'||req.url!=='/jwks'){res.writeHead(404).end();return;}
+    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({keys:[jwk]}));
+  });
+  const jwksPort=await listen(keys),corePort=await freePort(),backPort=await freePort();
+  const token=randomBytes(32).toString('base64url');
+  const coreUrl='http://127.0.0.1:'+corePort+'/internal/haksapick/interpret';
+  const cp=child(python.stdout.trim(),['-m','uvicorn','app.dev_mock:create_dev_app','--factory','--host','127.0.0.1','--port',String(corePort)],core,{
+    HAKSAPICK_ENABLE_DEV_MOCK:'1',HAKSAPICK_CORE_INTERNAL_TOKEN:token,
+  });
+  await waitFor(async()=>{
+    const r=await fetch(coreUrl,{method:'POST',headers:{'Content-Type':'application/json','X-HaksaPick-Internal-Token':token},body:JSON.stringify({message:'응',preference_version:0,trace_id:'local-ready'}),signal:AbortSignal.timeout(2000)});
+    return r.ok&&(await r.json()).decision==='no_change';
+  },cp,'FastAPI');
+  const bp=child('java',['-jar','build/libs/haksapick-b-chat-backend-0.1.0.jar','--server.address=127.0.0.1','--server.port='+backPort,
+    '--spring.datasource.url=jdbc:h2:mem:local-'+randomUUID()+';DB_CLOSE_DELAY=-1',
+    '--spring.datasource.username=sa','--spring.datasource.password=','--spring.jpa.hibernate.ddl-auto=create-drop',
+    '--spring.profiles.active=local','--haksapick.jwt.issuer='+issuer,'--haksapick.jwt.audience=haksapick',
+    '--haksapick.jwt.jwks-uri=http://127.0.0.1:'+jwksPort+'/jwks','--haksapick.core.url='+coreUrl],
+    backend,{HAKSAPICK_CORE_INTERNAL_TOKEN:token});
+  const backendUrl='http://127.0.0.1:'+backPort;
+  await waitFor(async()=>{
+    const r=await fetch(backendUrl+api+'/preferences',{headers:{Authorization:'Bearer '+jwt()},signal:AbortSignal.timeout(2000)});
+    return r.ok&&(await r.json()).preference_version===0;
+  },bp,'Spring');
+  check((await fetch(backendUrl+api+'/preferences')).status===401,'Spring rejects missing JWT');
+  check((await fetch(backendUrl+api+'/preferences',{headers:{Authorization:'Bearer '+jwt(subject,'wrong-audience')}})).status===401,'Spring rejects wrong audience');
+  const port=test?await freePort():5173,origin='http://127.0.0.1:'+port;
+  // Only same-origin loopback B endpoints can use the ephemeral local identity.
+  // No token is sent to the browser; no client-supplied Authorization is forwarded.
+  const plugin={name:'local-chat-only',configureServer(server){
+    server.middlewares.use((req,res,next)=>{
+      const path=req.url||'';
+      if(!path.startsWith('/api/'))return next();
+      const valid=(req.method==='GET'&&path===api+'/preferences')||
+        (req.method==='POST'&&(path===api+'/chat'||new RegExp('^'+api+'/proposals/[a-f0-9-]{36}/(approve|cancel)$').test(path)));
+      if(req.headers.host!=='127.0.0.1:'+port||
+        (req.headers.origin&&req.headers.origin!==origin)||
+        (req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))||
+        (req.method==='POST'&&req.headers.origin!==origin)){
+        res.writeHead(403).end();return;
+      }
+      if(!valid){res.writeHead(404).end();return;}
+      void (async()=>{
+        const chunks=[];let length=0;
+        for await(const chunk of req){
+          length+=chunk.length;
+          if(length>65536){res.writeHead(413).end();return;}
+          chunks.push(chunk);
+        }
+        const body=Buffer.concat(chunks);
+        const upstream=await fetch(backendUrl+path,{
+          method:req.method,headers:{Authorization:'Bearer '+jwt(),...(body.length?{'Content-Type':'application/json'}:{})},
+          ...(body.length?{body}:{}),redirect:'error',signal:AbortSignal.timeout(20000),
+        });
+        res.writeHead(upstream.status,{'Content-Type':upstream.headers.get('content-type')||'application/json','Cache-Control':'no-store'});
+        res.end(Buffer.from(await upstream.arrayBuffer()));
+      })().catch(()=>{if(!res.headersSent)res.writeHead(503,{'Content-Type':'application/json'});res.end('{"error":"local_backend_unavailable"}');});
+    });
+  }};
+  vite=await viteServer({root:frontend,mode:'connected',plugins:[plugin],
+    server:{host:'127.0.0.1',port,strictPort:true,cors:false},logLevel:'error'});
+  await vite.listen();
+  check((await fetch(origin+api+'/preferences',{headers:{Origin:'https://outside.invalid'}})).status===403,'local proxy rejects cross-origin request');
+  check((await fetch(origin+api+'/chat',{method:'POST',body:'{}'})).status===403,'local proxy rejects POST without same-origin origin');
+  check((await fetch(origin+'/api/other')).status===404,'local proxy denies non-chat API');
+  console.log('Local connected chat: '+origin+'/tools/haksapick/ (Mock Core, temporary database)');
+  if(test){
+    command(process.execPath,['scripts/browser-smoke.mjs'],frontend,{env:{...env,B_CONNECTED_TEST_URL:origin}});
+    // The browser approved exactly one change. An independently authenticated user must still see an empty DB view.
+    const other=await fetch(backendUrl+api+'/preferences',{headers:{Authorization:'Bearer '+jwt('other-'+randomUUID())}});
+    check(other.ok&&(await other.json()).preference_version===0,'independent JWT subject remains isolated');
+  }else{
+    await new Promise((ok,bad)=>{
+      process.once('SIGINT',ok);process.once('SIGTERM',ok);
+      for(const p of [cp,bp])p.once('exit',()=>bad(Error('Local service exited')));
+    });
+  }
+}finally{await cleanup();}

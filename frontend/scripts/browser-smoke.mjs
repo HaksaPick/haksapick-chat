@@ -8,6 +8,7 @@ import { createServer } from 'vite';
 const browser = process.env.CHROME_BIN || ['google-chrome', 'chromium', 'chromium-browser'].find(name =>
   spawnSync(name, ['--version'], { stdio: 'ignore' }).status === 0);
 if (!browser) throw Error('Chrome/Chromium required; set CHROME_BIN to its executable path');
+const connected = process.env.B_CONNECTED_TEST_URL;
 const profile = await mkdtemp(join(tmpdir(), 'haksapick-smoke-'));
 let server, proc, socket;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -20,19 +21,21 @@ async function retry(fn, timeout = 20000) {
   throw Error('Timed out waiting for browser smoke test');
 }
 try {
-  server = await createServer({ server: { host: '127.0.0.1', port: 5179, strictPort: true }, logLevel: 'error' });
-  await server.listen();
+  if (!connected) {
+    server = await createServer({ server: { host: '127.0.0.1', port: 5179, strictPort: true }, logLevel: 'error' });
+    await server.listen();
+  }
   proc = spawn(browser, [
     '--headless=new', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
     '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--remote-debugging-port=0', '--user-data-dir=' + profile,
     ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
-    'http://127.0.0.1:5179/tools/haksapick/tests/browser-smoke.html',
+    connected ? connected+'/tools/haksapick/' : 'http://127.0.0.1:5179/tools/haksapick/tests/browser-smoke.html',
   ], { stdio: 'ignore' });
   const port = await retry(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
   const target = await retry(async () => {
     const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
-    return tabs.find(tab => tab.type === 'page' && tab.url.includes('browser-smoke.html'));
+    return tabs.find(tab => tab.type === 'page' && tab.url.includes(connected ? '/tools/haksapick/' : 'browser-smoke.html'));
   });
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -55,6 +58,37 @@ try {
       socket.send(JSON.stringify({ id: requestId, method, params }));
     });
   }
+  if (connected) {
+    const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
+    const expect=async (expression,label)=>{
+      try{await retry(()=>evaluate(expression),15000);}catch{throw Error(label);}
+      console.log('PASS: '+label);
+    };
+    const click=async selector=>evaluate('document.querySelector('+JSON.stringify(selector)+')?.click()');
+    const send=async message=>{
+      await expect("!document.querySelector('#hpc-message-input')?.disabled && !!document.querySelector('#hpc-message-input')",'chat input available');
+      await evaluate("document.querySelector('#hpc-message-input').focus()");
+      await call('Input.insertText',{text:message});
+      await expect("!document.querySelector('.hpc-composer button')?.disabled",'message input captured');
+      await click('.hpc-composer button');
+    };
+    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    await expect("!!document.querySelector('.hpc-nav-chat')",'connected preview booted');
+    await click('.hpc-nav-chat');
+    await expect("document.querySelector('.hpc-preview-banner')?.textContent.includes('로컬 서버 연결 모드') && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 0')",'initial preferences loaded from Spring');
+    await send('현장실습 모집은 포함하고 국가장학금 신청 안내는 제외해줘');
+    await expect("document.querySelectorAll('.hpc-proposal-rows li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 0')",'FastAPI proposal returned; before approval confirmed DB remains unchanged');
+    await click('.hpc-proposal .hpc-btn-primary');
+    await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
+    await send('인턴 모집을 포함해줘');
+    await expect("document.querySelectorAll('.hpc-proposal').length===2 && !!document.querySelector('.hpc-proposal-actions .hpc-btn-subtle')",'second proposal available');
+    await click('.hpc-proposal-actions .hpc-btn-subtle');
+    await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2",'cancel leaves approved conditions unchanged');
+    await call('Page.reload',{ignoreCache:true});
+    await expect("!!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'page reloaded');
+    await click('.hpc-nav-chat');
+    await expect("document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'fresh browser page reads persisted server conditions');
+  } else {
   const outcome = await retry(async () => {
     const response = await call('Runtime.evaluate', {
       expression: '({status:document.documentElement.dataset.smoke, report:document.getElementById("result")?.textContent})',
@@ -96,6 +130,7 @@ try {
     await expect("Math.abs("+value('gazeX')+")<.03 && Math.abs("+value('gazeY')+")<.03 && Math.abs("+value('leanX')+")<.03 && Math.abs("+value('leanY')+")<.03",'real pointer leaving chat restores neutral');
   }
 
+  }
 } finally {
   socket?.close();
   if (proc && proc.exitCode === null) {
