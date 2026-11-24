@@ -134,7 +134,13 @@ try{
   check((await fetch(origin+'/api/other')).status===404,'local proxy denies non-chat API');
   console.log('Local connected chat: '+origin+'/tools/haksapick/ (Mock Core, temporary database)');
   if(test){
-    command(process.execPath,['scripts/browser-smoke.mjs'],frontend,{env:{...env,B_CONNECTED_TEST_URL:origin}});
+    // Keep the event loop available to the JWKS server and Vite proxy while Chromium runs.
+    const browser=child(process.execPath,['scripts/browser-smoke.mjs'],frontend,{B_CONNECTED_TEST_URL:origin});
+    await new Promise((ok,bad)=>{
+      const timer=setTimeout(()=>{browser.kill();bad(Error('Connected browser timed out'));},180000);
+      browser.once('error',err=>{clearTimeout(timer);bad(err);});
+      browser.once('exit',code=>{clearTimeout(timer);if(code===0)ok();else bad(Error('Connected browser failed'));});
+    });
     // The browser approved exactly one change. An independently authenticated user must still see an empty DB view.
     const other=await fetch(backendUrl+api+'/preferences',{headers:{Authorization:'Bearer '+jwt('other-'+randomUUID())}});
     check(other.ok&&(await other.json()).preference_version===0,'independent JWT subject remains isolated');
