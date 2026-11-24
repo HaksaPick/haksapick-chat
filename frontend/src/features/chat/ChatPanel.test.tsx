@@ -45,3 +45,11 @@ test('ordinary chat and short assent never auto-approve', async () => {
   assert.equal((await gateway.send('좋아', [])).decision, 'ask');
   assert.equal((await gateway.getPreferences()).conditions.length, 0);
 });
+
+test('local HTTP mode labels the temporary database and Mock AI without claiming production connectivity', () => {
+  const html=renderToStaticMarkup(createElement(ChatPanel,{gateway:createPreviewGateway(),mode:'local'}));
+  assert.match(html,/로컬 서버 연결 모드/);
+  assert.match(html,/테스트 DB/);
+  assert.match(html,/개발용 Mock/);
+  assert.doesNotMatch(html,/UI 시연 모드/);
+});

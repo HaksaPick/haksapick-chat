@@ -84,6 +84,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Execute Frontend build and tests when source exists
         shell: bash
         run: |
@@ -98,3 +105,12 @@ jobs:
           else
             echo "Frontend source not added yet. No Frontend tests were run."
           fi
+
+      - name: Connected browser contract (real Spring + FastAPI Mock)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install poetry
+          chmod +x backend/gradlew
+          cd frontend
+          npm run test:connected

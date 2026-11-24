@@ -2,14 +2,14 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { ChatExperience } from './features/chat/ChatExperience.tsx';
 import { createPreviewGateway } from './features/chat/previewGateway.ts';
-import type { ChatGateway } from './features/chat/chatApi.ts';
+import { createHttpChatGateway, type ChatGateway } from './features/chat/chatApi.ts';
 import './preview.css';
 import './features/chat/chat.css';
 import './features/chat/chatExperience.css';
 
 /** Standalone preview only: show waiting animation without calling a real API. */
 const fixture = createPreviewGateway();
-const gateway: ChatGateway = {
+const preview: ChatGateway = {
   ...fixture,
   async send(message, history, signal) {
     await new Promise<void>(resolve => setTimeout(resolve, 1400));
@@ -18,8 +18,15 @@ const gateway: ChatGateway = {
   },
 };
 
+// Only the explicit local Vite launcher enables this transport; production host injects its own session.
+const connected = import.meta.env.DEV && import.meta.env.MODE === 'connected';
+const gateway = connected ? createHttpChatGateway({
+  requestApi: (url, options) => fetch(url, { ...options, credentials: 'omit', cache: 'no-store' }),
+  unwrap: body => body, // standalone B Spring returns its DTO directly; not the host CommonResponse contract
+}) : preview;
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ChatExperience gateway={gateway} mode="preview" />
+    <ChatExperience gateway={gateway} mode={connected ? "local" : "preview"} />
   </React.StrictMode>,
 );
