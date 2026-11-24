@@ -124,15 +124,82 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
   );
 }
 
+/** Sample explicit visible geometry rather than animating normalized SVG dash offsets. */
+function rimSegment(track: SVGRectElement, length: number, end: number, fraction: number) {
+  const span = length * fraction;
+  const steps = Math.max(2, Math.ceil(span / 5));
+  const points: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const distance = ((end - span + span * i / steps) % length + length) % length;
+    const point = track.getPointAtLength(distance);
+    points.push((i ? 'L' : 'M') + point.x.toFixed(2) + ' ' + point.y.toFixed(2));
+  }
+  return points.join(' ');
+}
+
 /** One traveling light around the existing composer. Keeps all controls native. */
 export function ComposerLight({ active, children }: { active: boolean; children: ReactNode }) {
+  const host = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const track = useRef<SVGRectElement>(null);
+  const bloom = useRef<SVGPathElement>(null);
+  const tail = useRef<SVGPathElement>(null);
+  const head = useRef<SVGPathElement>(null);
+  useEffect(() => {
+    const wrapper = host.current, overlay = svg.current, guide = track.current;
+    const glow = bloom.current, trail = tail.current, tip = head.current;
+    if (!wrapper || !overlay || !guide || !glow || !trail || !tip) return;
+    let raf = 0, start: number | null = null, length = 0, width = 0, height = 0;
+    let disposed = false;
+    const stop = () => {
+      cancelAnimationFrame(raf); raf = 0; start = null;
+      overlay.dataset.rimRunning = 'false';
+    };
+    const running = () => !disposed && !document.hidden &&
+      wrapper.dataset.composerWaiting === 'true';
+    const schedule = () => { if (running() && !raf) raf = requestAnimationFrame(draw); };
+    function draw(stamp: number) {
+      raf = 0;
+      if (!running()) { stop(); return; }
+      const w = overlay.clientWidth, h = overlay.clientHeight;
+      if (w < 4 || h < 4) { stop(); return; }
+      if (w !== width || h !== height || !length) {
+        width = w; height = h;
+        guide.setAttribute('width', String(w - 2));
+        guide.setAttribute('height', String(h - 2));
+        guide.setAttribute('rx', String(Math.min(23, (w - 2) / 2, (h - 2) / 2)));
+        length = guide.getTotalLength();
+      }
+      if (!Number.isFinite(length) || length <= 0) { stop(); return; }
+      start ??= stamp;
+      const end = ((stamp - start) % 4500) / 4500 * length + length * .24;
+      glow.setAttribute('d', rimSegment(guide, length, end, .24));
+      trail.setAttribute('d', rimSegment(guide, length, end, .19));
+      tip.setAttribute('d', rimSegment(guide, length, end, .07));
+      overlay.dataset.rimRunning = 'true';
+      schedule();
+    }
+    const sync = () => { if (running()) schedule(); else stop(); };
+    // Observe only the existing waiting state, including local diagnostic toggles.
+    const observer = new MutationObserver(sync);
+    observer.observe(wrapper, { attributes: true, attributeFilter: ['data-composer-waiting'] });
+    const resize = new ResizeObserver(sync);
+    resize.observe(overlay);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => {
+      disposed = true; stop(); observer.disconnect(); resize.disconnect();
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
   return (
-    <div className="hpc-composer-light" data-composer-waiting={active}>
+    <div ref={host} className="hpc-composer-light" data-composer-waiting={active}>
       {children}
-      <svg className="hpc-composer-rim" aria-hidden="true" focusable="false">
-        <rect className="hpc-rim-bloom" pathLength="100" rx="23" strokeDasharray="24 76"/>
-        <rect className="hpc-rim-tail" pathLength="100" rx="23" strokeDasharray="19 81"/>
-        <rect className="hpc-rim-head" pathLength="100" rx="23" strokeDasharray="7 93"/>
+      <svg ref={svg} className="hpc-composer-rim" aria-hidden="true" focusable="false">
+        <rect ref={track} x="1" y="1" width="0" height="0" rx="23" fill="none" stroke="none"/>
+        <path ref={bloom} className="hpc-rim-bloom"/>
+        <path ref={tail} className="hpc-rim-tail"/>
+        <path ref={head} className="hpc-rim-head"/>
       </svg>
     </div>
   );

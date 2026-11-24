@@ -103,13 +103,12 @@ async function run() {
     await until(()=>Number(fallbackSprite.dataset.gazeX)>.3,'fallback still tracks cursor without GPU');
     prompt()!.click();
     await until(() => rootElement.querySelector('[data-composer-waiting="true"]') && rejectSend, 'pending request enables composer loader');
-    const rim = rootElement.querySelector<SVGRectElement>('.hpc-rim-tail')!;
+    const rim = rootElement.querySelector<SVGPathElement>('.hpc-rim-tail')!;
     const overlay = rootElement.querySelector<SVGSVGElement>('.hpc-composer-rim')!;
     check(getComputedStyle(overlay).pointerEvents === 'none', 'composer light does not intercept input');
-    const before = getComputedStyle(rim).strokeDashoffset;
-    await until(() => getComputedStyle(rim).strokeDashoffset !== before,
-      'actual SVG stroke dash offset advances during a pending request');
-    check(getComputedStyle(rim).animationPlayState === 'running', 'waiting rim animation is running');
+    await until(() => overlay.dataset.rimRunning === 'true' && rim.getAttribute('d'), 'waiting rim animation is running');
+    const before = rim.getAttribute('d');
+    await until(() => rim.getAttribute('d') !== before, 'actual SVG path geometry advances during a pending request');
     rejectSend!(Error('smoke-network-failure'));
     await until(() => rootElement.querySelector('[data-composer-waiting="false"]') &&
       rootElement.querySelector('.hpc-error')?.textContent?.includes('smoke-network-failure') &&
@@ -190,13 +189,22 @@ async function runComposerMotion(expectedMode: string) {
     prompt()!.click();
     await until(() => release && rootElement.querySelector('[data-composer-waiting="true"]'),
       'controlled reply remains pending');
-    const rim = rootElement.querySelector<SVGRectElement>('.hpc-rim-tail')!;
+    const rim = rootElement.querySelector<SVGPathElement>('.hpc-rim-tail')!;
     const overlay = rootElement.querySelector<SVGSVGElement>('.hpc-composer-rim')!;
-    check(getComputedStyle(rim).animationName === 'hpc-rim-travel' &&
-      getComputedStyle(rim).animationPlayState === 'running', 'actual rim animation runs (' + expectedMode + ')');
-    const before = getComputedStyle(rim).strokeDashoffset;
-    await until(() => getComputedStyle(rim).strokeDashoffset !== before &&
-      Number(getComputedStyle(overlay).opacity) > .9, 'actual visible rim position advances (' + expectedMode + ')');
+    await until(() => overlay.dataset.rimRunning === 'true' && rim.getAttribute('d'),
+      'actual rim animation runs (' + expectedMode + ')');
+    const first = rim.getBBox();
+    await until(() => {
+      const next = rim.getBBox();
+      return Math.abs(next.x - first.x) + Math.abs(next.y - first.y) +
+        Math.abs(next.width - first.width) + Math.abs(next.height - first.height) > 20 &&
+        Number(getComputedStyle(overlay).opacity) > .9;
+    }, 'actual visible rim geometry moves more than 20px (' + expectedMode + ')');
+    if (!failed) {
+      // CDP captures real rendered pixels while the controlled response is pending.
+      document.documentElement.dataset.rimCapture = 'ready';
+      await until(() => document.documentElement.dataset.rimCapture === 'done', 'rendered pixel evidence captured');
+    }
     check(rootElement.querySelector('[data-composer-waiting="true"]'), 'movement occurred while request was pending');
     release!();
     await until(() => rootElement.querySelector('[data-composer-waiting="false"]') &&
@@ -204,7 +212,10 @@ async function runComposerMotion(expectedMode: string) {
         : rootElement.querySelector('.hpc-proposal')) && !prompt()!.disabled,
       'controlled ' + (failed ? 'failure' : 'success') + ' ends waiting state');
     await until(() => Number(getComputedStyle(overlay).opacity) < .01 &&
-      getComputedStyle(rim).animationPlayState === 'paused', 'rim is hidden and paused after completion');
+      overlay.dataset.rimRunning === 'false', 'rim is hidden and paused after completion');
+    const stopped = rim.getAttribute('d');
+    await pause(150);
+    check(rim.getAttribute('d') === stopped, 'stopped rim geometry does not change');
     check((await gateway.getPreferences()).conditions.length === 0, 'chat does not commit confirmed conditions');
     mount(null);
   }

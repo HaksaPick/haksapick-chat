@@ -96,10 +96,11 @@ test('composer light only activates for response pending and leaves a simple sub
   const idle = renderToStaticMarkup(createElement(ComposerLight, { active: false, children: child }));
   assert.match(active, /data-composer-waiting="true"/);
   assert.match(idle, /data-composer-waiting="false"/);
-  assert.match(active, /pathLength="100"/);
+  assert.match(active, /<path class="hpc-rim-tail"/);
   assert.equal((active.match(/<button/g) ?? []).length, 1);
   const styles = readFileSync(new URL('./chatMotion.css', import.meta.url), 'utf8');
-  assert.match(styles, /stroke-dashoffset/);
+  assert.match(styles, /\.hpc-composer-rim path/);
+  assert.doesNotMatch(styles, /stroke-dashoffset/);
   assert.match(styles, /prefers-reduced-motion:\s*reduce/);
 });
 

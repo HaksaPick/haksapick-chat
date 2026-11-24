@@ -75,7 +75,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
   const [error, setError] = useState('');
   const nextId = useRef(1);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const chatScroll = useRef<HTMLDivElement>(null);
   const requestAbort = useRef<AbortController | null>(null);
   const isPreview = mode === 'preview';
 
@@ -100,8 +100,12 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
   }, [gateway]);
 
   useEffect(() => {
-    // Do not scroll the greeting orb away during the header-to-chat transition.
-    if (entries.length || busy) bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
+    // Scroll the message viewport only. scrollIntoView also scrolls outer ancestors.
+    const viewport = chatScroll.current;
+    if (viewport && (entries.length || busy)) {
+      viewport.scrollTo({ top: viewport.scrollHeight,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }
   }, [entries, busy]);
 
   async function refresh() {
@@ -193,7 +197,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
             <div className="hpc-agent-title"><strong>HaksaPick AI</strong><span>학사 소식을 위한 개인화 도우미</span></div>
             <span className="hpc-status"><span className="hpc-status-dot"/> {isPreview ? '시연 모드' : mode === 'local-claude' ? 'Claude 연결' : mode === 'local' ? '로컬 연결' : '관심 조건 대화'}</span>
           </div>
-          <div className="hpc-chat-scroll" role="log" aria-label="채팅 대화" aria-live="polite">
+          <div ref={chatScroll} className="hpc-chat-scroll" role="log" aria-label="채팅 대화" aria-live="polite">
             <div className="hpc-intro">
               <div className="hpc-intro-icon hpc-intro-icon--orb"><CobaltSprite size="hero" shared /></div>
               <h2>어떤 학교 소식이 필요하세요?</h2>
@@ -227,7 +231,6 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
             ) : busy && (
               <div className="hpc-thinking" role="status"><LoaderCircle size={15} className="hpc-spin" aria-hidden="true"/> 변경 요청을 처리하고 있어요…</div>
             )}
-            <div ref={bottom}/>
           </div>
           <div className="hpc-composer-wrap">
             {error && <div className="hpc-error" role="alert">{error}</div>}

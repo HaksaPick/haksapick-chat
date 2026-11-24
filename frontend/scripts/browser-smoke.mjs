@@ -113,7 +113,7 @@ try {
     };
     const send=async message=>{
       await expect("!document.querySelector('#hpc-message-input')?.disabled && !!document.querySelector('#hpc-message-input')",'chat input available');
-      await evaluate("document.querySelector('#hpc-message-input').focus()");
+      await evaluate("document.querySelector('#hpc-message-input').focus({preventScroll:true})");
       await call('Input.insertText',{text:message});
       await expect("!document.querySelector('.hpc-composer button')?.disabled",'message input captured');
       await click('.hpc-composer button');
@@ -130,8 +130,13 @@ try {
     console.log('PASS: server trace header reaches browser');
     await click('.hpc-proposal .hpc-btn-primary');
     await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
+    // Keep the outer document at the top while the inner conversation grows.
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
+    await evaluate("window.scrollTo(0,0)");
+    await expect("window.scrollY===0 && document.scrollingElement.scrollHeight>innerHeight+20",'outer page can scroll before sending');
     await send('인턴 모집을 포함해줘');
     await expect("document.querySelectorAll('.hpc-proposal').length===2 && !!document.querySelector('.hpc-proposal-actions .hpc-btn-subtle')",'second proposal available');
+    await expect("window.scrollY===0 && (()=>{const s=document.querySelector('.hpc-chat-scroll');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2})()",'reply scrolls conversation bottom without moving outer page');
     await click('.hpc-proposal-actions .hpc-btn-subtle');
     await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2",'cancel leaves approved conditions unchanged');
     // Exercise native wheel scrolling on the actual nested chat and page.
@@ -226,6 +231,34 @@ try {
     await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:mode==='reduced'?'reduce':'no-preference'}]});
     const query='?composer-motion='+mode;
     await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/tests/browser-smoke.html'+query});
+    const checkpoint=await retry(async()=>{
+      const state=await evaluate("({query:location.search,status:document.documentElement.dataset.smoke,capture:document.documentElement.dataset.rimCapture,report:document.getElementById('result')?.textContent})");
+      return state?.query===query&&(state.status||state.capture==='ready')?state:null;
+    },35000);
+    if(checkpoint.status)throw Error('Composer fixture failed before pixel capture: '+checkpoint.report);
+    const bounds=await evaluate("(()=>{const r=document.querySelector('.hpc-composer-rim').getBoundingClientRect();return {x:Math.floor(r.left+scrollX)-5,y:Math.floor(r.top+scrollY)-5,width:Math.ceil(r.width)+10,height:Math.ceil(r.height)+10,scale:1}})()");
+    const capture=async()=>(await call('Page.captureScreenshot',{format:'png',clip:bounds,captureBeyondViewport:true})).data;
+    const a=await capture();
+    await pause(650);
+    const b=await capture();
+    // Decode only in the test browser; compare blue-highlight pixels near the rim,
+    // not CSS values or screenshot bytes. No screenshot of real user data.
+    const pixels=(await call('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:`(async()=>{
+      const read=async data=>{const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
+        const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return ctx.getImageData(0,0,canvas.width,canvas.height)};
+      const a=await read(${JSON.stringify(a)}),b=await read(${JSON.stringify(b)});
+      let changed=0,gained=0,lost=0;
+      const blue=(data,i)=>data[i+2]-data[i]>24&&data[i+2]-data[i+1]>8;
+      for(let y=0;y<a.height;y++)for(let x=0;x<a.width;x++){
+        if(Math.min(x,y,a.width-1-x,a.height-1-y)>15)continue;
+        const i=(y*a.width+x)*4,p=blue(a.data,i),q=blue(b.data,i);
+        if(p!==q){changed++;if(q)gained++;else lost++}
+      }return {changed,gained,lost};
+    })()`})).result?.value;
+    if(!pixels||pixels.gained<20||pixels.lost<20)throw Error('Rendered rim pixels did not travel ('+mode+'): '+JSON.stringify(pixels));
+    console.log('PASS: real rim highlight pixels move ('+mode+') '+JSON.stringify(pixels));
+    await evaluate("document.documentElement.dataset.rimCapture='done'");
     const report=await retry(async()=>{
       const state=await evaluate("({query:location.search,status:document.documentElement.dataset.smoke,report:document.getElementById('result')?.textContent})");
       return state?.query===query&&state.status?state:null;
