@@ -103,10 +103,23 @@ async function run() {
     await until(()=>Number(fallbackSprite.dataset.gazeX)>.3,'fallback still tracks cursor without GPU');
     prompt()!.click();
     await until(() => rootElement.querySelector('[data-composer-waiting="true"]') && rejectSend, 'pending request enables composer loader');
+    const rim = rootElement.querySelector<SVGRectElement>('.hpc-rim-tail')!;
+    const overlay = rootElement.querySelector<SVGSVGElement>('.hpc-composer-rim')!;
+    check(getComputedStyle(overlay).pointerEvents === 'none', 'composer light does not intercept input');
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      check(getComputedStyle(rim).animationName === 'none' && getComputedStyle(rim).strokeDasharray === 'none',
+        'reduced motion shows a complete stationary waiting outline');
+    } else {
+      const before = getComputedStyle(rim).strokeDashoffset;
+      await until(() => getComputedStyle(rim).strokeDashoffset !== before,
+        'normal motion advances actual SVG stroke dash offset during a pending request');
+      check(getComputedStyle(rim).animationPlayState === 'running', 'waiting rim animation is running');
+    }
     rejectSend!(Error('smoke-network-failure'));
     await until(() => rootElement.querySelector('[data-composer-waiting="false"]') &&
       rootElement.querySelector('.hpc-error')?.textContent?.includes('smoke-network-failure') &&
       !prompt()!.disabled, 'failed reply clears loader, reports error and enables sending');
+    await until(() => Number(getComputedStyle(overlay).opacity) < .01, 'waiting rim disappears after request failure');
     check((await gateway.getPreferences()).conditions.length === 0, 'failed reply does not alter confirmed conditions');
     mount(null);
   } finally {

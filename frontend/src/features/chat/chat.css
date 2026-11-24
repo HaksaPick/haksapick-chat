@@ -19,7 +19,7 @@
 .hpc-agent-title strong{font-size:14px;letter-spacing:-.02em}.hpc-agent-title span{color:#7d8799;font-size:11px}
 .hpc-status{margin-left:auto;display:flex;align-items:center;gap:7px;background:#f6f7fa;padding:6px 10px;border-radius:20px;color:#67738a;font-size:11px;white-space:nowrap}
 .hpc-status-dot{width:6px;height:6px;border-radius:50%;background:#8194cf}
-.hpc-chat-scroll{min-height:400px;height:min(55vh,525px);overflow-y:auto;overscroll-behavior:contain;padding:25px 25px 20px;scrollbar-color:#dbe1ea transparent}
+.hpc-chat-scroll{min-height:400px;height:min(55vh,525px);overflow-y:auto;overscroll-behavior-y:auto;padding:25px 25px 20px;scrollbar-color:#dbe1ea transparent}
 .hpc-intro{text-align:center;max-width:590px;margin:auto;padding:33px 0 38px}
 .hpc-intro-icon{display:grid;place-items:center;width:57px;height:57px;margin:0 auto 18px;border-radius:18px;color:#3e52bd;background:#eef1ff}
 .hpc-intro h2{font-size:21px;letter-spacing:-.045em;font-weight:700;margin-bottom:11px}
