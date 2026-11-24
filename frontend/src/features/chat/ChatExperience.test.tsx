@@ -9,15 +9,16 @@ import { SkyOrb } from './SkyOrb.tsx';
 import { CobaltSprite, ComposerLight } from './ChatMotion.tsx';
 import { createPreviewGateway } from './previewGateway.ts';
 
-test('default page preserves the normal header and alert layout; only top chat button contains the orb', () => {
+test('default page preserves the normal header and alert layout; chat button is text only', () => {
   const html = renderToStaticMarkup(createElement(ChatExperience, {
     gateway: createPreviewGateway(), mode: 'preview',
   }));
   assert.match(html, /hp-preview-header/);
   assert.match(html, /알림 목록/);
   assert.match(html, /아직 도착한 알림이 없어요/);
-  assert.match(html, /<button[^>]*class="hpc-nav-chat"[^>]*>.*?hpc-sky-orb--launcher.*?채팅<\/span><\/button>/);
-  assert.equal((html.match(/hpc-sky-orb--shared/g) ?? []).length, 1);
+  assert.match(html, /<button[^>]*class="hpc-nav-chat"[^>]*><span>채팅<\/span><\/button>/);
+  assert.doesNotMatch(html, /hpc-sky-orb--launcher|hpc-cobalt-canvas/);
+  assert.equal((html.match(/hpc-sky-orb--shared/g) ?? []).length, 0);
   assert.doesNotMatch(html, /hpc-experience-standby|hpc-experience-launcher|PERSONALIZED CAMPUS NOTICES/);
   assert.doesNotMatch(html, /hpc-chat-surface/);
   assert.match(html, /실제 계정이나 서버 저장과 연결되어 있지 않습니다/);

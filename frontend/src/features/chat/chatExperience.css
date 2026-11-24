@@ -10,11 +10,6 @@
 }
 .hp-preview-nav button:focus-visible,
 .hp-base-preview button:focus-visible { outline:2px solid #3d51ba;outline-offset:3px; }
-.hp-preview-nav .hpc-nav-chat {
-  min-width:91px;
-}
-/* Keep the orb within the original header's height. */
-.hpc-nav-chat .hpc-sky-orb--launcher { --orb-size:26px; }
 
 .hp-base-preview { max-width:1160px;margin:0 auto;color:#1e293b; }
 .hp-base-preview h1 { margin:0;font-size:27px;font-weight:500;letter-spacing:-.7px;line-height:1.4; }
@@ -41,6 +36,5 @@
 @media(max-width:760px) { .hp-base-layout { grid-template-columns:minmax(0,1fr);gap:18px; } }
 @media(max-width:540px) {
   .hp-preview-nav button { flex:1;min-width:0;padding:8px 5px; }
-  .hp-preview-nav .hpc-nav-chat { min-width:0; }
   .hp-base-preview h1 { font-size:24px; }
 }

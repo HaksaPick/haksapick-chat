@@ -77,6 +77,7 @@ try {
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/'});
     await expect("!!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'actual preview opens on normal navigation');
+    await expect("document.querySelector('.hpc-nav-chat')?.textContent.trim()==='채팅' && !document.querySelector('.hpc-nav-chat canvas,.hpc-nav-chat .hpc-sky-orb')",'chat navigation is text-only without orb');
     const button=await evaluate("(()=>{const b=document.querySelector('.hpc-nav-chat').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
     await mouse(button.x,button.y,'mousePressed');await mouse(button.x,button.y,'mouseReleased');
     await expect("document.querySelector('.hpc-cobalt-sprite--hero')?.dataset.renderState==='webgl' && !!document.querySelector('.hpc-cobalt-canvas[data-ready=true]')",'actual chat initializes GPU under StrictMode');

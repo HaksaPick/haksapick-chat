@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChatPanel } from './ChatPanel.tsx';
 import type { ChatGateway } from './chatApi.ts';
-import { SkyOrb } from './SkyOrb.tsx';
 
 type Page = 'notifications' | 'notices' | 'chat';
 const PAGES: { page: Page; label: string }[] = [
@@ -22,7 +21,6 @@ export function PreviewNavigation({ page, onNavigate }: {
           className={item.page === 'chat' ? 'hpc-nav-chat' : undefined}
           aria-current={page === item.page ? 'page' : undefined}
           onClick={() => onNavigate(item.page)}>
-          {item.page === 'chat' && page !== 'chat' && <SkyOrb size="launcher" shared />}
           <span>{item.label}</span>
         </button>
       ))}
