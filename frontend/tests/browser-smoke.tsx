@@ -104,14 +104,15 @@ async function run() {
   prototype.deleteProgram = function(program) { deletes++; return deleteProgram.call(this, program); };
   prototype.drawArrays = function(mode, first, count) { draws++; return drawArrays.call(this, mode, first, count); };
   try {
-    mount(<div id="sprite-container" className="hpc-chat-surface" style={{width:600,height:240}}><CobaltSprite /></div>);
+    mount(<div id="sprite-container"><div className="hpc-chat-surface" style={{width:600,height:240}}><CobaltSprite /></div></div>);
     await until(ready, 'React sprite initializes real WebGL');
     await until(() => draws >= 3, 'animation executes real draw calls');
     const wrapper = document.getElementById('sprite-container')!;
     const bounds=ready()!.getBoundingClientRect();
-    wrapper.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.right+250,clientY:bounds.top,pointerType:'mouse',bubbles:true}));
+    const area=wrapper.querySelector('.hpc-chat-surface')!;
+    area.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.right+250,clientY:bounds.top,pointerType:'mouse',bubbles:true}));
     await until(()=>gazeX>.5,'pointer outside sprite moves gaze inside chat');
-    wrapper.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
+    area.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
     await until(()=>Math.abs(gazeX)<.05,'pointer leave resets gaze');
     wrapper.hidden = true;
     await pause(250);
