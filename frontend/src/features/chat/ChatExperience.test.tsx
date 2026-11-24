@@ -100,3 +100,10 @@ test('composer light only activates for response pending and leaves a simple sub
   assert.match(styles, /stroke-dashoffset/);
   assert.match(styles, /prefers-reduced-motion:\s*reduce/);
 });
+
+test('glass sprite and inner blue character preserve a true circle', () => {
+  const styles = readFileSync(new URL('./chatMotion.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.hpc-cobalt-float\s*\{[^}]*width:88%;height:88%;aspect-ratio:1 \/ 1;/);
+  assert.match(styles, /\.hpc-cobalt-glass\s*\{[^}]*border-radius:50%;/);
+  assert.match(styles, /\.hpc-cobalt-creature\s*\{[^}]*width:70%;height:70%;border-radius:50%;/);
+});
