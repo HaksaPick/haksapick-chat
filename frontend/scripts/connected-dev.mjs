@@ -140,6 +140,9 @@ try{
   vite=await viteServer({root:frontend,mode:claude?'connected-claude':'connected',plugins:[plugin],
     server:{host:'127.0.0.1',port,strictPort:true,cors:false},logLevel:'error'});
   await vite.listen();
+  // Ensure the same public proxy path used by the browser can read the real initial snapshot.
+  const proxySnapshot=await fetch(origin+api+'/preferences');
+  check(proxySnapshot.ok&&(await proxySnapshot.json()).preference_version===0,'local proxy returns initial Spring snapshot');
   check((await fetch(origin+api+'/preferences',{headers:{Origin:'https://outside.invalid'}})).status===403,'local proxy rejects cross-origin request');
   check((await fetch(origin+api+'/chat',{method:'POST',body:'{}'})).status===403,'local proxy rejects POST without same-origin origin');
   check((await fetch(origin+'/api/other')).status===404,'local proxy denies non-chat API');
