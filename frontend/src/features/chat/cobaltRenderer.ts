@@ -47,7 +47,7 @@ vec3 bodyLight(vec3 n,vec3 d){
 void main(){
   vec2 uv=(2.*gl_FragCoord.xy-uResolution)/min(uResolution.x,uResolution.y);
   float speed=mix(1.,1.7,uThinking);
-  vec3 o=vec3(uv.x,uv.y-.035*sin(uTime*1.15*speed),3.);
+  vec3 o=vec3(uv.x,uv.y-.070*sin(uTime*1.7*speed),3.);
   vec3 d=vec3(0.,0.,-1.);
   vec2 outer=sphereRoots(o,d,vec3(0.),SHELL);
   if(outer.x>=MISS){gl_FragColor=vec4(0.);return;}
@@ -58,17 +58,17 @@ void main(){
   // whole capsule as solid glass. The body and eyes are traced behind it.
   vec3 rd=normalize(mix(d,refract(d,n,1./1.46),.16));
   vec3 ro=front+rd*.008;
-  vec3 c=vec3(.035*uGaze.x,.025+.036*sin(uTime*1.8*speed)+.027*uGaze.y,0.);
+  vec3 c=vec3(.050*sin(uTime*1.35*speed)+.085*uGaze.x,.025+.108*sin(uTime*2.0*speed)+.065*uGaze.y,0.);
   float t=sphereHit(ro,rd,c,BODY);
   vec3 color=vec3(.72,.77,.84);
   float opacity=.055+.11*edge;
   bool hasBody=t<MISS;
   if(hasBody){color=bodyLight(normalize(ro+rd*t-c),rd);opacity=1.;}
-  float blink=abs(mod(uTime*speed+2.6,5.3)-2.65);
+  float blink=abs(mod(uTime*speed+1.0,5.3)-2.65);
   float eyeRadius=EYE*mix(.32,1.,smoothstep(0.,.14,blink));
   // Equal-radius 3D eye spheres: no bars, headset, or accessories.
-  vec3 e1=c+BODY*normalize(vec3(-.34+.24*uGaze.x,.19+.23*uGaze.y,1.));
-  vec3 e2=c+BODY*normalize(vec3( .34+.24*uGaze.x,.19+.23*uGaze.y,1.));
+  vec3 e1=c+BODY*normalize(vec3(-.34+.36*uGaze.x,.19+.32*uGaze.y,1.));
+  vec3 e2=c+BODY*normalize(vec3( .34+.36*uGaze.x,.19+.32*uGaze.y,1.));
   float te1=sphereHit(ro,rd,e1,eyeRadius);
   float te2=sphereHit(ro,rd,e2,eyeRadius);
   float te=min(te1,te2);
