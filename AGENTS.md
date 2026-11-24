@@ -33,6 +33,13 @@
 - Protect `main` with required PR/status checks `policy-check`, `core-tests`, `backend-tests`, `frontend-tests` in GitHub repository settings. Do not claim automatic merge blocking until the settings are actually applied and verified.
 - Write PR titles and bodies in Korean (keep conventional commit prefixes and code identifiers). Start every PR body with **무엇을 했는가 → 왜 했는가 → 어떻게 했는가 및 영향**; then provide validation evidence and limitations. Use [.github/pull_request_template.md](.github/pull_request_template.md); checked boxes alone are insufficient proof.
 
+## PR readability
+
+- Keep the opening three sections in Korean. Use short paragraphs (one idea, 1–3 sentences), separated by blank lines; do not put the entire explanation in one paragraph or one bullet.
+- Break distinct changes into labeled bullets or subheadings. Separate implementation, effect, unchanged scope, and limitations. Use inline code for identifiers; link long paths and CI evidence instead of dumping logs.
+- Wrap Markdown source lines at natural sentence or phrase boundaries (roughly 80–100 characters when practical). Use blank lines for rendered paragraphs; a single source newline does not create a visible break on GitHub. Avoid forced breaks within Korean words, code, or links.
+- Review the rendered Markdown hierarchy before submitting; distinguish verified results from pending checks.
+
 ## Engineering and tests
 
 - Write a small test case before/with each significant AI behavior.
