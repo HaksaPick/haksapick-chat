@@ -77,12 +77,14 @@ try {
       }
     });
     await call('Network.enable');
-    const expect=async (expression,label)=>{
-      try{await retry(()=>evaluate(expression),15000);}catch{
-        const state=await evaluate(`({ready:document.readyState,chatSelected:document.querySelector('.hpc-nav-chat')?.getAttribute('aria-current'),chatMounted:!!document.querySelector('.hpc-chat-surface'),banner:document.querySelector('.hpc-preview-banner')?.textContent,version:document.querySelector('.hpc-count-line')?.textContent,alerts:[...document.querySelectorAll('[role="alert"]')].map(e=>e.textContent)})`).catch(()=>null);
+    await call('Page.enable');
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    const diagnose=async label=>{
+        const state=await evaluate(`({ready:document.readyState,chatSelected:document.querySelector('.hpc-nav-chat')?.getAttribute('aria-current'),chatMounted:!!document.querySelector('.hpc-chat-surface'),banner:document.querySelector('.hpc-preview-banner')?.textContent,version:document.querySelector('.hpc-count-line')?.textContent,alerts:[...document.querySelectorAll('[role="alert"]')].map(e=>e.textContent),scrollY:window.scrollY,viewport:{width:innerWidth,height:innerHeight},navRect:document.querySelector('.hpc-nav-chat')?.getBoundingClientRect().toJSON(),hit:(()=>{const b=document.querySelector('.hpc-nav-chat');if(!b)return null;const r=b.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.tagName})()})`).catch(()=>null);
         console.error('CONNECTED_SMOKE_DIAGNOSTIC '+JSON.stringify({label,state,network}));
-        throw Error(label);
-      }
+    };
+    const expect=async (expression,label)=>{
+      try{await retry(()=>evaluate(expression),15000);}catch{await diagnose(label);throw Error(label);}
       console.log('PASS: '+label);
     };
     const click=async selector=>evaluate('document.querySelector('+JSON.stringify(selector)+')?.click()');
@@ -91,14 +93,18 @@ try {
     // Do not retry chat submissions, approvals or API reads.
     const openChat=async()=>{
       await expect("document.readyState==='complete' && !!document.querySelector('.hpc-nav-chat')",'navigation ready');
-      await retry(async()=>{
-        if(await evaluate("document.querySelector('.hpc-nav-chat')?.getAttribute('aria-current')==='page'"))return true;
-        const point=await evaluate("(()=>{const b=document.querySelector('.hpc-nav-chat');if(!b)return null;const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
-        if(!point)return false;
-        await call('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});
-        await call('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
-        return false;
-      },15000);
+      try{
+        await retry(async()=>{
+          if(await evaluate("document.querySelector('.hpc-nav-chat')?.getAttribute('aria-current')==='page'"))return true;
+          // Chat auto-scroll and browser scroll restoration can put the header
+          // outside the viewport after a reload. A real user scrolls it into view.
+          const point=await evaluate("(()=>{const b=document.querySelector('.hpc-nav-chat');if(!b)return null;b.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:null})()");
+          if(!point)return false;
+          await call('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});
+          await call('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
+          return false;
+        },15000);
+      }catch{await diagnose('chat navigation hit test');throw Error('chat navigation hit test');}
       await expect("!!document.querySelector('.hpc-chat-surface')",'chat route mounted');
       await expect("document.querySelector('.hpc-preview-banner')?.textContent.includes('로컬 서버 연결 모드') && document.querySelector('.hpc-preview-banner')?.textContent.includes('Mock')",'connected Mock mode confirmed');
     };
@@ -121,8 +127,9 @@ try {
     await expect("document.querySelectorAll('.hpc-proposal').length===2 && !!document.querySelector('.hpc-proposal-actions .hpc-btn-subtle')",'second proposal available');
     await click('.hpc-proposal-actions .hpc-btn-subtle');
     await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2",'cancel leaves approved conditions unchanged');
+    const oldTimeOrigin=await evaluate('performance.timeOrigin');
     await call('Page.reload',{ignoreCache:true});
-    await expect("!!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'page reloaded');
+    await expect('performance.timeOrigin !== '+JSON.stringify(oldTimeOrigin)+" && document.readyState==='complete' && !!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'new document reloaded');
     await openChat();
     await expect("document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'fresh browser page reads persisted server conditions');
   } else {
