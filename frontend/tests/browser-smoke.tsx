@@ -167,7 +167,51 @@ async function run() {
     prototype.uniform2f=uniform2f;
   }
 }
-run().then(() => {
+// A controlled pending promise avoids racing the preview's short fixed delay.
+// Both media modes exercise the real ChatPanel and its actual imported CSS.
+async function runComposerMotion(expectedMode: string) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  check(reduced === (expectedMode === 'reduced'), 'requested browser motion preference is active');
+  for (const failed of [false, true]) {
+    const fixture = createPreviewGateway();
+    let release: (() => void) | undefined;
+    const gateway: ChatGateway = {
+      ...fixture,
+      send: (message, history, signal) => new Promise<ChatResponse>((resolve, reject) => {
+        release = () => {
+          if (failed) reject(Error('controlled-reply-failure'));
+          else fixture.send(message, history, signal).then(resolve, reject);
+        };
+      }),
+    };
+    mount(<ChatPanel gateway={gateway} mode="preview" />);
+    const prompt = () => rootElement.querySelector<HTMLButtonElement>('.hpc-prompt-list button');
+    await until(() => prompt() && !prompt()!.disabled, 'controlled reply can be requested');
+    prompt()!.click();
+    await until(() => release && rootElement.querySelector('[data-composer-waiting="true"]'),
+      'controlled reply remains pending');
+    const rim = rootElement.querySelector<SVGRectElement>('.hpc-rim-tail')!;
+    const overlay = rootElement.querySelector<SVGSVGElement>('.hpc-composer-rim')!;
+    check(getComputedStyle(rim).animationName === 'hpc-rim-travel' &&
+      getComputedStyle(rim).animationPlayState === 'running', 'actual rim animation runs (' + expectedMode + ')');
+    const before = getComputedStyle(rim).strokeDashoffset;
+    await until(() => getComputedStyle(rim).strokeDashoffset !== before &&
+      Number(getComputedStyle(overlay).opacity) > .9, 'actual visible rim position advances (' + expectedMode + ')');
+    check(rootElement.querySelector('[data-composer-waiting="true"]'), 'movement occurred while request was pending');
+    release!();
+    await until(() => rootElement.querySelector('[data-composer-waiting="false"]') &&
+      (failed ? rootElement.querySelector('.hpc-error')?.textContent?.includes('controlled-reply-failure')
+        : rootElement.querySelector('.hpc-proposal')) && !prompt()!.disabled,
+      'controlled ' + (failed ? 'failure' : 'success') + ' ends waiting state');
+    await until(() => Number(getComputedStyle(overlay).opacity) < .01 &&
+      getComputedStyle(rim).animationPlayState === 'paused', 'rim is hidden and paused after completion');
+    check((await gateway.getPreferences()).conditions.length === 0, 'chat does not commit confirmed conditions');
+    mount(null);
+  }
+}
+
+const motionMode = new URLSearchParams(location.search).get('composer-motion');
+(motionMode === 'normal' || motionMode === 'reduced' ? runComposerMotion(motionMode) : run()).then(() => {
   document.getElementById('result')!.textContent = results.join('\n');
   document.documentElement.dataset.smoke = 'pass';
 }).catch(error => {

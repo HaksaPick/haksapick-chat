@@ -202,15 +202,36 @@ try {
     await expect(value('gazeY')+">.2",'real pointer up turns face up');
     await mouse(2,2);
     await expect("Math.abs("+value('gazeX')+")<.03 && Math.abs("+value('gazeY')+")<.03 && Math.abs("+value('leanX')+")<.03 && Math.abs("+value('leanY')+")<.03",'real pointer leaving chat restores neutral');
-    // Preview has a deterministic delayed reply; the real UI must activate the
-    // correct visual mode. No live provider or paid calls.
-    await expect("!document.querySelector('.hpc-prompt-list button')?.disabled",'preview prompt available');
-    await evaluate("document.querySelector('.hpc-prompt-list button').click()");
-    await expect("document.querySelector('[data-composer-waiting=true]') && getComputedStyle(document.querySelector('.hpc-rim-tail')).animationName==='hpc-rim-travel' && getComputedStyle(document.querySelector('.hpc-rim-tail')).animationPlayState==='running'",'waiting rim travels ('+(reduced?'reduced':'normal')+')');
-    const offset=await evaluate("getComputedStyle(document.querySelector('.hpc-rim-tail')).strokeDashoffset");
-    await expect("document.querySelector('[data-composer-waiting=true]') && getComputedStyle(document.querySelector('.hpc-rim-tail')).strokeDashoffset!=="+JSON.stringify(offset),'actual rim position advances ('+(reduced?'reduced':'normal')+')');
-    await expect("!!document.querySelector('[data-composer-waiting=false]')",'reply ends waiting state');
+    // Observe the real preview's short waiting lifecycle before sending, rather
+    // than racing separate CDP round trips against its 1400ms response timer.
+    await expect("!!document.querySelector('.hpc-prompt-list button') && !document.querySelector('.hpc-prompt-list button').disabled",'preview prompt available');
+    await evaluate(`(()=>{
+      const target=document.querySelector('.hpc-composer-light');
+      window.__hpcSmokeSawWaiting=false;
+      const observer=new MutationObserver(records=>{
+        if(target.dataset.composerWaiting==='true'||records.some(r=>r.oldValue==='true')){
+          window.__hpcSmokeSawWaiting=true;observer.disconnect();
+        }
+      });
+      observer.observe(target,{attributes:true,attributeFilter:['data-composer-waiting'],attributeOldValue:true});
+      document.querySelector('.hpc-prompt-list button').click();
+      return true;
+    })()`);
+    await expect("window.__hpcSmokeSawWaiting===true && !!document.querySelector('.hpc-proposal') && !!document.querySelector('[data-composer-waiting=false]')",'real preview enters waiting and receives proposal ('+(reduced?'reduced':'normal')+')');
     await expect("Number(getComputedStyle(document.querySelector('.hpc-composer-rim')).opacity)<.01",'reply clears waiting outline');
+  }
+  // Measure real position changes with controlled responses in both media modes.
+  // No change to the application delay or production/runtime code.
+  for(const mode of ['normal','reduced']){
+    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:mode==='reduced'?'reduce':'no-preference'}]});
+    const query='?composer-motion='+mode;
+    await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/tests/browser-smoke.html'+query});
+    const report=await retry(async()=>{
+      const state=await evaluate("({query:location.search,status:document.documentElement.dataset.smoke,report:document.getElementById('result')?.textContent})");
+      return state?.query===query&&state.status?state:null;
+    },35000);
+    console.log(report.report);
+    if(report.status!=='pass')throw Error('Controlled composer motion failed: '+mode);
   }
 
   }
