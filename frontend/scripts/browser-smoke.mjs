@@ -65,6 +65,36 @@ try {
   }, 35000);
   console.log(outcome.report);
   if (outcome.status !== 'pass') throw Error('Browser technical smoke test failed');
+  // Exercise the actual Vite entrypoint (React.StrictMode + real navigation) with CDP hit testing.
+  const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
+  const mouse=async (x,y,type='mouseMoved')=>call('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'?'none':'left',clickCount:type==='mouseMoved'?0:1});
+  const expect=async (expression,label)=>{
+    try{await retry(()=>evaluate(expression),10000);}catch{throw Error(label);}
+    console.log(label);
+  };
+  for(const reduced of [false,true]){
+    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:reduced?'reduce':'no-preference'}]});
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/'});
+    await expect("!!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'actual preview opens on normal navigation');
+    const button=await evaluate("(()=>{const b=document.querySelector('.hpc-nav-chat').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
+    await mouse(button.x,button.y,'mousePressed');await mouse(button.x,button.y,'mouseReleased');
+    await expect("document.querySelector('.hpc-cobalt-sprite--hero')?.dataset.renderState==='webgl' && !!document.querySelector('.hpc-cobalt-canvas[data-ready=true]')",'actual chat initializes GPU under StrictMode');
+    await pause(650);
+    const points=await evaluate("(()=>{const a=document.querySelector('.hpc-chat-surface').getBoundingClientRect(),s=document.querySelector('.hpc-cobalt-sprite--hero').getBoundingClientRect();return {left:a.left+18,right:a.right-18,y:s.top+s.height/2,down:Math.min(a.bottom-20,s.bottom+110),up:Math.max(a.top+8,s.top-70),cx:s.left+s.width/2}})()");
+    const value=(key)=>"Number(document.querySelector('.hpc-cobalt-sprite--hero')?.dataset."+key+")";
+    await mouse(points.left,points.y);
+    await expect(value('gazeX')+"<-.5 && "+value('leanX')+"<-.3",'real pointer left turns face and glass ('+(reduced?'reduced':'normal')+')');
+    await mouse(points.right,points.y);
+    await expect(value('gazeX')+">.5 && "+value('leanX')+">.3",'real pointer right turns face and glass');
+    await mouse(points.cx,points.down);
+    await expect(value('gazeY')+"<-.3",'real pointer down turns face down');
+    await mouse(points.cx,points.up);
+    await expect(value('gazeY')+">.2",'real pointer up turns face up');
+    await mouse(2,2);
+    await expect("Math.abs("+value('gazeX')+")<.03 && Math.abs("+value('gazeY')+")<.03 && Math.abs("+value('leanX')+")<.03 && Math.abs("+value('leanY')+")<.03",'real pointer leaving chat restores neutral');
+  }
+
 } finally {
   socket?.close();
   if (proc && proc.exitCode === null) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSpriteRenderer } from './cobaltRenderer.ts';
+import { advancePose, neutral, pointerPose, poseMoving } from './cobaltMotion.ts';
 
 const frame = { time: 0, thinking: false, gazeX: 0, gazeY: 0 };
 function fakeContext(options: { compile?: boolean; link?: boolean; drawThrows?: boolean; lost?: boolean } = {}) {
@@ -57,4 +58,17 @@ test('lost context or draw exception is not reported as a successful frame', () 
     renderer.dispose();
     assert.equal(gpu.deleted.length, 4);
   }
+});
+
+test('direction is angle-based, bounded and independent for face and glass', () => {
+  const right=pointerPose(200,0,50), left=pointerPose(-200,0,50), up=pointerPose(0,200,50);
+  assert.equal(right.faceX,1);assert.equal(left.faceX,-1);assert.equal(up.faceY,1);
+  assert.deepEqual(pointerPose(0,0,50),neutral);
+  assert.deepEqual(pointerPose(1,1,0),neutral);
+  const step=advancePose(neutral,right,.09);
+  assert.ok(step.faceX>step.glassX && step.faceX>.6 && step.glassX<.3);
+  assert.ok(poseMoving(step,right));
+  let result=step;
+  for(let i=0;i<100;i++)result=advancePose(result,neutral,.05);
+  assert.equal(poseMoving(result,neutral),false);
 });

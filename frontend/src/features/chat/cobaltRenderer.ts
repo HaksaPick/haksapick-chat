@@ -9,6 +9,7 @@ export const FRAGMENT_SOURCE = `
 precision mediump float;
 uniform vec2 uResolution;
 uniform vec2 uGaze;
+uniform vec2 uLean;
 uniform float uTime;
 uniform float uThinking;
 const float SHELL=.92;
@@ -62,10 +63,17 @@ void main(){
   float edge=pow(1.-max(dot(n,-d),0.),2.25);
   // A thin glass shell bends the view gently rather than treating the
   // whole capsule as solid glass. The body and eyes are traced behind it.
-  vec3 rd=normalize(mix(d,refract(d,n,1./1.46),.16));
-  vec3 ro=front+rd*.008;
+  // Independent two-boundary refraction through a finite glass wall.
+  const float INNER=.875;
+  vec3 throughGlass=refract(d,n,1./1.46);
+  vec2 hitInner=sphereRoots(front,throughGlass,vec3(0.),INNER);
+  vec3 innerPoint=front+throughGlass*hitInner.x;
+  vec3 exitRay=refract(throughGlass,normalize(innerPoint),1.46);
+  bool totalReflection=hitInner.x>=MISS||hitInner.x<0.||dot(exitRay,exitRay)<.001;
+  vec3 rd=totalReflection?d:normalize(exitRay);
+  vec3 ro=totalReflection?front+rd*.008:innerPoint+rd*.008;
   vec3 c=vec3(.050*sin(uTime*1.35*speed)+.085*uGaze.x,.025+.108*sin(uTime*2.0*speed)+.065*uGaze.y,0.);
-  float t=sphereHit(ro,rd,c,BODY);
+  float t=totalReflection?MISS:sphereHit(ro,rd,c,BODY);
   vec3 color=vec3(.72,.77,.84);
   float opacity=.055+.11*edge;
   bool hasBody=t<MISS;
@@ -77,8 +85,8 @@ void main(){
   float pitch=.46*uGaze.y;
   vec3 e1=c+BODY*turn(normalize(vec3(-.34,.19,1.)),yaw,pitch);
   vec3 e2=c+BODY*turn(normalize(vec3( .34,.19,1.)),yaw,pitch);
-  float te1=sphereHit(ro,rd,e1,eyeRadius);
-  float te2=sphereHit(ro,rd,e2,eyeRadius);
+  float te1=totalReflection?MISS:sphereHit(ro,rd,e1,eyeRadius);
+  float te2=totalReflection?MISS:sphereHit(ro,rd,e2,eyeRadius);
   float te=min(te1,te2);
   if(te<t){
     vec3 en=normalize(ro+rd*te-(te1<te2?e1:e2));
@@ -87,7 +95,7 @@ void main(){
   }
   // Tilt the actual glass equator, independent of the inner face turn.
   // Keep a positive z component so the ray/plane intersection stays stable.
-  vec3 axis=normalize(vec3(-.28*uGaze.x,.94,.34-.19*uGaze.y));
+  vec3 axis=normalize(vec3(-.36*uLean.x,.94,.34-.23*uLean.y));
   float plane=dot(front,axis);
   // Lower hemisphere: soft transmissive/frosted silver, still revealing the blue body.
   float lower=1.-smoothstep(-.025,.025,plane);
@@ -102,6 +110,8 @@ void main(){
   float ring2=1.-smoothstep(.003,.012,abs(length(rp)-(SHELL-.045)));
   float ringVisible=(!hasBody || tr<outer.x+t+.025)?1.:0.;
   float rim=max(ring,.64*ring2)*ringVisible;
+  // Total internal reflection creates an inner bright glass band.
+  if(totalReflection){color=mix(color,vec3(.82,.87,.95),.55);opacity=max(opacity,.56);}
   float outline=smoothstep(.70,.94,edge);
   float spec=studio(reflect(d,n))*(.64+.36*edge);
   // Reflections are view-dependent and silver edges remain visible on white UI.
@@ -113,7 +123,7 @@ void main(){
 `;
 
 export interface SpriteFrame {
-  time: number; thinking: boolean; gazeX: number; gazeY: number;
+  time: number; thinking: boolean; gazeX: number; gazeY: number; leanX?: number; leanY?: number;
 }
 
 /** One fullscreen triangle strip; the fragment shader traces actual 3D surfaces. */
@@ -149,6 +159,7 @@ export function createSpriteRenderer(canvas: HTMLCanvasElement) {
   const resolution=gl.getUniformLocation(program,'uResolution');
   const time=gl.getUniformLocation(program,'uTime');
   const gaze=gl.getUniformLocation(program,'uGaze');
+  const lean=gl.getUniformLocation(program,'uLean');
   const thinking=gl.getUniformLocation(program,'uThinking');
   return {
     draw(frame: SpriteFrame): boolean {
@@ -157,6 +168,7 @@ export function createSpriteRenderer(canvas: HTMLCanvasElement) {
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.uniform2f(resolution,canvas.width,canvas.height);
       gl.uniform1f(time,frame.time);gl.uniform2f(gaze,frame.gazeX,frame.gazeY);
+      gl.uniform2f(lean,frame.leanX??frame.gazeX,frame.leanY??frame.gazeY);
       gl.uniform1f(thinking,frame.thinking?1:0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
       return !gl.isContextLost();
