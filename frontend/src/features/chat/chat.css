@@ -1,4 +1,5 @@
 @import './skyOrb.css';
+@import './chatMotion.css';
 /* Feature-scoped styles. Does not override other HaksaPick pages. */
 .hpc-root{--hpc-ink:#18233c;--hpc-line:#e5e9f2;--hpc-main:#3e52bd;max-width:1160px;margin:auto;color:var(--hpc-ink);font-size:14px;line-height:1.55;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
 .hpc-root *{box-sizing:border-box}.hpc-root button,.hpc-root textarea{font:inherit}.hpc-root button{cursor:pointer}.hpc-root button:disabled{opacity:.48;cursor:not-allowed}
@@ -107,11 +108,11 @@
   min-height:116px;
   margin:8px auto 14px;
   padding:10px 16px 12px;
-  border:1px solid #d7efff;
+  border:0;
   border-radius:18px;
-  background:linear-gradient(155deg,#fbfeff,#ecf8ff);
+  background:transparent;
   color:#447da7;
-  box-shadow:0 7px 20px rgba(68,153,220,.08);
+  box-shadow:none;
   font-size:12px;
 }
 .hpc-root .hpc-thinking-with-orb span:last-child {white-space:normal}

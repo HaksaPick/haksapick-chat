@@ -1,0 +1,48 @@
+/* WebGL draws the 3D glass. CSS only sizes the canvas and supplies a static fallback. */
+.hpc-cobalt-sprite {
+  --sprite-size:112px;
+  display:inline-grid;place-items:center;position:relative;flex:none;
+  width:var(--sprite-size);height:var(--sprite-size);aspect-ratio:1 / 1;isolation:isolate;
+}
+.hpc-cobalt-sprite--thinking {--sprite-size:68px}
+.hpc-cobalt-canvas {position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0}
+.hpc-cobalt-canvas[data-ready="true"]{opacity:1;background:transparent}
+.hpc-cobalt-sprite:has(.hpc-cobalt-canvas[data-ready="true"]) .hpc-cobalt-fallback{visibility:hidden}
+.hpc-cobalt-fallback {
+  position:absolute;inset:4%;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 32% 22%,#fff7,transparent 65%),#b6c8de25;
+  border:1px solid #a7b6cc;box-shadow:inset 0 -5px 8px #8495b24d;
+}
+.hpc-cobalt-fallback-body{
+  width:59%;aspect-ratio:1 / 1;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:14%;
+  background:radial-gradient(circle at 30% 20%,#a9abff,#3022db 78%);
+}
+.hpc-cobalt-fallback-body i{width:13%;aspect-ratio:1 / 1;border-radius:50%;background:white}
+.hpc-root .hpc-composer-light {position:relative;isolation:isolate;border-radius:24px}
+.hpc-root .hpc-composer-light .hpc-composer {
+  border-radius:24px;min-height:60px;padding:9px 9px 9px 17px;
+  box-shadow:0 2px 9px #293b7710;
+}
+.hpc-root .hpc-composer-light .hpc-composer:focus-within {border-color:#9ba9de;box-shadow:0 0 0 3px #eff1ff}
+.hpc-root .hpc-composer-light .hpc-composer button {border-radius:50%;background:#4055bc}
+.hpc-root .hpc-composer-rim {
+  position:absolute;inset:0;width:100%;height:100%;overflow:visible;
+  pointer-events:none;opacity:0;transition:opacity .35s ease;z-index:1;
+}
+.hpc-root .hpc-composer-light[data-composer-waiting="true"] .hpc-composer-rim {opacity:1}
+.hpc-root .hpc-composer-rim rect {
+  x:1px;y:1px;width:calc(100% - 2px);height:calc(100% - 2px);
+  fill:none;stroke-linecap:round;animation:hpc-rim-travel 4.5s linear infinite;
+  animation-play-state:paused;
+}
+.hpc-root .hpc-composer-light[data-composer-waiting="true"] .hpc-composer-rim rect {animation-play-state:running}
+.hpc-root .hpc-rim-bloom {stroke:#75b8ff;stroke-width:8;filter:blur(6px);opacity:.55;--rim-offset:0}
+.hpc-root .hpc-rim-tail {stroke:#8baff8;stroke-width:2;--rim-offset:0}
+.hpc-root .hpc-rim-head {stroke:#b9f1ff;stroke-width:2.5;--rim-offset:-12}
+@keyframes hpc-rim-travel {from{stroke-dashoffset:var(--rim-offset)}to{stroke-dashoffset:calc(var(--rim-offset) - 100)}}
+.hpc-root .hpc-thinking-with-orb {border:0;background:transparent;box-shadow:none;min-height:96px;padding:6px 12px}
+@media(max-width:580px){.hpc-cobalt-sprite--hero{--sprite-size:96px}}
+@media(prefers-reduced-motion: reduce){
+  .hpc-root .hpc-composer-rim rect{animation:none!important}
+  .hpc-root .hpc-composer-rim{transition:none}
+}

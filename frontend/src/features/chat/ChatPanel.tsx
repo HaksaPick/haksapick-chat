@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowRight, Check, CheckCircle2, CircleHelp, Info, LoaderCircle, MessageSquareText, Pencil, RotateCcw, Send, ShieldCheck, Sparkles, X } from './icons.tsx';
 import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot } from './chatApi.ts';
-import { SkyOrb } from './SkyOrb.tsx';
+import { CobaltSprite, ComposerLight } from './ChatMotion.tsx';
 
 export interface ChatPanelProps {
   gateway: ChatGateway;
@@ -194,7 +194,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
           </div>
           <div className="hpc-chat-scroll" role="log" aria-label="채팅 대화" aria-live="polite">
             <div className="hpc-intro">
-              <div className="hpc-intro-icon hpc-intro-icon--orb"><SkyOrb size="hero" thinking={waitingForReply} shared /></div>
+              <div className="hpc-intro-icon hpc-intro-icon--orb"><CobaltSprite size="hero" shared /></div>
               <h2>어떤 학교 소식이 필요하세요?</h2>
               <p>관심 있는 주제와 알림을 받고 싶지 않은 내용을 편하게 말씀해 주세요.
                 <br className="hpc-desktop-break"/> 필요한 내용은 제가 정리하고, 적용 전에는 꼭 확인받을게요.</p>
@@ -220,7 +220,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
             ))}
             {waitingForReply ? (
               <div className="hpc-thinking hpc-thinking-with-orb" role="status" aria-live="polite">
-                <SkyOrb size="thinking" thinking />
+                <CobaltSprite size="thinking" thinking />
                 <span>HaksaPick이 답변을 정리하고 있어요…</span>
               </div>
             ) : busy && (
@@ -230,13 +230,15 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
           </div>
           <div className="hpc-composer-wrap">
             {error && <div className="hpc-error" role="alert">{error}</div>}
-            <form className="hpc-composer" onSubmit={onSubmit}>
+            <ComposerLight active={waitingForReply}>
+            <form className="hpc-composer" onSubmit={onSubmit} aria-busy={waitingForReply}>
               <label className="hpc-sr-only" htmlFor="hpc-message-input">채팅 메시지</label>
               <textarea id="hpc-message-input" ref={textarea} value={draft} rows={2} maxLength={2000}
                 disabled={!snapshot || loading || busy} onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown}
                 placeholder={loading ? '조건을 확인하는 중입니다…' : !snapshot ? '연결을 확인해 주세요' : '필요한 공지나 제외할 조건을 입력하세요…'}/>
               <button type="submit" aria-label="메시지 전송" title="메시지 전송" disabled={!available || !draft.trim()}><Send size={18} aria-hidden="true"/></button>
             </form>
+            </ComposerLight>
             <p className="hpc-composer-note">
               <span><ShieldCheck size={13} aria-hidden="true"/> 명시적으로 승인한 조건만 적용됩니다.</span>
               <span>Enter 전송 · Shift+Enter 줄바꿈</span>
