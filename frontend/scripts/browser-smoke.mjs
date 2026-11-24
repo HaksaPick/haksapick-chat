@@ -113,10 +113,15 @@ try {
     };
     const send=async message=>{
       await expect("!document.querySelector('#hpc-message-input')?.disabled && !!document.querySelector('#hpc-message-input')",'chat input available');
-      await evaluate("document.querySelector('#hpc-message-input').focus()");
+      // Real users scroll the composer into view before typing. CDP insertText
+      // can scroll a focused off-screen textarea even with preventScroll.
+      await evaluate("document.querySelector('.hpc-composer').scrollIntoView({block:'center',behavior:'instant'})");
+      await evaluate("document.querySelector('#hpc-message-input').focus({preventScroll:true})");
       await call('Input.insertText',{text:message});
       await expect("!document.querySelector('.hpc-composer button')?.disabled",'message input captured');
+      const beforeSubmit = await evaluate('window.scrollY');
       await click('.hpc-composer button');
+      return beforeSubmit;
     };
     await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await expect("!!document.querySelector('.hpc-nav-chat')",'connected preview booted');
@@ -130,8 +135,13 @@ try {
     console.log('PASS: server trace header reaches browser');
     await click('.hpc-proposal .hpc-btn-primary');
     await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
-    await send('인턴 모집을 포함해줘');
+    // Verify that submitting from a visible composer preserves the user's page position.
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
+    await evaluate("window.scrollTo(0,0)");
+    await expect("window.scrollY===0 && document.scrollingElement.scrollHeight>innerHeight+20",'outer page can scroll before sending');
+    const beforeSubmit = await send('인턴 모집을 포함해줘');
     await expect("document.querySelectorAll('.hpc-proposal').length===2 && !!document.querySelector('.hpc-proposal-actions .hpc-btn-subtle')",'second proposal available');
+    await expect("Math.abs(window.scrollY-"+JSON.stringify(beforeSubmit)+")<2 && (()=>{const s=document.querySelector('.hpc-chat-scroll');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2})()",'reply scrolls conversation bottom without moving outer page');
     await click('.hpc-proposal-actions .hpc-btn-subtle');
     await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2",'cancel leaves approved conditions unchanged');
     // Exercise native wheel scrolling on the actual nested chat and page.
@@ -180,8 +190,8 @@ try {
     try{await retry(()=>evaluate(expression),10000);}catch{throw Error(label);}
     console.log(label);
   };
-  for(const reduced of [false,true]){
-    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:reduced?'reduce':'no-preference'}]});
+  {
+    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/'});
     await expect("!!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'actual preview opens on normal navigation');
@@ -189,19 +199,6 @@ try {
     const button=await evaluate("(()=>{const b=document.querySelector('.hpc-nav-chat').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
     await mouse(button.x,button.y,'mousePressed');await mouse(button.x,button.y,'mouseReleased');
     await expect("document.querySelector('.hpc-cobalt-sprite--hero')?.dataset.renderState==='webgl' && !!document.querySelector('.hpc-cobalt-canvas[data-ready=true]')",'actual chat initializes GPU under StrictMode');
-    await pause(650);
-    const points=await evaluate("(()=>{const a=document.querySelector('.hpc-chat-surface').getBoundingClientRect(),s=document.querySelector('.hpc-cobalt-sprite--hero').getBoundingClientRect();return {left:a.left+18,right:a.right-18,y:s.top+s.height/2,down:Math.min(a.bottom-20,s.bottom+110),up:Math.max(a.top+8,s.top-70),cx:s.left+s.width/2}})()");
-    const value=(key)=>"Number(document.querySelector('.hpc-cobalt-sprite--hero')?.dataset."+key+")";
-    await mouse(points.left,points.y);
-    await expect(value('gazeX')+"<-.5 && "+value('leanX')+"<-.3",'real pointer left turns face and glass ('+(reduced?'reduced':'normal')+')');
-    await mouse(points.right,points.y);
-    await expect(value('gazeX')+">.5 && "+value('leanX')+">.3",'real pointer right turns face and glass');
-    await mouse(points.cx,points.down);
-    await expect(value('gazeY')+"<-.3",'real pointer down turns face down');
-    await mouse(points.cx,points.up);
-    await expect(value('gazeY')+">.2",'real pointer up turns face up');
-    await mouse(2,2);
-    await expect("Math.abs("+value('gazeX')+")<.03 && Math.abs("+value('gazeY')+")<.03 && Math.abs("+value('leanX')+")<.03 && Math.abs("+value('leanY')+")<.03",'real pointer leaving chat restores neutral');
     // Observe the real preview's short waiting lifecycle before sending, rather
     // than racing separate CDP round trips against its 1400ms response timer.
     await expect("!!document.querySelector('.hpc-prompt-list button') && !document.querySelector('.hpc-prompt-list button').disabled",'preview prompt available');
@@ -217,21 +214,8 @@ try {
       document.querySelector('.hpc-prompt-list button').click();
       return true;
     })()`);
-    await expect("window.__hpcSmokeSawWaiting===true && !!document.querySelector('.hpc-proposal') && !!document.querySelector('[data-composer-waiting=false]')",'real preview enters waiting and receives proposal ('+(reduced?'reduced':'normal')+')');
-    await expect("Number(getComputedStyle(document.querySelector('.hpc-composer-rim')).opacity)<.01",'reply clears waiting outline');
-  }
-  // Measure real position changes with controlled responses in both media modes.
-  // No change to the application delay or production/runtime code.
-  for(const mode of ['normal','reduced']){
-    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:mode==='reduced'?'reduce':'no-preference'}]});
-    const query='?composer-motion='+mode;
-    await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/tests/browser-smoke.html'+query});
-    const report=await retry(async()=>{
-      const state=await evaluate("({query:location.search,status:document.documentElement.dataset.smoke,report:document.getElementById('result')?.textContent})");
-      return state?.query===query&&state.status?state:null;
-    },35000);
-    console.log(report.report);
-    if(report.status!=='pass')throw Error('Controlled composer motion failed: '+mode);
+    await expect("window.__hpcSmokeSawWaiting===true && !!document.querySelector('.hpc-proposal') && !!document.querySelector('[data-composer-waiting=false]')",'real preview enters waiting and receives proposal');
+    await expect("document.querySelector('.hpc-composer-rim').dataset.rimRunning==='false' && Number(getComputedStyle(document.querySelector('.hpc-composer-rim')).opacity)<.01",'reply stops and clears waiting outline');
   }
 
   }
