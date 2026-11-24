@@ -157,8 +157,7 @@ export function ComposerLight({ active, children }: { active: boolean; children:
     };
     const running = () => !disposed && !document.hidden &&
       wrapper.dataset.composerWaiting === 'true';
-    const schedule = () => { if (running() && !raf) raf = requestAnimationFrame(draw); };
-    function draw(stamp: number) {
+    const draw = (stamp: number) => {
       raf = 0;
       if (!running()) { stop(); return; }
       const w = overlay.clientWidth, h = overlay.clientHeight;
@@ -178,7 +177,8 @@ export function ComposerLight({ active, children }: { active: boolean; children:
       tip.setAttribute('d', rimSegment(guide, length, end, .07));
       overlay.dataset.rimRunning = 'true';
       schedule();
-    }
+    };
+    const schedule = () => { if (running() && !raf) raf = requestAnimationFrame(draw); };
     const sync = () => { if (running()) schedule(); else stop(); };
     // Observe only the existing waiting state, including local diagnostic toggles.
     const observer = new MutationObserver(sync);

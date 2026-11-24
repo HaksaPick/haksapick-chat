@@ -185,8 +185,8 @@ try {
     try{await retry(()=>evaluate(expression),10000);}catch{throw Error(label);}
     console.log(label);
   };
-  for(const reduced of [false,true]){
-    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:reduced?'reduce':'no-preference'}]});
+  {
+    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/'});
     await expect("!!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'actual preview opens on normal navigation');
@@ -194,19 +194,6 @@ try {
     const button=await evaluate("(()=>{const b=document.querySelector('.hpc-nav-chat').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
     await mouse(button.x,button.y,'mousePressed');await mouse(button.x,button.y,'mouseReleased');
     await expect("document.querySelector('.hpc-cobalt-sprite--hero')?.dataset.renderState==='webgl' && !!document.querySelector('.hpc-cobalt-canvas[data-ready=true]')",'actual chat initializes GPU under StrictMode');
-    await pause(650);
-    const points=await evaluate("(()=>{const a=document.querySelector('.hpc-chat-surface').getBoundingClientRect(),s=document.querySelector('.hpc-cobalt-sprite--hero').getBoundingClientRect();return {left:a.left+18,right:a.right-18,y:s.top+s.height/2,down:Math.min(a.bottom-20,s.bottom+110),up:Math.max(a.top+8,s.top-70),cx:s.left+s.width/2}})()");
-    const value=(key)=>"Number(document.querySelector('.hpc-cobalt-sprite--hero')?.dataset."+key+")";
-    await mouse(points.left,points.y);
-    await expect(value('gazeX')+"<-.5 && "+value('leanX')+"<-.3",'real pointer left turns face and glass ('+(reduced?'reduced':'normal')+')');
-    await mouse(points.right,points.y);
-    await expect(value('gazeX')+">.5 && "+value('leanX')+">.3",'real pointer right turns face and glass');
-    await mouse(points.cx,points.down);
-    await expect(value('gazeY')+"<-.3",'real pointer down turns face down');
-    await mouse(points.cx,points.up);
-    await expect(value('gazeY')+">.2",'real pointer up turns face up');
-    await mouse(2,2);
-    await expect("Math.abs("+value('gazeX')+")<.03 && Math.abs("+value('gazeY')+")<.03 && Math.abs("+value('leanX')+")<.03 && Math.abs("+value('leanY')+")<.03",'real pointer leaving chat restores neutral');
     // Observe the real preview's short waiting lifecycle before sending, rather
     // than racing separate CDP round trips against its 1400ms response timer.
     await expect("!!document.querySelector('.hpc-prompt-list button') && !document.querySelector('.hpc-prompt-list button').disabled",'preview prompt available');
@@ -222,49 +209,8 @@ try {
       document.querySelector('.hpc-prompt-list button').click();
       return true;
     })()`);
-    await expect("window.__hpcSmokeSawWaiting===true && !!document.querySelector('.hpc-proposal') && !!document.querySelector('[data-composer-waiting=false]')",'real preview enters waiting and receives proposal ('+(reduced?'reduced':'normal')+')');
-    await expect("Number(getComputedStyle(document.querySelector('.hpc-composer-rim')).opacity)<.01",'reply clears waiting outline');
-  }
-  // Measure real position changes with controlled responses in both media modes.
-  // No change to the application delay or production/runtime code.
-  for(const mode of ['normal','reduced']){
-    await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:mode==='reduced'?'reduce':'no-preference'}]});
-    const query='?composer-motion='+mode;
-    await call('Page.navigate',{url:'http://127.0.0.1:5179/tools/haksapick/tests/browser-smoke.html'+query});
-    const checkpoint=await retry(async()=>{
-      const state=await evaluate("({query:location.search,status:document.documentElement.dataset.smoke,capture:document.documentElement.dataset.rimCapture,report:document.getElementById('result')?.textContent})");
-      return state?.query===query&&(state.status||state.capture==='ready')?state:null;
-    },35000);
-    if(checkpoint.status)throw Error('Composer fixture failed before pixel capture: '+checkpoint.report);
-    const bounds=await evaluate("(()=>{const r=document.querySelector('.hpc-composer-rim').getBoundingClientRect();return {x:Math.floor(r.left+scrollX)-5,y:Math.floor(r.top+scrollY)-5,width:Math.ceil(r.width)+10,height:Math.ceil(r.height)+10,scale:1}})()");
-    const capture=async()=>(await call('Page.captureScreenshot',{format:'png',clip:bounds,captureBeyondViewport:true})).data;
-    const a=await capture();
-    await pause(650);
-    const b=await capture();
-    // Decode only in the test browser; compare blue-highlight pixels near the rim,
-    // not CSS values or screenshot bytes. No screenshot of real user data.
-    const pixels=(await call('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:`(async()=>{
-      const read=async data=>{const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
-        const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
-        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return ctx.getImageData(0,0,canvas.width,canvas.height)};
-      const a=await read(${JSON.stringify(a)}),b=await read(${JSON.stringify(b)});
-      let changed=0,gained=0,lost=0;
-      const blue=(data,i)=>data[i+2]-data[i]>24&&data[i+2]-data[i+1]>8;
-      for(let y=0;y<a.height;y++)for(let x=0;x<a.width;x++){
-        if(Math.min(x,y,a.width-1-x,a.height-1-y)>15)continue;
-        const i=(y*a.width+x)*4,p=blue(a.data,i),q=blue(b.data,i);
-        if(p!==q){changed++;if(q)gained++;else lost++}
-      }return {changed,gained,lost};
-    })()`})).result?.value;
-    if(!pixels||pixels.gained<20||pixels.lost<20)throw Error('Rendered rim pixels did not travel ('+mode+'): '+JSON.stringify(pixels));
-    console.log('PASS: real rim highlight pixels move ('+mode+') '+JSON.stringify(pixels));
-    await evaluate("document.documentElement.dataset.rimCapture='done'");
-    const report=await retry(async()=>{
-      const state=await evaluate("({query:location.search,status:document.documentElement.dataset.smoke,report:document.getElementById('result')?.textContent})");
-      return state?.query===query&&state.status?state:null;
-    },35000);
-    console.log(report.report);
-    if(report.status!=='pass')throw Error('Controlled composer motion failed: '+mode);
+    await expect("window.__hpcSmokeSawWaiting===true && !!document.querySelector('.hpc-proposal') && !!document.querySelector('[data-composer-waiting=false]')",'real preview enters waiting and receives proposal');
+    await expect("document.querySelector('.hpc-composer-rim').dataset.rimRunning==='false' && Number(getComputedStyle(document.querySelector('.hpc-composer-rim')).opacity)<.01",'reply stops and clears waiting outline');
   }
 
   }
