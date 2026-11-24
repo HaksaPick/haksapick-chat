@@ -40,6 +40,24 @@ async function run() {
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
   check(pixel[3] === 0, 'outside sphere stays transparent');
   check(gl.getError() === gl.NO_ERROR, 'WebGL reports no errors');
+  // Compare actual pixels, not just draw calls. Require visible changes in the blue body.
+  function blueCenter(time: number, gazeX: number) {
+    check(renderer!.draw({ time, thinking:false, gazeX, gazeY:0 }), 'motion sample drawn');
+    const pixels=new Uint8Array(112*112*4);
+    gl.readPixels(0,0,112,112,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    let count=0, x=0,y=0;
+    for(let i=0;i<pixels.length;i+=4){
+      if(pixels[i+3]>240 && pixels[i+2]>pixels[i]+65 && pixels[i+2]>pixels[i+1]+45){
+        const index=i/4;count++;x+=index%112;y+=Math.floor(index/112);
+      }
+    }
+    if(count<100)throw Error('blue body not visible');
+    return {x:x/count,y:y/count};
+  }
+  const low=blueCenter(2.35,0), high=blueCenter(.78,0);
+  check(high.y-low.y>6, 'idle animation moves rendered blue body by more than 6px');
+  const left=blueCenter(0,-1), right=blueCenter(0,1);
+  check(right.x-left.x>5, 'gaze moves rendered blue body left and right');
   renderer.dispose();
 
   // Context disabled: real React mounts fallback and chat remains usable.
@@ -74,17 +92,27 @@ async function run() {
   }
 
   // Instrument actual GPU resource cleanup and hidden animation behavior.
-  let deletes = 0, draws = 0;
+  let deletes = 0, draws = 0, gazeX=0;
   const prototype = WebGLRenderingContext.prototype;
   const deleteProgram = prototype.deleteProgram;
   const drawArrays = prototype.drawArrays;
+  const uniform2f=prototype.uniform2f;
+  prototype.uniform2f=function(location,x,y){
+    if(Math.abs(x)<=1&&Math.abs(y)<=1)gazeX=x;
+    return uniform2f.call(this,location,x,y);
+  };
   prototype.deleteProgram = function(program) { deletes++; return deleteProgram.call(this, program); };
   prototype.drawArrays = function(mode, first, count) { draws++; return drawArrays.call(this, mode, first, count); };
   try {
-    mount(<div id="sprite-container"><CobaltSprite /></div>);
+    mount(<div id="sprite-container" className="hpc-chat-surface" style={{width:600,height:240}}><CobaltSprite /></div>);
     await until(ready, 'React sprite initializes real WebGL');
     await until(() => draws >= 3, 'animation executes real draw calls');
     const wrapper = document.getElementById('sprite-container')!;
+    const bounds=ready()!.getBoundingClientRect();
+    wrapper.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.right+250,clientY:bounds.top,pointerType:'mouse',bubbles:true}));
+    await until(()=>gazeX>.5,'pointer outside sprite moves gaze inside chat');
+    wrapper.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
+    await until(()=>Math.abs(gazeX)<.05,'pointer leave resets gaze');
     wrapper.hidden = true;
     await pause(250);
     const hiddenDraws = draws;
@@ -100,6 +128,7 @@ async function run() {
   } finally {
     prototype.deleteProgram = deleteProgram;
     prototype.drawArrays = drawArrays;
+    prototype.uniform2f=uniform2f;
   }
 }
 run().then(() => {

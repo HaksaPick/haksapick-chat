@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createSpriteRenderer } from './cobaltRenderer.ts';
 
 /** Real-time ray-traced spherical glass character. No external assets. */
@@ -6,26 +6,35 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
   size?: 'hero' | 'thinking'; thinking?: boolean; shared?: boolean;
 }) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
+  const spriteRef=useRef<HTMLSpanElement>(null);
   const gaze=useRef({ x:0,y:0 });
   const time=useRef(0);
   const currentThinking=useRef(thinking);
   const [generation,setGeneration]=useState(0);
   useEffect(()=>{currentThinking.current=thinking;},[thinking]);
-  function pointer(event: PointerEvent<HTMLSpanElement>) {
-    if(event.pointerType==='touch')return;
-    const rect=event.currentTarget.getBoundingClientRect();
-    if(!rect.width||!rect.height)return;
-    const clamp=(n:number)=>Math.max(-1,Math.min(1,n));
-    gaze.current={x:clamp((event.clientX-rect.left)/rect.width*2-1),
-      y:clamp(1-(event.clientY-rect.top)/rect.height*2)};
-  }
   useEffect(()=>{
     const canvas=canvasRef.current;
-    if(!canvas)return;
+    const sprite=spriteRef.current;
+    if(!canvas||!sprite)return;
     let renderer: ReturnType<typeof createSpriteRenderer>=null;
     try{renderer=createSpriteRenderer(canvas);}catch{return;}
     if(!renderer)return;
     const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+    // Follow the pointer across the chat, not just over the tiny sprite.
+    const area=sprite.closest('.hpc-chat-surface') ?? sprite;
+    const resetGaze=()=>{gaze.current={x:0,y:0};};
+    const pointer=(event:Event)=>{
+      const e=event as PointerEvent;
+      if(e.pointerType==='touch'||media.matches)return;
+      const rect=sprite.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      const clamp=(n:number)=>Math.max(-1,Math.min(1,n));
+      const scale=Math.max(rect.width*1.4,100);
+      gaze.current={x:clamp((e.clientX-rect.left-rect.width/2)/scale),
+        y:clamp((rect.top+rect.height/2-e.clientY)/scale)};
+    };
+    area.addEventListener('pointermove',pointer);
+    area.addEventListener('pointerleave',resetGaze);
     let raf=0,last=0,stopped=false,x=0,y=0,visible=false;
     const draw=()=>{
       const rendered=renderer?.draw({time:media.matches?0:time.current,thinking:currentThinking.current,
@@ -37,7 +46,7 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
       canvas.dataset.ready='true';return true;
     };
     const tick=(stamp:number)=>{
-      if(stopped)return;
+      if(stopped||document.hidden||media.matches||!visible)return;
       if(last)time.current+=Math.min((stamp-last)/1000,.05);
       last=stamp;x+=(gaze.current.x-x)*.13;y+=(gaze.current.y-y)*.13;
       if(draw())raf=requestAnimationFrame(tick);
@@ -66,6 +75,8 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
     sync();
     return ()=>{
       stopped=true;cancelAnimationFrame(raf);observer?.disconnect();
+      area.removeEventListener('pointermove',pointer);
+      area.removeEventListener('pointerleave',resetGaze);
       canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('webglcontextrestored',restored);
       document.removeEventListener('visibilitychange',sync);
@@ -75,10 +86,10 @@ export function CobaltSprite({ size = 'hero', thinking = false, shared = false }
     };
   },[size,generation]);
   return (
-    <span className={['hpc-cobalt-sprite','hpc-cobalt-sprite--'+size,
+    <span ref={spriteRef} className={['hpc-cobalt-sprite','hpc-cobalt-sprite--'+size,
       shared?'hpc-sky-orb--shared':''].filter(Boolean).join(' ')}
       data-sprite-mode={thinking?'thinking':'idle'} data-renderer="webgl-ray-spheres"
-      aria-hidden="true" onPointerMove={pointer} onPointerLeave={()=>{gaze.current={x:0,y:0};}}>
+      aria-hidden="true">
       <span className="hpc-cobalt-fallback"><span className="hpc-cobalt-fallback-body"><i/><i/></span></span>
       <canvas ref={canvasRef} className="hpc-cobalt-canvas"/>
     </span>
