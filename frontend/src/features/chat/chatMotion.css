@@ -6,18 +6,18 @@
 }
 .hpc-cobalt-sprite--thinking { --sprite-size:68px; }
 .hpc-cobalt-float {
-  position:relative;display:block;width:76%;height:88%;
+  position:relative;display:block;width:88%;height:88%;aspect-ratio:1 / 1;
   animation:hpc-cobalt-float 5.2s ease-in-out infinite;
 }
 .hpc-cobalt-glass {
-  position:absolute;inset:0;display:block;overflow:hidden;border-radius:48% 48% 45% 45% / 40% 40% 39% 39%;
+  position:absolute;inset:0;display:block;overflow:hidden;border-radius:50%;
   border:1px solid #b7d8f0;background:linear-gradient(145deg,#fafdff 0%,#e5f3ff 38%,#b8d6f4 70%,#eef7ff 100%);
   box-shadow:inset 2px 2px 5px #fff,inset -3px -5px 8px #a8c8e8,0 7px 14px #6a98c72c;
   transform:rotate(calc(var(--gaze-x) * 5deg));transition:transform .45s cubic-bezier(.2,.7,.2,1);
 }
 .hpc-cobalt-creature {
-  position:absolute;display:block;top:12%;left:15%;width:70%;height:66%;border-radius:49%;
-  background:radial-gradient(ellipse at 35% 20%,#b2d9ff 0%,#5b9aff 30%,#3264dc 66%,#21399c 100%);
+  position:absolute;display:block;top:12%;left:15%;width:70%;height:70%;border-radius:50%;
+  background:radial-gradient(circle at 35% 20%,#b2d9ff 0%,#5b9aff 30%,#3264dc 66%,#21399c 100%);
   box-shadow:inset 0 2px 6px #d9edff,0 1px 12px #3379ed60;
   transform:translate(calc(var(--gaze-x) * 9%),calc(var(--gaze-y) * 8%));
   transition:transform .35s cubic-bezier(.2,.7,.2,1);
