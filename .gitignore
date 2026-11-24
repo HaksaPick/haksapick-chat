@@ -4,6 +4,9 @@
 __pycache__/
 .pytest_cache/
 .venv/
+venv/
+# Per-developer Poetry settings; keep poetry.lock trackable.
+/core/poetry.toml
 node_modules/
 dist/
 build/
