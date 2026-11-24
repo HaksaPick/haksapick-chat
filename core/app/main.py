@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -33,6 +34,8 @@ def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
     @app.post("/internal/haksapick/interpret", response_model=DialogueResponse)
     def interpret(request: DialogueRequest) -> DialogueResponse:
         request = traced_request(request)
+        started = time.monotonic()
+        record(request.trace_id, "core_request", "received")
         try:
             serialize_context(request)
         except ContextLimit:
@@ -44,14 +47,24 @@ def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
         record(request.trace_id, "input_guard", "ok")
         try:
             adapter = interpreter if interpreter is not None else LangChainClaudeInterpreter()
-            return LangGraphDialogueRunner(adapter).run(request)
+            response = LangGraphDialogueRunner(adapter).run(request)
+            record(request.trace_id, "core_response", "ok", http_status=200,
+                   duration_ms=round((time.monotonic() - started) * 1000))
+            return response
         except BudgetExceeded:
-            record(request.trace_id, "provider", "blocked", reason="local_session_budget")
+            budget = getattr(adapter, "budget", None)
+            record(request.trace_id, "provider", "blocked", reason="local_session_budget",
+                   **(budget.snapshot() if budget else {}))
+            record(request.trace_id, "core_response", "error", http_status=429, reason="local_session_budget")
             raise HTTPException(status_code=429, detail="local_session_budget") from None
         except (ValueError, ValidationError):
+            record(request.trace_id, "core_response", "error", http_status=502, reason="invalid_llm_output",
+                   duration_ms=round((time.monotonic() - started) * 1000))
             logger.warning("Core dialogue output rejected; trace_id=%s", request.trace_id)
             raise HTTPException(status_code=502, detail="invalid_llm_output") from None
         except Exception as exc:
+            record(request.trace_id, "core_response", "error", http_status=503, error_type=type(exc).__name__,
+                   duration_ms=round((time.monotonic() - started) * 1000))
             # Do not print exception text/tracebacks: providers may echo private inputs.
             logger.error(
                 "Core dialogue processing failed; trace_id=%s error_type=%s",

@@ -124,3 +124,14 @@ LLM은 판단과 제안만 한다. 승인·사용자 식별·DB 변경 권한은
 - 실제 모델 평가 계획: [LLM 평가 및 QA](../docs/B_LLM_EVALUATION_PLAN.md).
 - 자동 테스트: Core pytest, Backend Gradle, FE 및 실제 HTTP/브라우저 CI. 새 코드의 CI 증거가 나오기 전에는 정책 상태를 enforced로 변경하지 않는다.
 - 구현된 강제 방어와 모델 행동 품질 평가를 구분한다. 실제 Haiku, 간접 인젝션, 분산 자원 제한, 금액 예산, 팀 운영 인증·DB는 후속 검증 대상이다.
+
+
+## 전체 채팅 요청 추적 (B 파트)
+
+- 목적: 502/503과 429의 원인을 구별하고 브라우저에서 Core까지 동일 요청을 추적한다.
+- 인증 및 요청 본문 검증을 통과한 Backend 채팅 Controller가 UUID를 발급한다. 기존 Core trace_id에 그대로 전달하고, 응답 헤더 X-HaksaPick-Trace-Id로 반환한다. 사용자 제공 trace 헤더는 신뢰하지 않는다. JSON/DB 변경은 없다. 호스트 연동 시 진단 헤더는 선택적이며 별도 협의한다.
+- Backend: request_received, admission, core_request, core_http(실제 upstream 상태/전송 오류), core_response, core_validation, proposal_staged, response. 실패는 고정 단계명·HTTP 상태·처리 시간만 기록한다.
+- Core: core_request, input_guard, provider(start/ok/error/blocked), provider_parse, analyze, schema_validation, output_guard, branch, core_response. 공급자 오류는 예외 유형 및 숫자 상태만, 예산 차단은 시도/한도만 기록한다. provider start는 어댑터 호출 시작이지 외부 서버 도달을 증명하지 않는다.
+- 로컬 Proxy 및 Frontend Console: 응답 상태, trace_id, 지연시간. 요청 시작 시 서버 trace_id는 아직 없음. Network 응답 헤더로 같은 요청을 찾는다. 로그인 실패/본문 검증 실패 및 네트워크 단절은 서버 UUID 발급 전일 수 있다.
+- 원문, 사용자 ID, API 키, JWT, 프롬프트, 공급자 응답 본문 및 예외 메시지는 신규 로그에 남기지 않는다. LangSmith 외부 서비스·새 패키지·자동 재호출 없음. 기존 상태 코드 매핑과 제한 및 승인 계약 유지. 최초 502의 원인은 실제 재검증 전 미확정.
+- 로컬 로그는 외부 저장하지 않는다. 운영 환경 접근권한·보존 기간·중앙 수집은 별도 결정 대상이다.

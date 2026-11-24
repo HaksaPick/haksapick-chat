@@ -219,3 +219,39 @@ def test_direct_sdk_fallback_uses_one_structured_response_and_same_guard(monkeyp
     assert calls[0]["tools"][0]["input_schema"]["properties"]["topic"]
     with pytest.raises(BudgetExceeded):
         adapter.interpret(REQ)
+
+
+def test_provider_error_diagnostic_never_prints_exception_payload(monkeypatch, caplog):
+    monkeypatch.setattr(logging.getLogger("haksapick.trace"), "propagate", True)
+    monkeypatch.setenv("HAKSAPICK_CORE_INTERNAL_TOKEN", "fake-token")
+    budget = LocalBudget(1, 1_000_000)
+    adapter = LangChainClaudeInterpreter(PINNED_MODEL, budget)
+    class FakeProviderError(RuntimeError):
+        status_code = 401
+    def fail(_):
+        raise FakeProviderError("SYNTHETIC_SECRET_PAYLOAD_999")
+    monkeypatch.setattr(adapter, "_invoke", fail)
+    with caplog.at_level(logging.INFO, logger="haksapick.trace"), TestClient(create_app(adapter)) as client:
+        headers = {"X-HaksaPick-Internal-Token": "fake-token"}
+        body = {"message": "SYNTHETIC_PRIVATE_INPUT_999", "preference_version": 0, "trace_id": "test-trace"}
+        assert client.post("/internal/haksapick/interpret", headers=headers, json=body).status_code == 503
+        assert client.post("/internal/haksapick/interpret", headers=headers, json=body).status_code == 429
+    assert '"stage": "provider", "status": "start"' in caplog.text
+    assert '"error_type": "FakeProviderError"' in caplog.text and '"http_status": 401' in caplog.text
+    assert '"reason": "local_session_budget"' in caplog.text and '"attempts": 1' in caplog.text
+    assert "SYNTHETIC_SECRET_PAYLOAD_999" not in caplog.text
+    assert "SYNTHETIC_PRIVATE_INPUT_999" not in caplog.text and "fake-token" not in caplog.text
+
+
+def test_structured_output_failure_has_distinct_metadata(monkeypatch, caplog):
+    monkeypatch.setattr(logging.getLogger("haksapick.trace"), "propagate", True)
+    adapter = LangChainClaudeInterpreter(PINNED_MODEL, LocalBudget(1, 1_000_000))
+    monkeypatch.setattr(adapter, "_invoke", lambda _: {
+        "raw": SimpleNamespace(usage_metadata={"input_tokens": 100, "output_tokens": 20}),
+        "parsed": None, "parsing_error": ValueError("SYNTHETIC_PRIVATE_MODEL_OUTPUT")})
+    with caplog.at_level(logging.INFO, logger="haksapick.trace"):
+        with pytest.raises(ValueError, match="invalid_llm_output"):
+            adapter.interpret(REQ)
+    assert '"stage": "provider", "status": "ok"' in caplog.text
+    assert '"stage": "provider_parse", "status": "error"' in caplog.text
+    assert "SYNTHETIC_PRIVATE_MODEL_OUTPUT" not in caplog.text

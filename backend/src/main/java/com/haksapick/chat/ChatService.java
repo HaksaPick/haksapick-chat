@@ -3,11 +3,15 @@ package com.haksapick.chat;
 import com.haksapick.chat.ChatContract.*;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 
 /** Chats never commit confirmed conditions: only stage provisional changes. */
 @Service
 public class ChatService {
+    private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private final PreferenceService preferences;
     private final CoreInterpreter core;
     private final ChatAdmissionGuard admission;
@@ -19,24 +23,61 @@ public class ChatService {
     }
 
     public Reply send(String owner, Message message) {
-        ChatValidation.validateTurnHistory(message.recent_history());
-        try (var permit = admission.acquire(owner)) {
-            return interpret(owner, message);
+        return send(owner, message, UUID.randomUUID().toString());
+    }
+
+    // traceId originates at the authenticated controller, not a client header.
+    Reply send(String owner, Message message, String traceId) {
+        long started = System.nanoTime();
+        String stage = "request_validation";
+        log.info("[Backend] trace_id={} stage=request_received status=ok", traceId);
+        try {
+            ChatValidation.validateTurnHistory(message.recent_history());
+            stage = "admission";
+            try (var permit = admission.acquire(owner)) {
+                log.info("[Backend] trace_id={} stage=admission status=ok", traceId);
+                stage = "interpret";
+                Reply reply = interpret(owner, message, traceId);
+                log.info("[Backend] trace_id={} stage=response status=ok http_status=200 decision={} duration_ms={}",
+                        traceId, reply.decision(), elapsed(started));
+                return reply;
+            }
+        } catch (ResponseStatusException ex) {
+            log.warn("[Backend] trace_id={} stage={} status=error http_status={} duration_ms={}",
+                    traceId, stage, ex.getStatusCode().value(), elapsed(started));
+            throw ex;
+        } catch (RuntimeException ex) {
+            log.warn("[Backend] trace_id={} stage={} status=error http_status=500 duration_ms={}",
+                    traceId, stage, elapsed(started));
+            throw ex;
         }
     }
 
-    private Reply interpret(String owner, Message message) {
+    private static long elapsed(long started) {
+        return (System.nanoTime() - started) / 1_000_000;
+    }
+
+    private Reply interpret(String owner, Message message, String traceId) {
         Snapshot before = preferences.read(owner);
         List<Turn> history = message.recent_history() == null ? List.of() : List.copyOf(message.recent_history());
+        log.info("[Backend] trace_id={} stage=core_request status=start", traceId);
         CoreReply result = core.interpret(new CoreRequest(
                 message.message(), before.preference_version(), before.confirmed_preferences(),
-                history, null, null, UUID.randomUUID().toString()));
-        ChatValidation.validateCore(result, before);
+                history, null, null, traceId));
+        log.info("[Backend] trace_id={} stage=core_response status=received", traceId);
+        try {
+            ChatValidation.validateCore(result, before);
+        } catch (ResponseStatusException ex) {
+            log.warn("[Backend] trace_id={} stage=core_validation status=error reason=invalid_core_output", traceId);
+            throw ex;
+        }
+        log.info("[Backend] trace_id={} stage=core_validation status=ok decision={}", traceId, result.decision());
         if (!"propose".equals(result.decision())) {
             return new Reply(result.decision(), result.assistant_message(),
                     List.of(), result.clarification(), null, null);
         }
         String proposalId = preferences.stage(owner, before.preference_version(), result.proposed_changes());
+        log.info("[Backend] trace_id={} stage=proposal_staged status=ok", traceId);
         return new Reply(result.decision(), result.assistant_message(),
                 result.proposed_changes(), null, proposalId, before.preference_version());
     }

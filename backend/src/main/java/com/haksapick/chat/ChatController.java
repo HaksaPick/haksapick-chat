@@ -2,6 +2,8 @@ package com.haksapick.chat;
 
 import com.haksapick.chat.ChatContract.*;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.UUID;
 import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -33,8 +35,12 @@ public class ChatController {
     }
 
     @PostMapping("/chat")
-    public Reply chat(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Message message) {
-        return chat.send(owner(jwt), message);
+    public Reply chat(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Message message,
+                      HttpServletResponse response) {
+        String owner = owner(jwt);
+        String traceId = UUID.randomUUID().toString();
+        response.setHeader("X-HaksaPick-Trace-Id", traceId);
+        return chat.send(owner, message, traceId);
     }
 
     @PostMapping("/proposals/{proposalId}/approve")

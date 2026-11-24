@@ -132,7 +132,11 @@ try{
           method:req.method,headers:{Authorization:'Bearer '+jwt(),...(body.length?{'Content-Type':'application/json'}:{})},
           ...(body.length?{body}:{}),redirect:'error',signal:AbortSignal.timeout(30000),
         });
-        res.writeHead(upstream.status,{'Content-Type':upstream.headers.get('content-type')||'application/json','Cache-Control':'no-store'});
+        const trace=upstream.headers.get('x-haksapick-trace-id');
+        // Only forward the server-generated UUID, never a client-supplied trace or other headers.
+        const safeTrace=trace&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(trace)?trace:null;
+        if(path===api+'/chat')console.log('[Proxy] '+JSON.stringify({trace_id:safeTrace,stage:'browser_response',http_status:upstream.status}));
+        res.writeHead(upstream.status,{'Content-Type':upstream.headers.get('content-type')||'application/json','Cache-Control':'no-store',...(safeTrace?{'X-HaksaPick-Trace-Id':safeTrace}:{})});
         res.end(Buffer.from(await upstream.arrayBuffer()));
       })().catch(()=>{if(!res.headersSent)res.writeHead(503,{'Content-Type':'application/json'});res.end('{"error":"local_backend_unavailable"}');});
     });

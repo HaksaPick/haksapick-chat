@@ -68,11 +68,16 @@ class LangChainClaudeInterpreter:
         if self.budget:
             self.budget.reserve()
         started = time.monotonic()
+        record(request.trace_id, "provider", "start", provider="claude", adapter=type(self).__name__,
+               **(self.budget.snapshot() if self.budget else {}))
         try:
             with tracing_context(enabled=False):
                 result = self._invoke(context)
-        except Exception:
+        except Exception as exc:
+            # Never log exception text, provider bodies or validation input.
+            status = getattr(exc, "status_code", None)
             record(request.trace_id, "provider", "error", provider="claude", adapter=type(self).__name__,
+                   error_type=type(exc).__name__, http_status=status if type(status) is int else None,
                    duration_ms=round((time.monotonic() - started) * 1000),
                    **(self.budget.snapshot() if self.budget else {}))
             raise
@@ -88,8 +93,15 @@ class LangChainClaudeInterpreter:
                                     and self.model_id == PINNED_MODEL else None),
                **(self.budget.snapshot() if self.budget else {}))
         if result.get("parsing_error") is not None or result.get("parsed") is None:
+            record(request.trace_id, "provider_parse", "error", reason="missing_or_invalid_structured_output")
             raise ValueError("invalid_llm_output")
-        return ModelInterpretation.model_validate(result["parsed"])
+        try:
+            parsed = ModelInterpretation.model_validate(result["parsed"])
+        except (ValueError, TypeError):
+            record(request.trace_id, "provider_parse", "error", reason="schema_validation_failed")
+            raise
+        record(request.trace_id, "provider_parse", "ok")
+        return parsed
 
 
 class DirectClaudeInterpreter(LangChainClaudeInterpreter):
