@@ -65,7 +65,8 @@ def test_topic_is_internal_and_programming_notices_are_allowed(runner):
     assert runner(Fake(unsure)).run(REQ).decision == "ask"
 
 
-def test_trace_is_metadata_only(caplog):
+def test_trace_is_metadata_only(caplog, monkeypatch):
+    monkeypatch.setattr(logging.getLogger("haksapick.trace"), "propagate", True)
     secret = "SYNTHETIC_PRIVATE_SECRET_321"
     with caplog.at_level(logging.INFO, logger="haksapick.trace"):
         result = LangGraphDialogueRunner(Fake(DialogueInterpretation(
@@ -102,6 +103,7 @@ def test_budget_concurrent_attempts_are_bounded():
 
 
 def test_fake_provider_usage_and_api_429_without_extra_invocation(monkeypatch, caplog):
+    monkeypatch.setattr(logging.getLogger("haksapick.trace"), "propagate", True)
     monkeypatch.setenv("HAKSAPICK_CORE_INTERNAL_TOKEN", "fake-token")
     budget = LocalBudget(1, 1_000_000)
     adapter = LangChainClaudeInterpreter(PINNED_MODEL, budget)
@@ -161,3 +163,30 @@ def test_paid_factory_readiness_and_loopback_do_not_call_provider(monkeypatch):
         assert client.get("/openapi.json").json()["info"]["title"] == "HaksaPick B Core - LOCAL CLAUDE ONLY"
     with TestClient(app, client=("203.0.113.1", 12345)) as client:
         assert client.get("/openapi.json").status_code == 403
+
+
+def test_real_lcel_composition_uses_private_internal_schema_and_single_call(monkeypatch):
+    from langchain_core.runnables import RunnableLambda
+    import langchain_anthropic
+    calls = []
+    settings = {}
+    class FakeChatAnthropic:
+        def __init__(self, **kwargs):
+            settings.update(kwargs)
+        def with_structured_output(self, schema, *, include_raw):
+            assert schema is ModelInterpretation and include_raw is True
+            def response(prompt):
+                calls.append(prompt.to_messages())
+                return {"raw":SimpleNamespace(usage_metadata={"input_tokens":100,"output_tokens":20}),
+                        "parsed":ModelInterpretation(topic="academic", decision="no_change", assistant_message="안내"),
+                        "parsing_error":None}
+            return RunnableLambda(response)
+    monkeypatch.setattr(langchain_anthropic, "ChatAnthropic", FakeChatAnthropic)
+    a = LangChainClaudeInterpreter(PINNED_MODEL, LocalBudget(2, 1_000_000))
+    response = LangGraphDialogueRunner(a).run(REQ)
+    assert response.decision == "no_change" and "topic" not in response.model_dump()
+    assert len(calls) == 1
+    assert calls[0][0].type == "system" and calls[0][1].type == "human"
+    assert "학사 관심 조건" not in calls[0][0].content and "학사 관심 조건" in calls[0][1].content
+    assert settings["model"] == PINNED_MODEL and settings["max_retries"] == 0
+    assert settings["max_tokens"] == 1024
