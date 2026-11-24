@@ -31,7 +31,7 @@
 - Keep development-only policy/check scripts in [quality/](quality/README.md), runtime enforcement in Backend/Core, and functional tests next to their module. Do not ship `quality/` as a runtime dependency.
 - The Quality Gate workflow exists at [.github/workflows/quality-gate.yml](.github/workflows/quality-gate.yml). Once a service source directory exists, its CI job must execute real tests; missing tests are failures.
 - Protect `main` with required PR/status checks `policy-check`, `core-tests`, `backend-tests`, `frontend-tests` in GitHub repository settings. Do not claim automatic merge blocking until the settings are actually applied and verified.
-- Use [.github/pull_request_template.md](.github/pull_request_template.md) for evidence, but treat checked boxes alone as insufficient proof.
+- Write PR titles and bodies in Korean (keep conventional commit prefixes and code identifiers). Start every PR body with **무엇을 했는가 → 왜 했는가 → 어떻게 했는가 및 영향**; then provide validation evidence and limitations. Use [.github/pull_request_template.md](.github/pull_request_template.md); checked boxes alone are insufficient proof.
 
 ## Engineering and tests
 

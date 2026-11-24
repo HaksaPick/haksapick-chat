@@ -9,12 +9,20 @@ import { createServer as viteServer } from 'vite';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const frontend=resolve(root,'frontend'), backend=resolve(root,'backend'), core=resolve(root,'core');
 const test=process.argv.includes('--test');
+const claude=process.argv.includes('--claude');
+const model='claude-haiku-4-5-20251001';
+if(claude&&(test||process.env.CI))throw Error('Paid Claude mode is not allowed in CI/test');
+if(claude&&!process.env.ANTHROPIC_API_KEY?.trim())throw Error('Set ANTHROPIC_API_KEY in this terminal before starting Claude mode');
+if(claude&&process.env.HAKSAPICK_CLAUDE_MODEL&&process.env.HAKSAPICK_CLAUDE_MODEL!==model)throw Error('Local budget supports pinned Haiku 4.5 only');
 const children=[];
 let vite,keys;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const env={...process.env};
 delete env.ANTHROPIC_API_KEY;
 delete env.HAKSAPICK_CLAUDE_MODEL;
+for(const name of Object.keys(env))if(/^(LANGSMITH_|LANGCHAIN_|ANTHROPIC_)/.test(name))delete env[name];
+env.LANGSMITH_TRACING='false';
+env.LANGCHAIN_TRACING_V2='false';
 function command(bin,args,cwd,extra={}){
   const r=spawnSync(bin,args,{cwd,env,stdio:'inherit',timeout:360000,...extra});
   if(r.error||r.status!==0)throw Error('Command failed: '+bin);
@@ -73,10 +81,13 @@ try{
   const jwksPort=await listen(keys),corePort=await freePort(),backPort=await freePort();
   const token=randomBytes(32).toString('base64url');
   const coreUrl='http://127.0.0.1:'+corePort+'/internal/haksapick/interpret';
-  const cp=child(python.stdout.trim(),['-m','uvicorn','app.dev_mock:create_dev_app','--factory','--host','127.0.0.1','--port',String(corePort)],core,{
-    HAKSAPICK_ENABLE_DEV_MOCK:'1',HAKSAPICK_CORE_INTERNAL_TOKEN:token,
+  const cp=child(python.stdout.trim(),['-m','uvicorn',claude?'app.dev_claude:create_dev_claude_app':'app.dev_mock:create_dev_app','--factory','--host','127.0.0.1','--port',String(corePort)],core,{
+    HAKSAPICK_ENABLE_DEV_MOCK:claude?'0':'1',HAKSAPICK_CORE_INTERNAL_TOKEN:token,
+    ...(claude?{HAKSAPICK_ENABLE_DEV_CLAUDE:'1',ANTHROPIC_API_KEY:process.env.ANTHROPIC_API_KEY,HAKSAPICK_CLAUDE_MODEL:model,ANTHROPIC_BASE_URL:'https://api.anthropic.com'}:{}),
   });
   await waitFor(async()=>{
+    // Readiness in paid mode must never issue a model request.
+    if(claude){const r=await fetch('http://127.0.0.1:'+corePort+'/openapi.json',{signal:AbortSignal.timeout(2000)});return r.ok&&(await r.json()).info.title==='HaksaPick B Core - LOCAL CLAUDE ONLY';}
     const r=await fetch(coreUrl,{method:'POST',headers:{'Content-Type':'application/json','X-HaksaPick-Internal-Token':token},body:JSON.stringify({message:'응',preference_version:0,trace_id:'local-ready'}),signal:AbortSignal.timeout(2000)});
     return r.ok&&(await r.json()).decision==='no_change';
   },cp,'FastAPI');
@@ -119,20 +130,23 @@ try{
         const body=Buffer.concat(chunks);
         const upstream=await fetch(backendUrl+path,{
           method:req.method,headers:{Authorization:'Bearer '+jwt(),...(body.length?{'Content-Type':'application/json'}:{})},
-          ...(body.length?{body}:{}),redirect:'error',signal:AbortSignal.timeout(20000),
+          ...(body.length?{body}:{}),redirect:'error',signal:AbortSignal.timeout(30000),
         });
         res.writeHead(upstream.status,{'Content-Type':upstream.headers.get('content-type')||'application/json','Cache-Control':'no-store'});
         res.end(Buffer.from(await upstream.arrayBuffer()));
       })().catch(()=>{if(!res.headersSent)res.writeHead(503,{'Content-Type':'application/json'});res.end('{"error":"local_backend_unavailable"}');});
     });
   }};
-  vite=await viteServer({root:frontend,mode:'connected',plugins:[plugin],
+  vite=await viteServer({root:frontend,mode:claude?'connected-claude':'connected',plugins:[plugin],
     server:{host:'127.0.0.1',port,strictPort:true,cors:false},logLevel:'error'});
   await vite.listen();
+  // Ensure the same public proxy path used by the browser can read the real initial snapshot.
+  const proxySnapshot=await fetch(origin+api+'/preferences');
+  check(proxySnapshot.ok&&(await proxySnapshot.json()).preference_version===0,'local proxy returns initial Spring snapshot');
   check((await fetch(origin+api+'/preferences',{headers:{Origin:'https://outside.invalid'}})).status===403,'local proxy rejects cross-origin request');
   check((await fetch(origin+api+'/chat',{method:'POST',body:'{}'})).status===403,'local proxy rejects POST without same-origin origin');
   check((await fetch(origin+'/api/other')).status===404,'local proxy denies non-chat API');
-  console.log('Local connected chat: '+origin+'/tools/haksapick/ (Mock Core, temporary database)');
+  console.log('Local connected chat: '+origin+'/tools/haksapick/ ('+(claude?'Claude Haiku 4.5, paid session budget':'Mock Core')+', temporary database)');
   if(test){
     // Keep the event loop available to the JWKS server and Vite proxy while Chromium runs.
     const browser=child(process.execPath,['scripts/browser-smoke.mjs'],frontend,{B_CONNECTED_TEST_URL:origin});

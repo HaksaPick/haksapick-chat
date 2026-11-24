@@ -10,6 +10,8 @@ from pydantic import ValidationError
 
 from app.dialogue.workflow import LangGraphDialogueRunner
 from app.llm.adapter import DialogueInterpreter, LangChainClaudeInterpreter
+from app.llm.budget import BudgetExceeded
+from app.telemetry import record, traced_request
 from app.schemas.dialogue import DialogueRequest, DialogueResponse
 from app.security import InternalRequestBoundary, ContextLimit, provider_slots, serialize_context
 
@@ -30,15 +32,22 @@ def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
 
     @app.post("/internal/haksapick/interpret", response_model=DialogueResponse)
     def interpret(request: DialogueRequest) -> DialogueResponse:
+        request = traced_request(request)
         try:
             serialize_context(request)
         except ContextLimit:
+            record(request.trace_id, "input_guard", "blocked", reason="context_limit")
             raise HTTPException(status_code=413, detail="context_limit") from None
         if not slots.acquire(blocking=False):
+            record(request.trace_id, "input_guard", "blocked", reason="capacity_limit")
             raise HTTPException(status_code=429, detail="core_capacity_limit")
+        record(request.trace_id, "input_guard", "ok")
         try:
             adapter = interpreter if interpreter is not None else LangChainClaudeInterpreter()
             return LangGraphDialogueRunner(adapter).run(request)
+        except BudgetExceeded:
+            record(request.trace_id, "provider", "blocked", reason="local_session_budget")
+            raise HTTPException(status_code=429, detail="local_session_budget") from None
         except (ValueError, ValidationError):
             logger.warning("Core dialogue output rejected; trace_id=%s", request.trace_id)
             raise HTTPException(status_code=502, detail="invalid_llm_output") from None

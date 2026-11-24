@@ -81,6 +81,30 @@
       "test_owner": "core/tests",
       "status": "planned",
       "evidence": {}
+    },
+    {
+      "id": "LLM-OUTPUT-CONTENT",
+      "rule": "Detected prohibited model content and out-of-scope classified output never reach the public response or staged proposal",
+      "runtime_owner": "core/app",
+      "test_owner": "core/tests",
+      "status": "planned",
+      "evidence": {}
+    },
+    {
+      "id": "CHAT-TRACE",
+      "rule": "Local trace records metadata and policy decisions without raw chat or model output",
+      "runtime_owner": "core/app",
+      "test_owner": "core/tests",
+      "status": "planned",
+      "evidence": {}
+    },
+    {
+      "id": "LOCAL-CLAUDE-BUDGET",
+      "rule": "Opt-in local Claude attempts require a shared bounded session reservation before inference",
+      "runtime_owner": "core/app",
+      "test_owner": "core/tests",
+      "status": "planned",
+      "evidence": {}
     }
   ]
 }
