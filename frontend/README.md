@@ -133,5 +133,5 @@ F12 → Network → chat → Headers의 `X-HaksaPick-Trace-Id`와 Console의 `[F
 ### 채팅 UX: 스크롤 및 응답 대기 효과
 
 - 대화 영역에서 휠을 굴리면 내부를 먼저 스크롤합니다. 최상단/최하단에 도달한 방향으로 계속 휠을 굴리면 브라우저의 기본 scroll chaining을 통해 바깥 페이지로 이어집니다. 별도 wheel 이벤트 가로채기 없음.
-- 응답 대기 중 일반 모드에서는 입력창 테두리의 빛이 4.5초마다 순환합니다. `prefers-reduced-motion: reduce`인 경우 움직임을 강제하지 않고 전체 정적 테두리와 기존 대기 메시지를 사용합니다. 응답 또는 실패 후 사라집니다.
-- DevTools Console에서 `matchMedia('(prefers-reduced-motion: reduce)').matches`로 확인할 수 있습니다. 일반 애니메이션 확인 시 Chrome DevTools Rendering에서 prefers-reduced-motion을 no-preference로 임시 에뮬레이션하거나 Windows 애니메이션 효과를 활성화합니다. Mock/preview에서 비용 없이 테스트할 수 있습니다.
+- 응답 대기 중 입력창 테두리의 빛은 운영체제의 움직임 감소 설정과 무관하게 4.5초마다 순환합니다. 사용자 요청에 따른 대기 표시 한정 예외이며, 감소 모드에서는 투명도 전환만 제거합니다. 기존 봇 및 다른 화면의 접근성 동작은 유지합니다. 응답 또는 실패 후 사라지고 대기 중이 아니면 순환이 정지합니다.
+- DevTools Console에서 `matchMedia('(prefers-reduced-motion: reduce)').matches`가 true여도 대기 빛이 이동해야 합니다. Mock/preview에서 비용 없이 테스트할 수 있습니다.

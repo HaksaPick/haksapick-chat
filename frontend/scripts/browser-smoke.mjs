@@ -206,12 +206,9 @@ try {
     // correct visual mode. No live provider or paid calls.
     await expect("!document.querySelector('.hpc-prompt-list button')?.disabled",'preview prompt available');
     await evaluate("document.querySelector('.hpc-prompt-list button').click()");
-    await expect("document.querySelector('[data-composer-waiting=true]') && getComputedStyle(document.querySelector('.hpc-rim-tail')).animationName==="+JSON.stringify(reduced?'none':'hpc-rim-travel'),'waiting rim follows motion preference');
-    if(reduced){
-      await expect("getComputedStyle(document.querySelector('.hpc-rim-tail')).strokeDasharray==='none'",'reduced motion has complete stationary outline, not a frozen segment');
-    }else{
-      await expect("getComputedStyle(document.querySelector('.hpc-rim-tail')).animationPlayState==='running'",'normal waiting rim travels');
-    }
+    await expect("document.querySelector('[data-composer-waiting=true]') && getComputedStyle(document.querySelector('.hpc-rim-tail')).animationName==='hpc-rim-travel' && getComputedStyle(document.querySelector('.hpc-rim-tail')).animationPlayState==='running'",'waiting rim travels ('+(reduced?'reduced':'normal')+')');
+    const offset=await evaluate("getComputedStyle(document.querySelector('.hpc-rim-tail')).strokeDashoffset");
+    await expect("document.querySelector('[data-composer-waiting=true]') && getComputedStyle(document.querySelector('.hpc-rim-tail')).strokeDashoffset!=="+JSON.stringify(offset),'actual rim position advances ('+(reduced?'reduced':'normal')+')');
     await expect("!!document.querySelector('[data-composer-waiting=false]')",'reply ends waiting state');
     await expect("Number(getComputedStyle(document.querySelector('.hpc-composer-rim')).opacity)<.01",'reply clears waiting outline');
   }
