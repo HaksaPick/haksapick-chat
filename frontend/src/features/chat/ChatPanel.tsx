@@ -99,7 +99,10 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     return () => { active = false; controller.abort(); requestAbort.current?.abort(); };
   }, [gateway]);
 
-  useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' }); }, [entries, busy]);
+  useEffect(() => {
+    // Do not scroll the greeting orb away during the header-to-chat transition.
+    if (entries.length || busy) bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
+  }, [entries, busy]);
 
   async function refresh() {
     setLoading(true);

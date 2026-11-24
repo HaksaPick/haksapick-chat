@@ -8,15 +8,41 @@ import { ChatPanel } from './ChatPanel.tsx';
 import { SkyOrb } from './SkyOrb.tsx';
 import { createPreviewGateway } from './previewGateway.ts';
 
-test('closed preview has a keyboard-accessible chat button with a small, shared sky orb', () => {
+test('default page preserves the normal header and alert layout; only top chat button contains the orb', () => {
   const html = renderToStaticMarkup(createElement(ChatExperience, {
     gateway: createPreviewGateway(), mode: 'preview',
   }));
-  assert.match(html, /<button[^>]*aria-label="HaksaPick AI 채팅 열기"/);
-  assert.match(html, /hpc-sky-orb--launcher/);
-  assert.match(html, /hpc-sky-orb--shared/);
+  assert.match(html, /hp-preview-header/);
+  assert.match(html, /알림 목록/);
+  assert.match(html, /아직 도착한 알림이 없어요/);
+  assert.match(html, /<button[^>]*class="hpc-nav-chat"[^>]*>.*?hpc-sky-orb--launcher.*?채팅<\/span><\/button>/);
+  assert.equal((html.match(/hpc-sky-orb--shared/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /hpc-experience-standby|hpc-experience-launcher|PERSONALIZED CAMPUS NOTICES/);
   assert.doesNotMatch(html, /hpc-chat-surface/);
-  assert.match(html, /실제 계정이나 DB에 저장되지 않습니다/);
+  assert.match(html, /실제 계정이나 서버 저장과 연결되어 있지 않습니다/);
+});
+
+test('chat is opened from the same header without a duplicate shared orb or standalone landing', () => {
+  const html = renderToStaticMarkup(createElement(ChatExperience, {
+    gateway: createPreviewGateway(), mode: 'preview', initialPage: 'chat',
+  }));
+  assert.match(html, /hp-preview-header/);
+  assert.match(html, /<button[^>]*class="hpc-nav-chat"[^>]*aria-current="page"/);
+  assert.match(html, /hpc-chat-surface/);
+  assert.match(html, /hpc-intro-icon--orb/);
+  assert.match(html, /내 관심 조건/);
+  assert.equal((html.match(/hpc-sky-orb--shared/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /hpc-sky-orb--launcher|hpc-experience-back|hpc-experience-standby/);
+});
+
+test('matched notices retain the normal list page and header chat entry', () => {
+  const html = renderToStaticMarkup(createElement(ChatExperience, {
+    gateway: createPreviewGateway(), initialPage: 'notices',
+  }));
+  assert.match(html, /맞춤 공지 목록/);
+  assert.match(html, /아직 맞는 공지가 없어요/);
+  assert.match(html, /hpc-nav-chat/);
+  assert.doesNotMatch(html, /hpc-experience-standby|hpc-chat-surface/);
 });
 
 test('open chat panel provides the center shared hero orb without touching stored conditions', () => {

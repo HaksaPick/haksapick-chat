@@ -24,7 +24,8 @@ npm run build
 
 ## 하늘색 AI 구체(Orb) UI
 
-- 독립 미리보기를 열면 오른쪽 아래에 **미세한 하늘색 구슬들이 3차원 궤도를 따라 회전하는 AI 채팅 버튼**이 나타납니다.
+- 기존 상단 메뉴 `알림 / 맞춤 공지 / 채팅`을 유지합니다. **상단 오른쪽 채팅 버튼 안에만** 작은 하늘색 회전 파티클을 표시합니다. 별도 소개 페이지·하단 플로팅 버튼은 사용하지 않습니다.
+- 독립 미리보기의 알림·맞춤 공지 화면은 기존 메인 서비스의 기본 목록/빈 상태 구조를 참고한 로컬 예시입니다. 실제 C 파트의 데이터 조회·라우팅·인증 구현은 복제하거나 변경하지 않습니다.
 - 버튼을 누르면 채팅 페이지로 이동하면서 작은 구체가 채팅 중앙의 큰 구체로 확대·이동합니다. 최신 Chrome/Edge에서는 View Transitions API를 사용하며, 미지원 브라우저에는 즉시 열림으로 대체됩니다.
 - 응답을 기다리는 동안 중앙의 구체와 채팅 영역의 구체에서 **입자의 3D 회전이 빨라지고** 광량이 약간 증가합니다. **승인/취소 대기와 답변 생성 대기를 구분**합니다.
 - 움직임 감소(`prefers-reduced-motion`) 설정에서는 CSS 애니메이션뿐 아니라 Canvas의 requestAnimationFrame 반복도 멈춥니다. 탭이 숨겨지면 렌더링을 중단하고, 컴포넌트 언마운트 시 리스너 및 ResizeObserver를 정리합니다. 구체는 장식 요소이며 상태는 텍스트로 제공합니다.
@@ -35,14 +36,14 @@ npm run build
 
 | 모듈 | 역할 |
 |---|---|
-| `ChatExperience.tsx` | 버튼→채팅 전체 화면 전환 및 Shared Element 애니메이션 |
+| `ChatExperience.tsx` | 독립 미리보기의 상단 메뉴와 채팅 진입/복귀 Shared Element 전환 |
 | `SkyOrb.tsx`, `skyOrb.css` | Canvas 생명주기·정적 폴백·뷰 트랜지션 스타일 |
 | `orbGeometry.ts` | 3D 입자 궤도와 원근 투영 계산 |
 | `drawSkyOrb.ts` | 깊이에 따른 전후 파티클과 반투명 중심 구체 렌더링 |
 | `ChatPanel.tsx`, `chat.css` | 채팅 화면, 실제 `gateway.send()`를 기다리는 중에만 로딩 구체 표시 |
-| `chatExperience.css` | 독립 미리보기 및 채팅 진입 버튼의 스타일 |
+| `chatExperience.css` | 독립 미리보기의 기존 목록 형태 및 상단 채팅 버튼 스타일 |
 
-메인 서비스가 **이미 채팅 페이지를 소유**하고 있다면 `ChatPanel`과 `chat.css`만 적용하고, 공유 버튼→화면 전환을 쓰고 싶을 때에만 `ChatExperience`와 `chatExperience.css`를 추가합니다. 기존 메인 상단 메뉴/알림 페이지는 자동 변경되지 않습니다.
+메인 서비스 통합 시에는 기존 `App.tsx`의 상단 메뉴와 라우팅을 유지하고 해당 채팅 메뉴에만 `<SkyOrb size="launcher" shared />`를 배치합니다. 채팅 경로에서는 메뉴 구체를 제거하여 `ChatPanel`의 중앙 공유 구체와 이름이 중복되지 않게 합니다. 기존 알림·맞춤 공지·인증·라우팅은 유지합니다. `ChatExperience`와 `chatExperience.css`는 독립 미리보기 전용으로 메인에 복사하지 않습니다.
 
 ### 테스트
 
@@ -57,18 +58,16 @@ npm run build
 ## 메인 통합 시에만 가져갈 파일
 
 - frontend/src/features/chat/ChatPanel.tsx
-- frontend/src/features/chat/ChatExperience.tsx (버튼→채팅 페이지 전환이 필요한 경우)
 - frontend/src/features/chat/SkyOrb.tsx
 - frontend/src/features/chat/skyOrb.css
 - frontend/src/features/chat/orbGeometry.ts
 - frontend/src/features/chat/drawSkyOrb.ts
-- frontend/src/features/chat/chatExperience.css (ChatExperience 사용 시)
 - frontend/src/features/chat/chatApi.ts
 - frontend/src/features/chat/chat.css
 - frontend/src/features/chat/icons.tsx
-- frontend/src/features/chat/의 단위 테스트
+- frontend/src/features/chat/의 API·ChatPanel·파티클 단위 테스트 (미리보기 전용 ChatExperience.test.tsx 제외)
 
-**미리보기 전용이며 메인에 복사하지 않을 파일:** src/main.tsx, src/preview.css, src/features/chat/previewGateway.ts. 인위적인 1.4초 지연도 메인에 복사하지 않습니다.
+**미리보기 전용이며 메인에 복사하지 않을 파일:** src/main.tsx, src/preview.css, src/features/chat/ChatExperience.tsx, src/features/chat/chatExperience.css, src/features/chat/previewGateway.ts. 인위적인 1.4초 지연도 메인에 복사하지 않습니다.
 
 ## 실제 연결 계약 (팀 합의 전 초안)
 
