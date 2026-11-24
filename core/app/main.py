@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 import logging
-import os
-import secrets
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from app.dialogue.workflow import LangGraphDialogueRunner
 from app.llm.adapter import DialogueInterpreter, LangChainClaudeInterpreter
 from app.schemas.dialogue import DialogueRequest, DialogueResponse
+from app.security import InternalRequestBoundary, ContextLimit, provider_slots, serialize_context
 
 logger = logging.getLogger("haksapick.api")
 
@@ -18,21 +19,23 @@ logger = logging.getLogger("haksapick.api")
 def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
     app = FastAPI(title="HaksaPick B Core", version="0.1.0")
 
-    @app.post("/internal/haksapick/interpret", response_model=DialogueResponse)
-    def interpret(
-        request: DialogueRequest,
-        x_haksapick_internal_token: str | None = Header(
-            default=None, alias="X-HaksaPick-Internal-Token"
-        ),
-    ) -> DialogueResponse:
-        expected_token = os.getenv("HAKSAPICK_CORE_INTERNAL_TOKEN")
-        if not expected_token:
-            raise HTTPException(status_code=503, detail="internal_auth_not_configured")
-        if not x_haksapick_internal_token or not secrets.compare_digest(
-            x_haksapick_internal_token, expected_token
-        ):
-            raise HTTPException(status_code=401, detail="unauthorized")
+    app.add_middleware(InternalRequestBoundary)
+    slots = provider_slots()
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, _error: RequestValidationError):
+        # Default validation errors can echo the offending input (including history).
+        # Return only a stable error code, never values, field names or exception text.
+        return JSONResponse(status_code=422, content={"detail": "invalid_request"})
+
+    @app.post("/internal/haksapick/interpret", response_model=DialogueResponse)
+    def interpret(request: DialogueRequest) -> DialogueResponse:
+        try:
+            serialize_context(request)
+        except ContextLimit:
+            raise HTTPException(status_code=413, detail="context_limit") from None
+        if not slots.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="core_capacity_limit")
         try:
             adapter = interpreter if interpreter is not None else LangChainClaudeInterpreter()
             return LangGraphDialogueRunner(adapter).run(request)
@@ -46,6 +49,8 @@ def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
                 request.trace_id, type(exc).__name__,
             )
             raise HTTPException(status_code=503, detail="llm_unavailable") from None
+        finally:
+            slots.release()
 
     return app
 

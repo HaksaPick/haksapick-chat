@@ -10,14 +10,22 @@ import org.springframework.stereotype.Service;
 public class ChatService {
     private final PreferenceService preferences;
     private final CoreInterpreter core;
+    private final ChatAdmissionGuard admission;
 
-    public ChatService(PreferenceService preferences, CoreInterpreter core) {
+    public ChatService(PreferenceService preferences, CoreInterpreter core, ChatAdmissionGuard admission) {
         this.preferences = preferences;
         this.core = core;
+        this.admission = admission;
     }
 
     public Reply send(String owner, Message message) {
         ChatValidation.validateTurnHistory(message.recent_history());
+        try (var permit = admission.acquire(owner)) {
+            return interpret(owner, message);
+        }
+    }
+
+    private Reply interpret(String owner, Message message) {
         Snapshot before = preferences.read(owner);
         List<Turn> history = message.recent_history() == null ? List.of() : List.copyOf(message.recent_history());
         CoreReply result = core.interpret(new CoreRequest(

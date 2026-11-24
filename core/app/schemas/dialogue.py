@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", revalidate_instances="always")
 
 
 class ConditionDraft(StrictModel):
@@ -32,7 +32,7 @@ class ChangeOperation(StrictModel):
 
     @model_validator(mode="after")
     def check_target_and_payload(self) -> "ChangeOperation":
-        if self.operation == "add" and (self.target_condition_id or self.condition is None):
+        if self.operation == "add" and (self.target_condition_id is not None or self.condition is None):
             raise ValueError("add requires a condition and no target_condition_id")
         if self.operation == "update" and (not self.target_condition_id or self.condition is None):
             raise ValueError("update requires target_condition_id and condition")

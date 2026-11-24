@@ -95,6 +95,8 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
     });
     if (!response.ok) {
       await response.body?.cancel();
+      if (response.status === 429) throw Error('요청이 너무 많거나 처리 중이에요. 잠시 후 다시 시도해 주세요.');
+      if (response.status === 413) throw Error('대화 문맥이 너무 길어요. 요청 내용을 줄이거나 새 대화를 시작해 주세요.');
       if (response.status === 409) throw Error('관심 조건 버전이 변경됐어요. 최신 조건을 다시 확인해 주세요.');
       if (response.status === 404 || response.status === 501) throw Error('채팅 API가 아직 연결되지 않았습니다.');
       throw Error('서버 요청에 실패했습니다. 잠시 후 다시 확인해 주세요.');

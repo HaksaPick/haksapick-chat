@@ -85,3 +85,42 @@ def test_invalid_payload_is_422_without_running_llm(monkeypatch):
                           headers={"X-HaksaPick-Internal-Token": "unit-test-token"},
                           json={"message": "", "preference_version": -1})
     assert res.status_code == 422
+
+
+def test_authentication_precedes_invalid_body_parsing(monkeypatch):
+    monkeypatch.setenv("HAKSAPICK_CORE_INTERNAL_TOKEN", "unit-test-token")
+    with TestClient(create_app(FakeInterpreter())) as client:
+        for headers in ({}, {"X-HaksaPick-Internal-Token": "wrong-token"}):
+            response = client.post("/internal/haksapick/interpret", headers={
+                **headers, "Content-Type": "application/json"
+            }, content=b'{broken json')
+            assert response.status_code == 401
+            assert response.json() == {"detail": "unauthorized"}
+
+
+def test_invalid_request_never_echoes_private_input_or_invokes_model(monkeypatch):
+    monkeypatch.setenv("HAKSAPICK_CORE_INTERNAL_TOKEN", "unit-test-token")
+
+    class NeverCall:
+        calls = 0
+
+        def interpret(self, request):
+            self.calls += 1
+            raise AssertionError("invalid request reached model")
+
+    fake = NeverCall()
+    sentinel = "SYNTHETIC_PRIVATE_INPUT_017"
+    with TestClient(create_app(fake)) as client:
+        for body in (
+            {"message": sentinel, "preference_version": 0, "user_id": sentinel},
+            {"message": sentinel, "preference_version": 0,
+             "recent_history": [{"role": "system", "content": sentinel}]},
+            {"message": sentinel * 100, "preference_version": 0},
+        ):
+            response = client.post("/internal/haksapick/interpret",
+                                   headers={"X-HaksaPick-Internal-Token": "unit-test-token"},
+                                   json=body)
+            assert response.status_code == 422
+            assert response.json() == {"detail": "invalid_request"}
+            assert sentinel not in response.text
+    assert fake.calls == 0

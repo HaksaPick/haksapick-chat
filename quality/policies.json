@@ -49,6 +49,38 @@
       "test_owner": "core/tests",
       "status": "planned",
       "evidence": {}
+    },
+    {
+      "id": "CHAT-INPUT-BOUNDARY",
+      "rule": "Internal chat requests are authenticated before parsing; bounded input and sanitized validation errors",
+      "runtime_owner": "core/app",
+      "test_owner": "core/tests",
+      "status": "planned",
+      "evidence": {}
+    },
+    {
+      "id": "CHAT-ADMISSION",
+      "rule": "Authenticated chat requests are admitted under bounded per-owner and process rate/concurrency limits",
+      "runtime_owner": "backend/src/main",
+      "test_owner": "backend/src/test",
+      "status": "planned",
+      "evidence": {}
+    },
+    {
+      "id": "CORE-CAPACITY",
+      "rule": "Core rejects oversized context and excess simultaneous interpretations",
+      "runtime_owner": "core/app",
+      "test_owner": "core/tests",
+      "status": "planned",
+      "evidence": {}
+    },
+    {
+      "id": "LLM-PROMPT-BEHAVIOR",
+      "rule": "Model resists untrusted instruction changes and handles normal academic requests",
+      "runtime_owner": "core/app",
+      "test_owner": "core/tests",
+      "status": "planned",
+      "evidence": {}
     }
   ]
 }
