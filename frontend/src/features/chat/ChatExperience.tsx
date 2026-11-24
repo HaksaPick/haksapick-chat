@@ -74,7 +74,7 @@ function NoticePreview({ page, onNavigate }: {
 
 /** Standalone B preview only. The real host keeps its own header and routing. */
 export function ChatExperience({ gateway, mode = 'preview', initialPage = 'notifications' }: {
-  gateway: ChatGateway; mode?: 'live' | 'preview' | 'local'; initialPage?: Page;
+  gateway: ChatGateway; mode?: 'live' | 'preview' | 'local' | 'local-claude'; initialPage?: Page;
 }) {
   const [route, setRoute] = useState({ page: initialPage, chatVisited: initialPage === 'chat' });
   const contentRef = useRef<HTMLElement>(null);
@@ -116,7 +116,7 @@ export function ChatExperience({ gateway, mode = 'preview', initialPage = 'notif
           <ChatPanel gateway={gateway} mode={mode} />
         </div>}
       </main>
-      <footer className="hp-preview-footer">{mode === "local" ? "B 파트 로컬 연결 · 채팅 조건은 임시 테스트 DB에 저장되며 알림·맞춤 공지는 예시 화면입니다." : "B 파트 화면 미리보기 · 알림·맞춤 공지는 예시 화면이며 실제 계정이나 서버 저장과 연결되어 있지 않습니다."}</footer>
+      <footer className="hp-preview-footer">{(mode === "local" || mode === "local-claude") ? "B 파트 로컬 연결 · 채팅 조건은 임시 테스트 DB에 저장되며 알림·맞춤 공지는 예시 화면입니다." : "B 파트 화면 미리보기 · 알림·맞춤 공지는 예시 화면이며 실제 계정이나 서버 저장과 연결되어 있지 않습니다."}</footer>
     </div>
   );
 }

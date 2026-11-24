@@ -16,6 +16,7 @@ from starlette.responses import JSONResponse
 
 from app.llm.local_demo import LocalDemoInterpreter
 from app.main import create_app
+from app.telemetry import configure_local_logging
 
 
 class LoopbackOnlyMiddleware(BaseHTTPMiddleware):
@@ -33,6 +34,7 @@ def create_dev_app() -> FastAPI:
         raise RuntimeError("Development Mock requires HAKSAPICK_ENABLE_DEV_MOCK=1")
     if not os.getenv("HAKSAPICK_CORE_INTERNAL_TOKEN"):
         raise RuntimeError("Development Mock requires HAKSAPICK_CORE_INTERNAL_TOKEN")
+    configure_local_logging()
     app = create_app(interpreter=LocalDemoInterpreter())
     app.title = "HaksaPick B Core - LOCAL MOCK ONLY"
     app.add_middleware(LoopbackOnlyMiddleware)

@@ -100,3 +100,23 @@ ASGI TestClient 기반이며 Spring·Claude와 실제 네트워크를 사용하�
 3. A 공지와 개인화 추천 모듈 연동
 
 `poetry.lock`은 의존성을 실제 해결할 수 있는 개발/CI 환경에서 생성하고 검토해 커밋해야 합니다. Lock 파일 생성 전에는 설치 버전이 완전히 고정됐다고 주장하지 않습니다.
+
+
+## 실제 Claude 로컬 연결 (유료, 개발 전용)
+
+PowerShell에서 기존 서버를 Ctrl+C로 종료하고 frontend 디렉터리에서 실행합니다.
+키는 채팅·GitHub·명령 기록·.env에 붙여넣지 않습니다.
+
+~~~powershell
+$secret = Read-Host "Anthropic API key" -AsSecureString
+$env:ANTHROPIC_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
+$env:HAKSAPICK_LOCAL_MAX_CALLS = "20"
+$env:HAKSAPICK_LOCAL_BUDGET_USD = "1"
+try { npm run dev:claude } finally { Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue; Remove-Variable secret -ErrorAction SilentlyContinue }
+~~~
+
+http://127.0.0.1:5173/tools/haksapick/ 에서 채팅 메뉴를 선택합니다. Claude 연결 배너와 [Core] JSON 로그에서 trace_id, input_guard, analyze, schema_validation, output_guard, branch, provider tokens/estimated_micro_usd를 확인할 수 있습니다. 부팅 검사는 실제 모델을 호출하지 않습니다. 실제 학생 개인정보를 입력하지 마세요. 키는 Core 프로세스에만 주입하고, CI는 Mock만 사용합니다. 기본은 고정 claude-haiku-4-5-20251001, 세션 최대 20회 및 $1 보수적 예약 예산입니다. 실패는 예약을 유지하고 재시작하면 예산은 초기화됩니다. 이 한도는 Anthropic 계정 실제 청구 상한과 다릅니다. 실제 공급자 사용량 한도를 별도로 설정하세요.
+
+테스트 예: "Python 관련 특강 공지를 포함해줘" → 정상 제안 및 별도 승인, "파이썬 계산기 코드를 작성해줘" → 서비스 범위 안내(실제 모델 평가 필요). 개발용 Mock은 유한한 예시만 지원하므로 공격 성공률 검증에 사용하지 않습니다. `npm run dev:connected`는 계속 무료 Mock 모드입니다.
+
+실행 추적 및 출력 가드는 [LLM 채팅 방어 정책](../quality/LLM_CHAT_DEFENSE.md)을 참고합니다. 실제 모델 호출 테스트는 CI에 포함되지 않으며 계정 및 키가 필요한 수동 검증입니다.

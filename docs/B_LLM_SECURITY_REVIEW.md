@@ -69,3 +69,7 @@ Core 인증을 요청 파싱 전에 수행, 422 오류에서 원문 제거, Pyda
 ## 후속 보강 (CI 확인 전)
 
 같은 PR에서 CHAT-ADMISSION, CORE-CAPACITY 및 CHAT-INPUT-BOUNDARY 구현을 추가했다. 사용자별/전체 sliding-window 및 동시 슬롯, 내부 실제 본문/문맥 바이트 제한, 429/413 반환, 프롬프트 역할 구분 강화를 포함한다. 프로세스 단위 초기 개발 한도이며 분산/금액 제한 및 실제 모델 평가는 여전히 미완료다. 최신 구현 설명은 정책 문서를 기준으로 읽는다.
+
+## Step 1/2 후속
+
+LLM 전용 topic, 출력 guard와 동일 API 변환, 메타데이터 추적 및 opt-in Claude 로컬 호출·세션 예약 예산 구현. 실제 Haiku 동작 및 공격/정상 성능은 수동 검증 및 평가셋 단계에서 확인. [정책](../quality/LLM_CHAT_DEFENSE.md) 9~10절 참조.

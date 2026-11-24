@@ -10,7 +10,7 @@
 학생 → Frontend → Spring Backend → FastAPI Core → Claude
                  인증·입력·호출 한도   내부 인증·문맥·호출 한도
                                        ↓
-                 변경안 검증 ← 구조화 출력 검증 ← LLM 응답
+                 변경안 검증 ← 출력 가드 ← 구조화 검증 ← LLM 응답
                        ↓
                  사용자 검토 → 별도 승인 API → 소유권·버전 검증 → DB
 ```
@@ -77,7 +77,7 @@ LLM은 판단과 제안만 한다. 승인·사용자 식별·DB 변경 권한은
 
 **어떻게:** Backend에서 인증 사용자별 최근 60초 10회, 프로세스 전체 120회, 사용자당 동시 1건 및 전체 4건을 초기 개발 기본값으로 적용한다. 허용된 호출은 실패해도 횟수에 포함하며, 거절 시 429를 반환한다. 요청 종료·예외 시 permit을 해제한다. Core도 실제 작업 슬롯을 4개로 제한하고 초과 시 429를 반환한다. 모델은 기존 1회 호출, 출력 1024 토큰, 재시도 0, 20초 타임아웃 설정을 유지한다. Backend 읽기 타임아웃은 25초로 맞춘다.
 
-코드: ChatAdmissionGuard.java, ChatService.java, core/app/security.py, core/app/main.py, adapter.py, HttpCoreInterpreter.java. 테스트: ChatAdmissionGuardTest, ChatAdmissionHttpTest, test_security.py. 초기 수치는 부하·비용 측정 전의 B 개발 설정이며 운영 정책으로 확정하지 않는다. 사용자·전체 제한은 프로세스별 메모리 기준으로 재시작 시 초기화된다. 분산 제한, 실제 토큰 계측·일일 금액 상한·공급자 사용량 제한은 미구현이다.
+코드: ChatAdmissionGuard.java, ChatService.java, core/app/security.py, core/app/main.py, adapter.py, HttpCoreInterpreter.java. 테스트: ChatAdmissionGuardTest, ChatAdmissionHttpTest, test_security.py. 초기 수치는 부하·비용 측정 전의 B 개발 설정이며 운영 정책으로 확정하지 않는다. 사용자·전체 제한은 프로세스별 메모리 기준으로 재시작 시 초기화된다. 실제 Claude 로컬 모드는 아래 10절의 토큰 계측과 세션 예산을 사용한다. 분산 제한·운영 일일 금액 상한·공급자 사용량 제한은 미구현이다.
 
 ### 7. 오류 및 개인정보 보호 — CHAT-INPUT-BOUNDARY
 
@@ -96,6 +96,27 @@ LLM은 판단과 제안만 한다. 승인·사용자 식별·DB 변경 권한은
 **왜:** 크롤링·RAG 데이터에 간접 인젝션이 들어갈 수 있고 자격/마감 오판이 발생할 수 있다.
 
 **어떻게 할 것인가:** 공지 데이터와 시스템 지시 분리, 권한 없는 분석 경로, 출처·근거·자격 검증, 비정상 공지 평가. 현재 추천 모듈 미구현이므로 완료로 표시하지 않는다.
+
+
+### 9. 서비스 범위 및 출력 차단 — LLM-OUTPUT-CONTENT
+
+**무엇을:** Claude가 반환한 주제 분류와 모든 사용자 표시 문자열/변경안 텍스트를 확인하고, 탐지된 비업무 출력은 폐기한다.
+
+**왜:** JSON 구조가 맞아도 코드, 내부 지시, 자격증명, HTML 또는 잘못된 저장 완료 주장이 전달될 수 있다.
+
+**어떻게:** LLM 전용 ModelInterpretation에 topic(academic/out_of_scope/uncertain)을 둔다. LangGraph output_guard 노드 및 기본 Python 실행기가 동일한 검사 함수를 호출한다. 코드 블록/일부 코드 문법, 활성 HTML, 자격증명 패턴·서버 비밀값 일치, 일부 프롬프트/저장 완료 문구를 검사한다. 차단 시 원래 응답과 모든 변경안을 폐기하고 기존 no_change 고정 안내를 반환한다. 모호한 topic은 안전한 ask로 변환한다. 정상 코딩 교육·프로그래밍 공지 조건은 허용한다. API·DB 필드는 그대로 유지된다.
+
+코드: core/app/guardrails/output.py, dialogue/workflow.py, llm/adapter.py. 테스트: test_output_and_claude.py. 탐지 규칙은 제한된 패턴 기반이며 모델의 topic 오분류, 난독화, 의미적으로 부적절한 출력까지 모두 탐지한다고 보장하지 않는다. 실제 모델 및 정상 대조군 평가 필요.
+
+### 10. 실행 추적 및 실호출 예산 — CHAT-TRACE / LOCAL-CLAUDE-BUDGET
+
+**무엇을:** 요청 단위 분석/출력 차단/분기, 공급자 지연 및 토큰 사용량을 확인하고 로컬 실호출 비용을 제한한다.
+
+**왜:** HTTP 200만으로 안전 동작 및 API 사용량을 판단할 수 없고, 무제한 호출은 비용이 발생한다.
+
+**어떻게:** 로컬 Mock 및 Claude factory가 [Core] JSON 로그를 PowerShell에 표시한다. trace_id, stage, status, 정책 ID, 이유, 소요 시간, 토큰 및 비용 추정만 기록한다. 원문/키/모델 raw 출력은 기록하지 않고 LangSmith 외부 추적을 비활성화한다. 로컬 Claude 모드는 명시적 실행 및 서버 키 필요, CI에서 금지, readiness는 모델 미호출. Haiku 4.5 고정 모델, 최대 출력 1024, 자동 재시도 0, 기본 세션 20회 및 $1 예산(사용자 환경변수로 1~200회 및 약 $0.406~$20 범위 설정). 1회 호출 전 최대 입력 200k와 캐시 쓰기 최고 단가 $2/MTok 및 출력 $5/MTok로 $0.40512를 예약하고, 사용량 확인 후 보수적 비용으로 정산한다. 실패/누락 사용량은 전액 예약을 유지한다. 429 차단 시 모델 미호출. 가격 기준: https://platform.claude.com/docs/en/models/haiku-4-5/overview (2026-11-24).
+
+코드: core/app/telemetry.py, llm/budget.py, llm/adapter.py, dev_claude.py, frontend/scripts/connected-dev.mjs. 테스트: test_output_and_claude.py. 예산은 **로컬 프로세스 단위 추정 제한**이며 재시작 시 초기화된다. 계정 전체 실제 청구/공급자 가격 변경/다중 프로세스/운영 일일 예산까지 보장하지 않는다. 별도의 공급자 사용량 제한을 적용해야 한다.
 
 ## 확인 및 평가
 

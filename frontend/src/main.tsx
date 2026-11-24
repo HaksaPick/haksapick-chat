@@ -19,7 +19,8 @@ const preview: ChatGateway = {
 };
 
 // Only the explicit local Vite launcher enables this transport; production host injects its own session.
-const connected = import.meta.env.DEV && import.meta.env.MODE === 'connected';
+const claude = import.meta.env.DEV && import.meta.env.MODE === 'connected-claude';
+const connected = claude || (import.meta.env.DEV && import.meta.env.MODE === 'connected');
 const gateway = connected ? createHttpChatGateway({
   requestApi: (url, options) => fetch(url, { ...options, credentials: 'omit', cache: 'no-store' }),
   unwrap: body => body, // standalone B Spring returns its DTO directly; not the host CommonResponse contract
@@ -27,6 +28,6 @@ const gateway = connected ? createHttpChatGateway({
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ChatExperience gateway={gateway} mode={connected ? "local" : "preview"} />
+    <ChatExperience gateway={gateway} mode={claude ? "local-claude" : connected ? "local" : "preview"} />
   </React.StrictMode>,
 );

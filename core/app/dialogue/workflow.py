@@ -1,23 +1,15 @@
-"""Minimal LangGraph state machine: interpret -> ask/propose/no_change."""
+"""LangGraph and pure Python share validation, output guard and metadata events."""
 from __future__ import annotations
 
-import json
-import logging
 import time
 from typing import TypedDict
-from uuid import uuid4
-
 from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
 
 from app.llm.adapter import DialogueInterpreter
-from app.schemas.dialogue import (
-    DialogueInterpretation,
-    DialogueRequest,
-    DialogueResponse,
-    validate_proposed_targets,
-)
-
-logger = logging.getLogger("haksapick.dialogue")
+from app.guardrails.output import ModelInterpretation, inspect_output
+from app.schemas.dialogue import DialogueInterpretation, DialogueRequest, DialogueResponse, validate_proposed_targets
+from app.telemetry import record, traced_request
 
 
 class DialogueState(TypedDict, total=False):
@@ -26,19 +18,41 @@ class DialogueState(TypedDict, total=False):
     response: DialogueResponse
 
 
-def _response(request: DialogueRequest, parsed: DialogueInterpretation) -> DialogueResponse:
+def _analyze(interpreter, request):
+    started = time.monotonic()
+    try:
+        result = interpreter.interpret(request)
+        schema = ModelInterpretation if isinstance(result, ModelInterpretation) else DialogueInterpretation
+        parsed = schema.model_validate(result)
+    except Exception:
+        record(request.trace_id, "analyze", "error")
+        raise
+    record(request.trace_id, "analyze", "ok", decision=parsed.decision,
+           duration_ms=round((time.monotonic() - started) * 1000))
+    return parsed
+
+
+def _guard(request, parsed):
+    started = time.monotonic()
+    # Reject forged targets even when an output would otherwise be rewritten.
+    try:
+        validate_proposed_targets(request, parsed)
+        record(request.trace_id, "schema_validation", "ok")
+        safe, reason = inspect_output(parsed)
+    except Exception:
+        record(request.trace_id, "output_guard", "error")
+        raise
+    record(request.trace_id, "output_guard", "blocked" if reason else "ok",
+           policy_id="LLM-OUTPUT-CONTENT", reason=reason,
+           duration_ms=round((time.monotonic() - started) * 1000))
+    return safe
+
+
+def _response(request, parsed):
     validate_proposed_targets(request, parsed)
-    return DialogueResponse(**parsed.model_dump(), trace_id=request.trace_id or uuid4().hex)
-
-
-def _record(trace_id: str | None, stage: str, status: str, **metadata: object) -> None:
-    """Metadata only; never log raw chat text, preferences or tokens."""
-    logger.info(json.dumps({
-        "trace_id": trace_id,
-        "stage": stage,
-        "status": status,
-        **metadata,
-    }, ensure_ascii=False))
+    response = DialogueResponse(**parsed.model_dump(), trace_id=request.trace_id)
+    record(request.trace_id, "branch", "ok", decision=response.decision)
+    return response
 
 
 class LangGraphDialogueRunner:
@@ -47,49 +61,38 @@ class LangGraphDialogueRunner:
         builder = StateGraph(DialogueState)
 
         def analyze(state: DialogueState) -> dict:
-            request = state["request"]
-            started = time.monotonic()
-            try:
-                parsed = DialogueInterpretation.model_validate(interpreter.interpret(request))
-                validate_proposed_targets(request, parsed)
-            except Exception:
-                _record(request.trace_id, "analyze", "error")
-                raise
-            _record(request.trace_id, "analyze", "ok",
-                    decision=parsed.decision,
-                    duration_ms=round((time.monotonic() - started) * 1000))
-            return {"parsed": parsed}
+            return {"parsed": _analyze(interpreter, state["request"])}
+
+        def guard(state: DialogueState) -> dict:
+            return {"parsed": _guard(state["request"], state["parsed"])}
 
         def route(state: DialogueState) -> str:
             return state["parsed"].decision
 
         def present(state: DialogueState) -> dict:
-            response = _response(state["request"], state["parsed"])
-            _record(response.trace_id, "branch", "ok", decision=response.decision)
-            return {"response": response}
+            return {"response": _response(state["request"], state["parsed"])}
 
         builder.add_node("analyze", analyze)
+        builder.add_node("output_guard", guard)
         for name in ("ask", "propose", "no_change"):
             builder.add_node(name, present)
             builder.add_edge(name, END)
         builder.add_edge(START, "analyze")
-        builder.add_conditional_edges(
-            "analyze", route,
-            {"ask": "ask", "propose": "propose", "no_change": "no_change"},
-        )
+        builder.add_edge("analyze", "output_guard")
+        builder.add_conditional_edges("output_guard", route,
+                                      {"ask": "ask", "propose": "propose", "no_change": "no_change"})
         self.graph = builder.compile()
 
     def run(self, request: DialogueRequest) -> DialogueResponse:
-        result = self.graph.invoke({"request": request}, {"recursion_limit": 10})
+        with tracing_context(enabled=False):
+            result = self.graph.invoke({"request": traced_request(request)}, {"recursion_limit": 10})
         return DialogueResponse.model_validate(result["response"])
 
 
 class BasicDialogueRunner:
-    """Non-graph fallback with an identical domain contract."""
-
     def __init__(self, interpreter: DialogueInterpreter):
         self.interpreter = interpreter
 
     def run(self, request: DialogueRequest) -> DialogueResponse:
-        parsed = DialogueInterpretation.model_validate(self.interpreter.interpret(request))
-        return _response(request, parsed)
+        request = traced_request(request)
+        return _response(request, _guard(request, _analyze(self.interpreter, request)))
