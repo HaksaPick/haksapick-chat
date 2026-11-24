@@ -113,10 +113,15 @@ try {
     };
     const send=async message=>{
       await expect("!document.querySelector('#hpc-message-input')?.disabled && !!document.querySelector('#hpc-message-input')",'chat input available');
+      // Real users scroll the composer into view before typing. CDP insertText
+      // can scroll a focused off-screen textarea even with preventScroll.
+      await evaluate("document.querySelector('.hpc-composer').scrollIntoView({block:'center',behavior:'instant'})");
       await evaluate("document.querySelector('#hpc-message-input').focus({preventScroll:true})");
       await call('Input.insertText',{text:message});
       await expect("!document.querySelector('.hpc-composer button')?.disabled",'message input captured');
+      const beforeSubmit = await evaluate('window.scrollY');
       await click('.hpc-composer button');
+      return beforeSubmit;
     };
     await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await expect("!!document.querySelector('.hpc-nav-chat')",'connected preview booted');
@@ -130,13 +135,13 @@ try {
     console.log('PASS: server trace header reaches browser');
     await click('.hpc-proposal .hpc-btn-primary');
     await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
-    // Keep the outer document at the top while the inner conversation grows.
+    // Verify that submitting from a visible composer preserves the user's page position.
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
     await evaluate("window.scrollTo(0,0)");
     await expect("window.scrollY===0 && document.scrollingElement.scrollHeight>innerHeight+20",'outer page can scroll before sending');
-    await send('인턴 모집을 포함해줘');
+    const beforeSubmit = await send('인턴 모집을 포함해줘');
     await expect("document.querySelectorAll('.hpc-proposal').length===2 && !!document.querySelector('.hpc-proposal-actions .hpc-btn-subtle')",'second proposal available');
-    await expect("window.scrollY===0 && (()=>{const s=document.querySelector('.hpc-chat-scroll');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2})()",'reply scrolls conversation bottom without moving outer page');
+    await expect("Math.abs(window.scrollY-"+JSON.stringify(beforeSubmit)+")<2 && (()=>{const s=document.querySelector('.hpc-chat-scroll');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2})()",'reply scrolls conversation bottom without moving outer page');
     await click('.hpc-proposal-actions .hpc-btn-subtle');
     await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2",'cancel leaves approved conditions unchanged');
     // Exercise native wheel scrolling on the actual nested chat and page.
