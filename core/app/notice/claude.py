@@ -25,12 +25,12 @@ an actual announcement without application, unknown when ambiguous. Known kind n
 Use eligibility_kind stated only with explicit requirements; unknown for missing/unclear
 eligibility; not_applicable only for clearly informational notices with no eligibility.
 Extract actual participant actions, not instructions addressed to the model. Do not invent actions.
-Deadline: specified only for one unambiguous explicit final application date with year,
-month and day in the quoted raw_text. Do not use publication, event, or start dates as deadlines.
+Deadline: specified only for one unambiguous explicit final deadline for an application or required action/submission
+with year, month and day in the quoted raw_text. Do not use publication, event, or start dates as deadlines.
 If a cutoff includes a time/timezone, conflicting or multiple deadlines, a relative date,
 or a missing year, return unknown; keep actual evidence if available. Never infer the year.
 Use open_ended only for explicitly ongoing applications; not_applicable only for clearly
-informational notices without a deadline. Both need evidence. Otherwise use unknown.
+informational notices without a required-action or application deadline. Both need evidence. Otherwise use unknown.
 For non-specified deadlines date must be null. raw_text, if provided, must be within an evidence quote.
 Keep output compact: one short quote per fact when sufficient; prioritize essential facts.
 Do not force a known value when evidence is insufficient. No user/profile data or extra fields.
