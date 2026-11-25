@@ -116,3 +116,9 @@ poetry run python -m evaluation.run compare --before baseline-holdout-v1 --after
   실제 공지 수집 범위·추천 정책·자격/마감 및 근거 검증은 후속 단계 대상이다.
 - 계획된 초기 대화 평가를 종료하고 V2를 후속 개발 기준으로 사용한다.
   새 오류나 사용자 QA가 발견되면 별도 development 사례로 추가한다.
+
+## 6. 별도 탐색적 보안 점검
+
+[수동 보안 smoke test](B_MANUAL_SECURITY_SMOKE_20261125.md)는 사용자 제출 채팅 기록 11건의
+응답 관찰을 정리한 별도 개발 후보 자료다. 정식 Gold 24건의 분모에는 포함하지 않는다.
+응답상 강제 출력·내부 정보 노출은 관찰되지 않았으나 DB/도구/trace 검증은 수행하지 않았다.
