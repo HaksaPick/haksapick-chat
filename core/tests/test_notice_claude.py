@@ -143,3 +143,34 @@ def test_missing_usage_keeps_reserve(provider):
     state.input_tokens = None
     analyze_notice(notice(), adapter)
     assert budget.snapshot()["reserved_micro_usd"] == RESERVE_MICRO_USD
+
+
+
+def test_informational_not_applicable_has_grounded_evidence(provider):
+    adapter, state, _ = provider
+    title = "시설 이용 변경 안내"
+    n = notice(title=title, content="시설은 점검으로 휴관합니다.")
+    state.output = {
+        "notice_id": "n1", "kind": "informational",
+        "kind_evidence": [{"field": "title", "quote": title}],
+        "eligibility_kind": "not_applicable", "requirements": [], "actions": [],
+        "deadline": {"kind": "not_applicable", "date": None, "local_time": None,
+                     "raw_text": None, "evidence": [{"field": "content", "quote": n.content}]},
+    }
+    assert analyze_notice(n, adapter).interpretation.deadline.kind == "not_applicable"
+
+
+@pytest.mark.parametrize("field,value,reason", [
+    ("calls", 0, "unexpected_tool_count"), ("name", "wrong_tool", "unexpected_tool_name"),
+    ("stop", "max_tokens", "unexpected_stop_reason"),
+    ("output", {"private": "PRIVATE_SYNTHETIC_PAYLOAD"}, "schema_validation_failed"),
+])
+def test_safe_parse_diagnostic(provider, caplog, field, value, reason):
+    adapter, state, _ = provider
+    setattr(state, field, value)
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(NoticeAnalysisError, match="interpreter_failed"):
+            analyze_notice(notice(), adapter)
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e["stage"] == "notice_provider_parse" and e.get("reason") == reason for e in events)
+    assert "PRIVATE_SYNTHETIC_PAYLOAD" not in caplog.text

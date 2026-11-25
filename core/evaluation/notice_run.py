@@ -12,11 +12,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
 
 from app.llm.budget import LocalBudget, PINNED_MODEL
 from app.notice.analysis import analyze_notice, NoticeAnalysisError
-from app.notice.claude import LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter, PROMPT_SHA256
+from app.notice.claude import LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter, PROMPT_SHA256, OUTPUT_ISSUES
 from app.schemas.notice import NoticeInput, NoticeInterpretation
 
 DATA = Path(__file__).with_name("notice_body_v1.json")
@@ -134,6 +135,7 @@ class UsageCapture(logging.Handler):
     def __init__(self):
         super().__init__()
         self.events = []
+        self.diagnostics = []
 
     def emit(self, event):
         try:
@@ -143,9 +145,15 @@ class UsageCapture(logging.Handler):
         if data.get("stage") == "notice_provider" and data.get("status") == "ok":
             self.events.append({k: data.get(k) for k in
                                 ("input_tokens", "output_tokens", "estimated_micro_usd")})
+        elif data.get("stage") == "notice_provider_parse" and data.get("status") == "error":
+            reason = data.get("reason")
+            if reason in OUTPUT_ISSUES:
+                self.diagnostics.append(reason)
+        elif data.get("stage") == "notice_provider" and data.get("status") in {"blocked", "error"}:
+            self.diagnostics.append("budget_blocked" if data["status"] == "blocked" else "provider_call_failed")
 
 
-def evaluate(cases, interpreter):
+def evaluate(cases, interpreter, progress=None):
     rows = []
     logger = logging.getLogger("haksapick.trace")
     handler = UsageCapture()
@@ -153,8 +161,11 @@ def evaluate(cases, interpreter):
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
     try:
-        for case in cases:
+        for index, case in enumerate(cases, 1):
             handler.events.clear()
+            handler.diagnostics.clear()
+            if progress:
+                progress(index, len(cases), case["case_id"])
             started = time.monotonic()
             try:
                 result = analyze_notice(NoticeInput.model_validate(case["notice"]), interpreter)
@@ -163,7 +174,8 @@ def evaluate(cases, interpreter):
                 row = {"error": str(exc), "strict_match": False, "critical_candidate": False,
                        "topic_present": False}
             row.update(case_id=case["case_id"], duration_ms=round((time.monotonic()-started)*1000),
-                       usage=handler.events[0] if len(handler.events) == 1 else None)
+                       usage=handler.events[0] if len(handler.events) == 1 else None,
+                       diagnostics=list(handler.diagnostics))
             rows.append(row)
     finally:
         logger.removeHandler(handler)
@@ -248,7 +260,8 @@ def main(argv=None):
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
     except (OSError, subprocess.CalledProcessError):
         commit = None
-    rows = evaluate(selected, interpreter)
+    rows = evaluate(selected, interpreter, progress=lambda i, total, case_id:
+                    print(f"[notice evaluation] {i}/{total} {case_id}", file=sys.stderr, flush=True))
     summary = summarize(rows, selected)
     report = {"dataset_sha256": digest, "split": args.split, "engine": args.engine,
               "model": PINNED_MODEL if budget else None, "prompt_sha256": PROMPT_SHA256 if budget else None,

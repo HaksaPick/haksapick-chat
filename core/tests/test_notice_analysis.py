@@ -164,3 +164,10 @@ def test_zone_abbreviation_does_not_match_inside_english_word(suffix):
     value = output(deadline={"kind": "specified", "date": "2026-11-30", "local_time": "18:30",
         "raw_text": raw, "evidence": [evidence(raw)]})
     assert analyze_notice(n, Fake(value)).interpretation.deadline.local_time == "18:30"
+
+
+
+def test_unknown_eligibility_cannot_contain_application_method():
+    with pytest.raises(NoticeAnalysisError, match="invalid_analysis"):
+        analyze_notice(sample(), Fake(output(eligibility_kind="unknown",
+            requirements=[{"text": "온라인 신청", "evidence": [evidence("온라인 신청")]}])))
