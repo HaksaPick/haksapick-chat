@@ -30,7 +30,7 @@ def result(**updates):
 @pytest.fixture(params=[LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter])
 def provider(request, monkeypatch):
     state = NS(kwargs={}, messages=None, output=result(), calls=1, stop="tool_use", name=TOOL_NAME,
-               invalid=False, fail=False, invoked=0, input_tokens=100, output_tokens=50, tracing=[])
+               invalid=False, parser_failed=False, fail=False, invoked=0, input_tokens=100, output_tokens=50, tracing=[])
 
     def trace(**kwargs):
         state.tracing.append(kwargs)
@@ -54,9 +54,10 @@ def provider(request, monkeypatch):
             state.messages = messages
             parsed = response()
             raw = NS(usage_metadata={"input_tokens": state.input_tokens, "output_tokens": state.output_tokens},
-                     tool_calls=[{"name": state.name}] * state.calls,
+                     tool_calls=[{"name": state.name, "args": parsed}] * state.calls,
                      invalid_tool_calls=[{}] if state.invalid else [], response_metadata={"stop_reason": state.stop})
-            return {"raw": raw, "parsed": parsed, "parsing_error": ValueError("private") if state.invalid else None}
+            return {"raw": raw, "parsed": None if state.parser_failed else parsed,
+                    "parsing_error": ValueError("private") if state.invalid or state.parser_failed else None}
 
     class FakeSDK:
         def __init__(self, **kwargs):
@@ -174,3 +175,35 @@ def test_safe_parse_diagnostic(provider, caplog, field, value, reason):
     events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
     assert any(e["stage"] == "notice_provider_parse" and e.get("reason") == reason for e in events)
     assert "PRIVATE_SYNTHETIC_PAYLOAD" not in caplog.text
+
+
+
+def test_langchain_parser_failure_uses_only_validated_tool_arguments(provider):
+    adapter, state, _ = provider
+    if isinstance(adapter, DirectClaudeNoticeInterpreter):
+        pytest.skip("LangChain parser specific")
+    state.parser_failed = True
+    assert analyze_notice(notice(), adapter).interpretation == NoticeInterpretation.model_validate(result())
+
+
+def test_langchain_parser_failure_does_not_bypass_schema(provider, caplog):
+    adapter, state, _ = provider
+    state.parser_failed = True
+    state.output = result(eligibility_kind="unknown")
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(NoticeAnalysisError, match="interpreter_failed"):
+            analyze_notice(notice(), adapter)
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e.get("schema_errors") == [{"field": "root", "type": "nonstated_eligibility_has_requirements"}]
+               for e in events)
+
+
+def test_schema_diagnostic_does_not_expose_extra_field_names(provider, caplog):
+    adapter, state, _ = provider
+    state.output = result(PRIVATE_FIELD_NAME="PRIVATE_VALUE")
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(NoticeAnalysisError, match="interpreter_failed"):
+            analyze_notice(notice(), adapter)
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e.get("schema_errors") == [{"field": "other", "type": "extra_forbidden"}] for e in events)
+    assert "PRIVATE_FIELD_NAME" not in caplog.text and "PRIVATE_VALUE" not in caplog.text

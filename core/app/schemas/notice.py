@@ -4,6 +4,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 
 class NoticeModel(BaseModel):
@@ -92,11 +93,11 @@ class Deadline(NoticeModel):
     def check_kind(self):
         if self.kind == "specified":
             if self.date is None or not self.raw_text or not self.evidence:
-                raise ValueError("specified deadline requires date and evidence")
+                raise PydanticCustomError("specified_deadline_fields_required", "specified deadline requires date and evidence")
         elif self.date is not None or self.local_time is not None:
-            raise ValueError("only specified deadline may have a date or time")
+            raise PydanticCustomError("non_specified_deadline_values", "only specified deadline may have a date or time")
         if self.kind in {"open_ended", "not_applicable"} and not self.evidence:
-            raise ValueError("known deadline kind requires evidence")
+            raise PydanticCustomError("known_deadline_evidence_required", "known deadline kind requires evidence")
         return self
 
 
@@ -113,14 +114,14 @@ class NoticeInterpretation(NoticeModel):
     @model_validator(mode="after")
     def check_states(self):
         if self.kind != "unknown" and not self.kind_evidence:
-            raise ValueError("known notice kind requires evidence")
+            raise PydanticCustomError("known_kind_evidence_required", "known notice kind requires evidence")
         if self.eligibility_kind == "stated" and not self.requirements:
-            raise ValueError("stated eligibility requires requirements")
+            raise PydanticCustomError("stated_eligibility_requires_requirements", "stated eligibility requires requirements")
         if self.eligibility_kind != "stated" and self.requirements:
-            raise ValueError("only stated eligibility may have requirements")
+            raise PydanticCustomError("nonstated_eligibility_has_requirements", "only stated eligibility may have requirements")
         if self.kind != "informational" and (self.eligibility_kind == "not_applicable"
                 or self.deadline.kind == "not_applicable"):
-            raise ValueError("not applicable requires informational notice")
+            raise PydanticCustomError("not_applicable_requires_informational", "not applicable requires informational notice")
         return self
 
 

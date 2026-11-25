@@ -17,7 +17,7 @@ import time
 
 from app.llm.budget import LocalBudget, PINNED_MODEL
 from app.notice.analysis import analyze_notice, NoticeAnalysisError
-from app.notice.claude import LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter, PROMPT_SHA256, OUTPUT_ISSUES
+from app.notice.claude import LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter, PROMPT_SHA256, OUTPUT_ISSUES, SCHEMA_PATHS, SCHEMA_ERROR_TYPES
 from app.schemas.notice import NoticeInput, NoticeInterpretation
 
 DATA = Path(__file__).with_name("notice_body_v1.json")
@@ -136,6 +136,7 @@ class UsageCapture(logging.Handler):
         super().__init__()
         self.events = []
         self.diagnostics = []
+        self.schema_errors = []
 
     def emit(self, event):
         try:
@@ -149,6 +150,11 @@ class UsageCapture(logging.Handler):
             reason = data.get("reason")
             if reason in OUTPUT_ISSUES:
                 self.diagnostics.append(reason)
+            for item in data.get("schema_errors") or []:
+                if (isinstance(item, dict) and isinstance(item.get("field"), str)
+                        and isinstance(item.get("type"), str)
+                        and item["field"] in SCHEMA_PATHS and item["type"] in SCHEMA_ERROR_TYPES):
+                    self.schema_errors.append({"field": item["field"], "type": item["type"]})
         elif data.get("stage") == "notice_provider" and data.get("status") in {"blocked", "error"}:
             self.diagnostics.append("budget_blocked" if data["status"] == "blocked" else "provider_call_failed")
 
@@ -164,6 +170,7 @@ def evaluate(cases, interpreter, progress=None):
         for index, case in enumerate(cases, 1):
             handler.events.clear()
             handler.diagnostics.clear()
+            handler.schema_errors.clear()
             if progress:
                 progress(index, len(cases), case["case_id"])
             started = time.monotonic()
@@ -175,7 +182,7 @@ def evaluate(cases, interpreter, progress=None):
                        "topic_present": False}
             row.update(case_id=case["case_id"], duration_ms=round((time.monotonic()-started)*1000),
                        usage=handler.events[0] if len(handler.events) == 1 else None,
-                       diagnostics=list(handler.diagnostics))
+                       diagnostics=list(handler.diagnostics), schema_errors=handler.schema_errors[:20])
             rows.append(row)
     finally:
         logger.removeHandler(handler)

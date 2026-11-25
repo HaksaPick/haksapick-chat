@@ -138,3 +138,21 @@ def test_evaluation_captures_only_safe_diagnostics():
     assert row["error"] == "interpreter_failed"
     assert row["diagnostics"] == ["schema_validation_failed"]
     assert "PRIVATE_SYNTHETIC_PAYLOAD" not in str(row)
+
+
+
+def test_schema_diagnostics_are_allowlisted_and_scoped():
+    from app.telemetry import record
+    class Fails:
+        def interpret(self, notice):
+            if notice.notice_id == "n01":
+                record("test", "notice_provider_parse", "error", reason="schema_validation_failed",
+                       schema_errors=[{"field": "deadline.raw_text", "type": "string_too_short",
+                                       "payload": "PRIVATE_PAYLOAD"},
+                                      {"field": "PRIVATE_FIELD", "type": "missing"}])
+            raise RuntimeError("PRIVATE_PAYLOAD")
+    _, cases = load_cases()
+    rows = evaluate(cases[:2], Fails())
+    assert rows[0]["schema_errors"] == [{"field": "deadline.raw_text", "type": "string_too_short"}]
+    assert rows[1]["schema_errors"] == []
+    assert "PRIVATE" not in str(rows)
