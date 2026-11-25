@@ -19,7 +19,14 @@ public final class ChatContract {
     public record Turn(String role, String content) {}
     public record Message(
         @NotBlank @Size(max=2000) String message,
-        @Size(max=12) List<Turn> recent_history) {}
+        @Size(max=12) List<Turn> recent_history,
+        @Size(max=128) String active_proposal_id,
+        @Size(max=500) String unresolved_question) {
+        public Message(String message, List<Turn> recent_history) {
+            this(message, recent_history, null, null);
+        }
+    }
+    public record ProposalContext(String proposal_id, long base_preference_version, List<Operation> operations) {}
     public record CoreRequest(
         String message, long preference_version, Confirmed confirmed_preferences,
         List<Turn> recent_history, Object pending_proposal,

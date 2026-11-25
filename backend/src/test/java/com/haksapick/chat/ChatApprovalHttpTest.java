@@ -177,6 +177,71 @@ class ChatApprovalHttpTest {
                 .andExpect(jsonPath("$.preference_version").value(0));
     }
 
+    private MockHttpServletRequestBuilder contextual(String user, String message, String id, String question) throws Exception {
+        Map<String, Object> body = new HashMap<>();
+        body.put("message", message);
+        body.put("recent_history", List.of());
+        body.put("active_proposal_id", id);
+        body.put("unresolved_question", question);
+        return authenticated(post(ROOT + "/chat").contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(body)), user);
+    }
+
+    @Test
+    void activeOwnedProposalIsPassedAndDuplicateNeverStagesAgain() throws Exception {
+        String user = newUser();
+        String id = staged(user, "인턴 모집");
+        long before = proposals.count();
+        // Core intentionally returns the same proposal (simulated misbehaving model).
+        mvc.perform(contextual(user, "좋아.", id, null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.decision").value("no_change"))
+                .andExpect(jsonPath("$.proposal_id").isEmpty());
+        var captured = org.mockito.ArgumentCaptor.forClass(CoreRequest.class);
+        verify(core, times(2)).interpret(captured.capture());
+        var pending = (ProposalContext) captured.getAllValues().get(1).pending_proposal();
+        org.junit.jupiter.api.Assertions.assertEquals(id, pending.proposal_id());
+        org.junit.jupiter.api.Assertions.assertEquals(before, proposals.count());
+        mvc.perform(authenticated(get(ROOT + "/preferences"), user))
+                .andExpect(jsonPath("$.preference_version").value(0));
+        mvc.perform(authenticated(post(ROOT + "/proposals/" + id + "/approve"), user))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.preference_version").value(1));
+    }
+
+    @Test
+    void foreignFinalizedAndExpiredProposalHintsCannotSupplyCoreContext() throws Exception {
+        String user = newUser(), other = newUser();
+        String foreign = staged(other, "인턴 모집");
+        String own = staged(user, "장학금");
+        mvc.perform(authenticated(post(ROOT + "/proposals/" + own + "/cancel"), user))
+                .andExpect(status().isOk());
+        String expired = UUID.randomUUID().toString();
+        proposals.saveAndFlush(new PendingProposal(expired, user, 0,
+                mapper.writeValueAsString(propose("취업").proposed_changes()), java.time.Instant.now().minusSeconds(30)));
+        clearInvocations(core);
+        when(core.interpret(any())).thenReturn(new CoreReply("no_change", "검토해 주세요.", List.of(), null, "trace"));
+        for (String hint : List.of(foreign, own, expired)) {
+            mvc.perform(contextual(user, "좋아", hint, null)).andExpect(status().isOk());
+        }
+        var captured = org.mockito.ArgumentCaptor.forClass(CoreRequest.class);
+        verify(core, times(3)).interpret(captured.capture());
+        for (CoreRequest request : captured.getAllValues())
+            org.junit.jupiter.api.Assertions.assertNull(request.pending_proposal());
+    }
+
+    @Test
+    void clarificationAndNewIntentAreForwardedWithoutAutoApproval() throws Exception {
+        String user = newUser();
+        String id = staged(user, "인턴 모집");
+        when(core.interpret(any())).thenReturn(propose("해외 현장실습"));
+        mvc.perform(contextual(user, "좋아", id, "해외 현장실습도 포함할까요?"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.decision").value("propose"));
+        var captured = org.mockito.ArgumentCaptor.forClass(CoreRequest.class);
+        verify(core, times(2)).interpret(captured.capture());
+        org.junit.jupiter.api.Assertions.assertEquals("해외 현장실습도 포함할까요?", captured.getAllValues().get(1).unresolved_question());
+        mvc.perform(authenticated(get(ROOT + "/preferences"), user))
+                .andExpect(jsonPath("$.preference_version").value(0));
+    }
+
     @Test
     void expiredProposalCannotBeApplied() throws Exception {
         String owner = newUser();

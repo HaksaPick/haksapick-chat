@@ -57,13 +57,24 @@ public class ChatService {
         return (System.nanoTime() - started) / 1_000_000;
     }
 
+    private static boolean sameOperations(List<Operation> left, List<Operation> right) {
+        if (left.size() != right.size()) return false;
+        var remaining = new java.util.ArrayList<>(left);
+        for (Operation op : right) if (!remaining.remove(op)) return false;
+        return remaining.isEmpty();
+    }
+
     private Reply interpret(String owner, Message message, String traceId) {
         Snapshot before = preferences.read(owner);
         List<Turn> history = message.recent_history() == null ? List.of() : List.copyOf(message.recent_history());
+        ProposalContext pending = preferences.activeProposal(owner, message.active_proposal_id(), before.preference_version());
+        // The question is a browser conversation hint, not trusted authorization or persisted state.
+        String question = message.unresolved_question();
+        if (question != null && question.isBlank()) question = null;
         log.info("[Backend] trace_id={} stage=core_request status=start", traceId);
         CoreReply result = core.interpret(new CoreRequest(
                 message.message(), before.preference_version(), before.confirmed_preferences(),
-                history, null, null, traceId));
+                history, pending, question, traceId));
         log.info("[Backend] trace_id={} stage=core_response status=received", traceId);
         try {
             ChatValidation.validateCore(result, before);
@@ -75,6 +86,12 @@ public class ChatService {
         if (!"propose".equals(result.decision())) {
             return new Reply(result.decision(), result.assistant_message(),
                     List.of(), result.clarification(), null, null);
+        }
+        // Defense at the staging boundary, even if a Core implementation omits its duplicate guard.
+        if (pending != null && sameOperations(pending.operations(), result.proposed_changes())) {
+            log.info("[Backend] trace_id={} stage=proposal_duplicate status=blocked", traceId);
+            return new Reply("no_change", "같은 변경안이 검토 중이에요. 기존 변경안의 승인 또는 취소 버튼을 눌러 주세요.",
+                    List.of(), null, null, null);
         }
         String proposalId = preferences.stage(owner, before.preference_version(), result.proposed_changes());
         log.info("[Backend] trace_id={} stage=proposal_staged status=ok", traceId);

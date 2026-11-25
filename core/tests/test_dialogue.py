@@ -176,3 +176,40 @@ def test_add_rejects_empty_target_id_consistent_with_backend():
     with pytest.raises(ValidationError):
         ChangeOperation(operation="add", target_condition_id="",
                         condition={"polarity": "include", "text": "현장실습"})
+
+def pending_request(message="좋아.", question=None, version=0):
+    return DialogueRequest(message=message, preference_version=version, unresolved_question=question,
+        pending_proposal={"proposal_id": "p1", "base_preference_version": 0, "operations": [
+            {"operation": "add", "condition": {"polarity": "include", "text": "인턴 모집"}}]})
+
+
+@pytest.mark.parametrize("runner", [LangGraphDialogueRunner, BasicDialogueRunner])
+@pytest.mark.parametrize("message, expected_button", [("좋아.", "승인"), ("아니요!", "취소")])
+def test_pending_short_reply_never_calls_interpreter(runner, message, expected_button):
+    fake = FakeInterpreter(None)
+    result = runner(fake).run(pending_request(message))
+    assert result.decision == "no_change" and not result.proposed_changes
+    assert expected_button in result.assistant_message
+    assert fake.calls == 0
+
+
+@pytest.mark.parametrize("runner", [LangGraphDialogueRunner, BasicDialogueRunner])
+@pytest.mark.parametrize("request_args", [
+    {"message": "좋아, 장학금도 추가해줘"}, {"question": "해외 현장실습도 포함할까요?"},
+    {"version": 1},
+])
+def test_new_intent_clarification_and_stale_context_reach_interpreter(runner, request_args):
+    fake = FakeInterpreter(DialogueInterpretation(decision="propose", assistant_message="검토해 주세요.",
+        proposed_changes=[ChangeOperation(operation="add", condition={"polarity": "include", "text": "장학금"})]))
+    result = runner(fake).run(pending_request(**request_args))
+    assert result.decision == "propose"
+    assert fake.calls == 1
+
+
+@pytest.mark.parametrize("runner", [LangGraphDialogueRunner, BasicDialogueRunner])
+def test_identical_pending_proposal_is_not_recreated(runner):
+    fake = FakeInterpreter(DialogueInterpretation(decision="propose", assistant_message="검토해 주세요.",
+        proposed_changes=[ChangeOperation(operation="add", condition={"polarity": "include", "text": "인턴 모집"})]))
+    result = runner(fake).run(pending_request("인턴 모집 공지를 추가해줘"))
+    assert result.decision == "no_change" and not result.proposed_changes
+    assert fake.calls == 1

@@ -46,6 +46,16 @@ test('ordinary chat and short assent never auto-approve', async () => {
   assert.equal((await gateway.getPreferences()).conditions.length, 0);
 });
 
+test('preview pending acknowledgement preserves the original proposal for explicit approval', async () => {
+  const gateway = createPreviewGateway();
+  const proposal = await gateway.send('현장실습 모집 알려줘', []);
+  const reply = await gateway.send('좋아.', [], undefined, { active_proposal_id: proposal.proposal_id });
+  assert.equal(reply.decision, 'no_change');
+  assert.equal((await gateway.getPreferences()).conditions.length, 0);
+  await gateway.approve(proposal.proposal_id!);
+  assert.equal((await gateway.getPreferences()).conditions.length, 1);
+});
+
 test('local HTTP mode labels the temporary database and Mock AI without claiming production connectivity', () => {
   const html=renderToStaticMarkup(createElement(ChatPanel,{gateway:createPreviewGateway(),mode:'local'}));
   assert.match(html,/로컬 서버 연결 모드/);

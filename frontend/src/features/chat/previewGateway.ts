@@ -11,7 +11,17 @@ export function createPreviewGateway(): ChatGateway {
   });
   return {
     async getPreferences() { return snapshot(); },
-    async send(message): Promise<ChatResponse> {
+    async send(message, _history, _signal, context): Promise<ChatResponse> {
+      const active = context?.active_proposal_id ? pending.get(context.active_proposal_id) : undefined;
+      const short = message.normalize('NFKC').trim().toLowerCase().replace(/[.!?。！？~…]+$/u, '').trim();
+      if (active?.version === version && !context?.unresolved_question &&
+        ['응', '네', '예', '좋아', '좋아요', '맞아', '맞아요', '그래', '그래요', '알겠어', '알겠습니다',
+          '확인', '확인했어', '동의해', '동의합니다', '승인', '승인해줘', '승인해 줘', '확정',
+          '확정해줘', '확정해 줘', 'yes', 'ok', 'okay', 'ㅇㅇ',
+          '아니', '아니요', '아니야', '싫어', '취소', '취소해줘', '취소해 줘', 'no', 'ㄴㄴ'].includes(short)) {
+        return { decision: 'no_change', assistant_message: '기존 변경안의 승인 또는 취소 버튼을 눌러 주세요.',
+          clarification: null, proposed_changes: [] };
+      }
       if (message.includes('고마워') || message.includes('안녕')) return {
         decision: 'no_change', assistant_message: '네, 필요한 학교 소식이 떠오르면 언제든 이야기해 주세요.',
         clarification: null, proposed_changes: [],

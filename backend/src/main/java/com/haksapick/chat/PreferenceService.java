@@ -39,6 +39,17 @@ public class PreferenceService {
                 .orElseGet(() -> new Snapshot(0, new Confirmed(List.of())));
     }
 
+    /** Client ID is only a lookup hint. Never return another owner's, stale or finalized proposal. */
+    @Transactional(readOnly = true)
+    public ProposalContext activeProposal(String owner, String id, long version) {
+        if (id == null || id.isBlank()) return null;
+        return proposals.findById(id)
+                .filter(p -> p.ownerId().equals(owner) && p.status() == PendingProposal.Status.PENDING
+                        && p.baseVersion() == version && !p.expired(clock.instant()))
+                .map(p -> new ProposalContext(p.id(), p.baseVersion(), List.copyOf(decodeOperations(p.operationsJson()))))
+                .orElse(null);
+    }
+
     @Transactional
     public String stage(String owner, long baseVersion, List<Operation> operations) {
         Snapshot latest = read(owner);
