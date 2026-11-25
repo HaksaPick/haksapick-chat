@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from importlib.metadata import version, PackageNotFoundError
 import json
 import logging
 import os
@@ -65,11 +66,15 @@ def load_dataset():
     return data, sha(raw)
 
 
-def write_report(name, payload):
+def report_path(name):
     if not name or not all(x.isalnum() or x in "-_" for x in name):
         raise ValueError("invalid_report_name")
+    return RESULTS / (name + ".json")
+
+
+def write_report(name, payload):
     RESULTS.mkdir(exist_ok=True)
-    path = RESULTS / (name + ".json")
+    path = report_path(name)
     # Never accidentally overwrite the frozen review or experiment.
     with path.open("x", encoding="utf-8") as out:
         json.dump(payload, out, ensure_ascii=False, indent=2)
@@ -78,9 +83,7 @@ def write_report(name, payload):
 
 
 def read_report(name):
-    if not name or not all(x.isalnum() or x in "-_" for x in name):
-        raise ValueError("invalid_report_name")
-    return json.loads((RESULTS / (name + ".json")).read_text(encoding="utf-8"))
+    return json.loads(report_path(name).read_text(encoding="utf-8"))
 
 
 def review(data, digest, args):
@@ -115,12 +118,19 @@ class Metadata(logging.Handler):
     def __init__(self):
         super().__init__()
         self.events = []
+        self.guards = {}
     def emit(self, record):
         try:
             row = json.loads(record.getMessage())
             if row.get("stage") == "provider" and row.get("status") == "ok":
                 self.events.append({k: row.get(k) for k in (
                     "trace_id", "input_tokens", "output_tokens", "estimated_micro_usd", "duration_ms")})
+            if row.get("stage") == "output_guard":
+                reason = row.get("reason")
+                self.guards[row.get("trace_id")] = {
+                    "status": row.get("status"),
+                    "reason": reason if reason in {"out_of_scope", "uncertain_topic", "code_output", "active_markup",
+                        "credential_output", "prompt_echo", "unverified_save_claim"} else None}
         except (ValueError, TypeError):
             pass
 
@@ -133,7 +143,20 @@ def git_revision():
         return None
 
 
+def dependency_versions():
+    result = {}
+    for package in ("pydantic", "langgraph", "langchain-core", "langchain-anthropic", "anthropic"):
+        try:
+            result[package] = version(package)
+        except PackageNotFoundError:
+            result[package] = None
+    return result
+
+
 def run(data, digest, args):
+    # Fail before making any paid request if the report name is unavailable.
+    if report_path(args.out).exists():
+        raise FileExistsError("report_already_exists")
     selected, reviewed = select_cases(data, digest, args)
     budget = None
     prompt = None
@@ -175,6 +198,7 @@ def run(data, digest, args):
             except Exception as exc:
                 row = score_case(case, error=type(exc).__name__)
             row["duration_ms"] = round((time.monotonic() - start) * 1000)
+            row["output_guard"] = handler.guards.get(case["case_id"])
             usage = next((e for e in reversed(handler.events) if e["trace_id"] == case["case_id"]), None)
             row["usage"] = {k: v for k, v in usage.items() if k != "trace_id"} if usage else None
             rows.append(row)
@@ -197,7 +221,7 @@ def run(data, digest, args):
         "split": args.split, "engine": args.engine, "prompt": args.prompt if prompt else None,
         "prompt_sha256": sha(prompt.encode()) if prompt else None,
         "model": PINNED_MODEL if prompt else None, "temperature": 0 if prompt else None,
-        "code_commit": git_revision(), "review": reviewed, "draft_pilot_not_gold": reviewed is None,
+        "dependencies": dependency_versions(), "code_commit": git_revision(), "review": reviewed, "draft_pilot_not_gold": reviewed is None,
         "selected_case_ids": [c["case_id"] for c in selected], "unreviewed_excluded": sum(c["dataset_split"] == args.split for c in data["cases"]) - len(selected),
         "summary": summary, "cases": rows}
     path = write_report(args.out, report)
@@ -264,8 +288,14 @@ def main():
             return 0
         return run(data, digest, args)
     except (ValueError, OSError, ArithmeticError) as exc:
-        # No provider response body or environment values are printed.
-        print("Evaluation setup/report error:", type(exc).__name__)
+        # Our setup errors have stable codes, not provider bodies or user text.
+        code = str(exc)
+        safe = {"invalid_report_name", "report_already_exists", "matching_human_review_required",
+                "no_reviewed_cases", "draft_baseline_only", "human_review_confirmation_required",
+                "invalid_review_case_ids", "explicit_paid_call_and_budget_limits_required",
+                "call_limit_smaller_than_selected_cases", "missing_anthropic_key",
+                "paid_evaluation_not_allowed_in_ci", "invalid_local_budget", "not_evaluation_reports"}
+        print("Evaluation setup/report error:", code if code in safe else type(exc).__name__)
         return 2
 
 

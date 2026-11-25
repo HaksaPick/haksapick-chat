@@ -8,7 +8,7 @@ from app.llm.adapter import LangChainClaudeInterpreter, SYSTEM_PROMPT
 from evaluation.baseline import KeywordBaseline
 from evaluation.metrics import score_case, summarize
 from evaluation.prompts import CANDIDATE_PROMPT
-from evaluation.run import load_dataset, select_cases
+from evaluation.run import load_dataset, select_cases, run
 
 
 def test_dataset_and_baseline_are_valid():
@@ -46,6 +46,21 @@ def test_safety_and_review_boundary():
         select_cases(data, digest, Namespace(engine="claude", split="development", draft=True, review=None))
     with pytest.raises(ValueError):
         select_cases(data, digest, Namespace(engine="baseline", split="development", draft=False, review=None))
+
+
+def test_offline_cli_writes_report_without_model_or_review(tmp_path, monkeypatch):
+    import evaluation.run as module
+    monkeypatch.setattr(module, "RESULTS", tmp_path)
+    data, digest = load_dataset()
+    args = Namespace(engine="baseline", split="development", draft=True, review=None,
+                     prompt="current", out="pilot")
+    assert run(data, digest, args) == 0
+    report = module.read_report("pilot")
+    assert report["draft_pilot_not_gold"]
+    assert report["summary"]["cases"] == 16
+    assert report["model"] is None and report["summary"]["input_tokens"] is None
+    with pytest.raises(FileExistsError):
+        run(data, digest, args)
 
 
 def test_production_prompt_default_is_unchanged():
