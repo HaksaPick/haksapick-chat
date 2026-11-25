@@ -13,6 +13,8 @@ export type ChangeOperation =
   | { operation: 'remove'; target_condition_id: string; condition?: null };
 export type ConfirmedSnapshot = { preference_version: number; conditions: Condition[] };
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
+/** Optional UI context hints. Backend independently verifies proposal ownership, state and version. */
+export type DialogueContext = { active_proposal_id?: string; unresolved_question?: string };
 export type ChatResponse = {
   decision: 'ask' | 'propose' | 'no_change';
   assistant_message: string;
@@ -23,7 +25,7 @@ export type ChatResponse = {
 };
 export interface ChatGateway {
   getPreferences(signal?: AbortSignal): Promise<ConfirmedSnapshot>;
-  send(message: string, history: ChatTurn[], signal?: AbortSignal): Promise<ChatResponse>;
+  send(message: string, history: ChatTurn[], signal?: AbortSignal, context?: DialogueContext): Promise<ChatResponse>;
   approve(proposalId: string, signal?: AbortSignal): Promise<void>;
   cancel(proposalId: string, signal?: AbortSignal): Promise<void>;
 }
@@ -106,14 +108,20 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
   }
   return {
     async getPreferences(signal) { return parsePreferences(await request('/preferences', 'GET', undefined, signal)); },
-    async send(message, history, signal) {
+    async send(message, history, signal, context) {
       if (!nonempty(message)) throw Error('메시지는 1~2,000자 이내로 입력해 주세요.');
       const turns = history.slice(-12);
       if (!turns.every(t => ['user', 'assistant'].includes(t.role) && nonempty(t.content))) {
         throw Error('전달할 대화 기록이 올바르지 않습니다.');
       }
+      if (context?.active_proposal_id !== undefined && !nonempty(context.active_proposal_id, 128)
+        || context?.unresolved_question !== undefined && !nonempty(context.unresolved_question, 500)) {
+        throw Error('대화 상태 정보가 올바르지 않습니다.');
+      }
       return parseChatResponse(await request('/chat', 'POST',
-        { message, recent_history: turns }, signal));
+        { message, recent_history: turns,
+          ...(context?.active_proposal_id ? { active_proposal_id: context.active_proposal_id } : {}),
+          ...(context?.unresolved_question ? { unresolved_question: context.unresolved_question } : {}) }, signal));
     },
     async approve(proposalId, signal) {
       if (!nonempty(proposalId, 128)) throw Error('승인할 변경안 ID가 올바르지 않습니다.');

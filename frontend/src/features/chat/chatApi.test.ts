@@ -43,6 +43,16 @@ test('sends through authenticated Backend request adapter only', async () => {
     message: '국가장학금 제외해줘', recent_history: [{ role: 'user', content: '안녕' }],
   });
 });
+test('forwards optional state hints without granting approval', async () => {
+  let body: unknown;
+  const gateway = createHttpChatGateway({
+    requestApi: async (_url, options) => { body = JSON.parse(String(options?.body)); return data(proposal); },
+    unwrap: value => (value as { data: unknown }).data,
+  });
+  await gateway.send('좋아', [], undefined, { active_proposal_id: 'proposal-1', unresolved_question: '해외도 포함할까요?' });
+  assert.deepEqual(body, { message: '좋아', recent_history: [],
+    active_proposal_id: 'proposal-1', unresolved_question: '해외도 포함할까요?' });
+});
 test('approve sends proposal ID only, without trusting client operations', async () => {
   const calls: Array<{ url: string; options: RequestInit | undefined }> = [];
   const request = async (url: string, options?: RequestInit) => { calls.push({ url, options }); return data({ ok: true }); };

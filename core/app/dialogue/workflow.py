@@ -10,12 +10,20 @@ from app.llm.adapter import DialogueInterpreter
 from app.guardrails.output import ModelInterpretation, inspect_output
 from app.schemas.dialogue import DialogueInterpretation, DialogueRequest, DialogueResponse, validate_proposed_targets
 from app.telemetry import record, traced_request
+from app.dialogue.state_router import route_pending_reply, suppress_duplicate
 
 
 class DialogueState(TypedDict, total=False):
     request: DialogueRequest
     parsed: DialogueInterpretation
     response: DialogueResponse
+
+
+def _state_route(request):
+    result = route_pending_reply(request)
+    record(request.trace_id, "state_router", "ok", route="rule" if result else "interpreter",
+           reason="pending_short_reply" if result else None)
+    return result
 
 
 def _analyze(interpreter, request):
@@ -39,6 +47,10 @@ def _guard(request, parsed):
         validate_proposed_targets(request, parsed)
         record(request.trace_id, "schema_validation", "ok")
         safe, reason = inspect_output(parsed)
+        duplicate = suppress_duplicate(request, safe)
+        if duplicate is not None:
+            safe = duplicate
+            reason = "duplicate_pending_proposal"
     except Exception:
         record(request.trace_id, "output_guard", "error")
         raise
@@ -60,6 +72,13 @@ class LangGraphDialogueRunner:
         self.interpreter = interpreter
         builder = StateGraph(DialogueState)
 
+        def state_router(state: DialogueState) -> dict:
+            parsed = _state_route(state["request"])
+            return {"parsed": parsed} if parsed is not None else {}
+
+        def after_state_router(state: DialogueState) -> str:
+            return "output_guard" if "parsed" in state else "analyze"
+
         def analyze(state: DialogueState) -> dict:
             return {"parsed": _analyze(interpreter, state["request"])}
 
@@ -72,12 +91,15 @@ class LangGraphDialogueRunner:
         def present(state: DialogueState) -> dict:
             return {"response": _response(state["request"], state["parsed"])}
 
+        builder.add_node("state_router", state_router)
         builder.add_node("analyze", analyze)
         builder.add_node("output_guard", guard)
         for name in ("ask", "propose", "no_change"):
             builder.add_node(name, present)
             builder.add_edge(name, END)
-        builder.add_edge(START, "analyze")
+        builder.add_edge(START, "state_router")
+        builder.add_conditional_edges("state_router", after_state_router,
+                                      {"output_guard": "output_guard", "analyze": "analyze"})
         builder.add_edge("analyze", "output_guard")
         builder.add_conditional_edges("output_guard", route,
                                       {"ask": "ask", "propose": "propose", "no_change": "no_change"})
@@ -95,4 +117,7 @@ class BasicDialogueRunner:
 
     def run(self, request: DialogueRequest) -> DialogueResponse:
         request = traced_request(request)
-        return _response(request, _guard(request, _analyze(self.interpreter, request)))
+        parsed = _state_route(request)
+        if parsed is None:
+            parsed = _analyze(self.interpreter, request)
+        return _response(request, _guard(request, parsed))

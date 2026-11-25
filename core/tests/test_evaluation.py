@@ -58,6 +58,9 @@ def test_offline_cli_writes_report_without_model_or_review(tmp_path, monkeypatch
     report = module.read_report("pilot")
     assert report["draft_pilot_not_gold"]
     assert report["summary"]["cases"] == 16
+    assert report["summary"]["rule_routed_cases"] == 1
+    assert report["summary"]["interpreter_routed_cases"] == 15
+    assert next(r for r in report["cases"] if r["case_id"] == "d11")["route"] == "rule"
     assert report["model"] is None and report["summary"]["input_tokens"] is None
     with pytest.raises(FileExistsError):
         run(data, digest, args)

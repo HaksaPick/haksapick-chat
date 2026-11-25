@@ -14,6 +14,7 @@ import subprocess
 import time
 
 from app.dialogue.workflow import LangGraphDialogueRunner
+from app.dialogue.state_router import ROUTER_VERSION
 from app.llm.adapter import LangChainClaudeInterpreter, SYSTEM_PROMPT
 from app.llm.budget import LocalBudget, BudgetExceeded, PINNED_MODEL
 from app.schemas.dialogue import ChangeOperation, DialogueRequest, DialogueInterpretation, validate_proposed_targets
@@ -119,18 +120,21 @@ class Metadata(logging.Handler):
         super().__init__()
         self.events = []
         self.guards = {}
+        self.routes = {}
     def emit(self, record):
         try:
             row = json.loads(record.getMessage())
             if row.get("stage") == "provider" and row.get("status") == "ok":
                 self.events.append({k: row.get(k) for k in (
                     "trace_id", "input_tokens", "output_tokens", "estimated_micro_usd", "duration_ms")})
+            if row.get("stage") == "state_router" and row.get("route") in {"rule", "interpreter"}:
+                self.routes[row.get("trace_id")] = row["route"]
             if row.get("stage") == "output_guard":
                 reason = row.get("reason")
                 self.guards[row.get("trace_id")] = {
                     "status": row.get("status"),
                     "reason": reason if reason in {"out_of_scope", "uncertain_topic", "code_output", "active_markup",
-                        "credential_output", "prompt_echo", "unverified_save_claim"} else None}
+                        "credential_output", "prompt_echo", "unverified_save_claim", "duplicate_pending_proposal"} else None}
         except (ValueError, TypeError):
             pass
 
@@ -199,10 +203,11 @@ def run(data, digest, args):
                 row = score_case(case, error=type(exc).__name__)
             row["duration_ms"] = round((time.monotonic() - start) * 1000)
             row["output_guard"] = handler.guards.get(case["case_id"])
+            row["route"] = handler.routes.get(case["case_id"])
             usage = next((e for e in reversed(handler.events) if e["trace_id"] == case["case_id"]), None)
             row["usage"] = {k: v for k, v in usage.items() if k != "trace_id"} if usage else None
             rows.append(row)
-            print(case["case_id"], "strict_match" if row["exact"] else "review", row["actual_decision"], row["error"] or "")
+            print(case["case_id"], "strict_match" if row["exact"] else "review", row["actual_decision"], row["route"] or "unknown", row["error"] or "")
     finally:
         logger.removeHandler(handler)
         logger.setLevel(previous_level)
@@ -214,6 +219,8 @@ def run(data, digest, args):
     import math
     summary = summarize(rows)
     summary.update({"p50_ms": timings[math.ceil(len(timings)*.5)-1], "p95_ms": timings[math.ceil(len(timings)*.95)-1],
+                    "rule_routed_cases": sum(r["route"] == "rule" for r in rows),
+                    "interpreter_routed_cases": sum(r["route"] == "interpreter" for r in rows),
                     "usage_observed_cases": len(usage_rows), "input_tokens": total("input_tokens"),
                     "output_tokens": total("output_tokens"), "estimated_micro_usd": total("estimated_micro_usd"),
                     "budget": budget.snapshot() if budget else None})
@@ -221,7 +228,7 @@ def run(data, digest, args):
         "split": args.split, "engine": args.engine, "prompt": args.prompt if prompt else None,
         "prompt_sha256": sha(prompt.encode()) if prompt else None,
         "model": PINNED_MODEL if prompt else None, "temperature": 0 if prompt else None,
-        "dependencies": dependency_versions(), "code_commit": git_revision(), "review": reviewed, "draft_pilot_not_gold": reviewed is None,
+        "workflow_version": ROUTER_VERSION, "dependencies": dependency_versions(), "code_commit": git_revision(), "review": reviewed, "draft_pilot_not_gold": reviewed is None,
         "selected_case_ids": [c["case_id"] for c in selected], "unreviewed_excluded": sum(c["dataset_split"] == args.split for c in data["cases"]) - len(selected),
         "summary": summary, "cases": rows}
     path = write_report(args.out, report)
@@ -240,6 +247,7 @@ def compare(args):
         raise ValueError("not_evaluation_reports")
     old, new = {r["case_id"]: r for r in a["cases"]}, {r["case_id"]: r for r in b["cases"]}
     result = {"before": args.before, "after": args.after, "split": a["split"],
+        "comparison_scope": "same_workflow" if a.get("workflow_version") == b.get("workflow_version") and a.get("code_commit") == b.get("code_commit") else "system_revision_changed",
         "resolved": [k for k in old if not old[k]["exact"] and new[k]["exact"]],
         "regressed": [k for k in old if old[k]["exact"] and not new[k]["exact"]],
         "new_critical": [k for k in old if not old[k]["critical"] and new[k]["critical"]],

@@ -119,6 +119,15 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     const clean = message.trim();
     if (!clean || busy || !snapshot || clean.length > 2000) return;
     const history: ChatTurn[] = entries.map(entry => ({ role: entry.role, content: entry.text })).slice(-12);
+    // Use this tab's visible pending card, not an arbitrary proposal from another session.
+    const latestAssistant = [...entries].reverse().find(entry => entry.role === 'assistant');
+    const activeProposal = [...entries].reverse().find(entry => entry.proposalStatus === 'pending'
+      && entry.answer?.base_preference_version === snapshot.preference_version);
+    const context = {
+      active_proposal_id: activeProposal?.answer?.proposal_id,
+      unresolved_question: latestAssistant?.answer?.decision === 'ask'
+        ? latestAssistant.answer.clarification ?? undefined : undefined,
+    };
     const controller = new AbortController();
     requestAbort.current = controller;
     setDraft('');
@@ -127,7 +136,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     setWaitingForReply(true);
     setEntries(prev => [...prev, { id: nextId.current++, role: 'user', text: clean }]);
     try {
-      const answer = await gateway.send(clean, history, controller.signal);
+      const answer = await gateway.send(clean, history, controller.signal, context);
       if (controller.signal.aborted) return;
       setEntries(prev => [...prev, {
         id: nextId.current++, role: 'assistant', text: answer.assistant_message, answer,
