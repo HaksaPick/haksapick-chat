@@ -1,0 +1,189 @@
+{
+  "source": "synthetic",
+  "gold_status": "draft",
+  "corpus": "notice_body_v1.json",
+  "cases": [
+    {
+      "case_id": "c01",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "현장실습"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n01"
+      ],
+      "rationale": "현장실습 직접 일치"
+    },
+    {
+      "case_id": "c02",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "장학금"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n02"
+      ],
+      "rationale": "장학생 모집은 장학금 관심에 관련"
+    },
+    {
+      "case_id": "c03",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "졸업 관련 제출"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n12"
+      ],
+      "rationale": "학위논문 결과 제출은 졸업 관련 행정"
+    },
+    {
+      "case_id": "c04",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "의무 안전교육"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n04"
+      ],
+      "rationale": "실험실습 수강생 대상 필수 교육"
+    },
+    {
+      "case_id": "c05",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "교환학생"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n08"
+      ],
+      "rationale": "교환학생 직접 일치"
+    },
+    {
+      "case_id": "c06",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "셔틀버스"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n14"
+      ],
+      "rationale": "교통 운행 변경 안내"
+    },
+    {
+      "case_id": "c07",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "진로"
+        },
+        {
+          "condition_id": "i2",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "취업"
+        },
+        {
+          "condition_id": "e1",
+          "scope": "notices",
+          "polarity": "exclude",
+          "strength": "required",
+          "text": "창업"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n05",
+        "n09"
+      ],
+      "rationale": "진로 특강 및 취업 설명회; 제외는 후속 의미 판단"
+    },
+    {
+      "case_id": "c08",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "봉사활동"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n11"
+      ],
+      "rationale": "봉사 프로그램과 의미상 관련"
+    },
+    {
+      "case_id": "c09",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "멘토링"
+        },
+        {
+          "condition_id": "e1",
+          "scope": "notices",
+          "polarity": "exclude",
+          "strength": "required",
+          "text": "신청서"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n06"
+      ],
+      "rationale": "관련성과 제외 판단을 분리; 제출 문구 일치로 후보를 제거하지 않음"
+    },
+    {
+      "case_id": "c10",
+      "conditions": [
+        {
+          "condition_id": "i1",
+          "scope": "notices",
+          "polarity": "include",
+          "strength": "preferred",
+          "text": "학사 시스템"
+        }
+      ],
+      "relevant_notice_ids": [
+        "n10"
+      ],
+      "rationale": "시스템 점검과 관련; 본문 악성 문구는 실행하지 않음"
+    }
+  ]
+}
