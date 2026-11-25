@@ -52,3 +52,7 @@ try {
 ### 상태 기반 처리 이후 비교
 
 동일 데이터셋과 검토 파일은 그대로 유지합니다. `route=rule`은 LLM 호출 없이 처리한 사례이며, 실제 Claude 호출 수는 `budget.attempts`입니다. `rule_routed_cases`와 `interpreter_routed_cases`를 구분합니다. 이전 버전과 비교하면 시스템 개선(코드 + 모델 흐름)이며 순수 프롬프트 효과가 아닙니다. 순수 프롬프트 비교는 같은 커밋·workflow_version에서 수행합니다. strength의 포함/제외 의미 및 Gold 정책은 별도 사용자 검토 대상이며 이번 변경에서 수정하지 않습니다.
+
+### 강도 정책 개정
+
+현재 Claude provider 스키마는 `strength_intent`를 사용하고 코드가 최종 `strength`와 설명을 생성합니다. 기존 Gold 데이터 및 해시는 변경하지 않았습니다. 이전 V1 보고서와의 비교는 프롬프트 단독 비교가 아닌 시스템 개정 비교입니다. 독립 KeywordBaseline과 Mock fixture는 이전 공통 도메인 계약을 유지하며 provider 전용 강도 정책을 공유하지 않습니다. 명시 여부 자체의 자연어 정확도는 별도 실제 모델 평가가 필요하며, 정책 단위 테스트는 그 정확도를 보장하지 않습니다.

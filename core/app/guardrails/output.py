@@ -7,14 +7,9 @@ from __future__ import annotations
 import os
 import re
 import unicodedata
-from typing import Literal
-
-from app.schemas.dialogue import DialogueInterpretation
-
-
-class ModelInterpretation(DialogueInterpretation):
-    """Internal provider-only schema; never serialized to Backend."""
-    topic: Literal["academic", "out_of_scope", "uncertain"]
+from app.schemas.dialogue import DialogueInterpretation, DialogueRequest
+from app.schemas.model_dialogue import ModelInterpretation
+from app.dialogue.strength_policy import resolve_model_proposal
 
 
 SAFE_MESSAGE = "학사 공지 및 관심 조건 설정을 도와드릴 수 있어요. 관련 관심 분야나 제외 조건을 알려 주세요."
@@ -56,7 +51,7 @@ def _content_reason(value: str) -> str | None:
     return None
 
 
-def inspect_output(value: DialogueInterpretation) -> tuple[DialogueInterpretation, str | None]:
+def inspect_output(value: DialogueInterpretation, request: DialogueRequest) -> tuple[DialogueInterpretation, str | None]:
     # Do not trust the provider's topic label as an authorization or perfect detector.
     if isinstance(value, ModelInterpretation):
         if value.topic == "out_of_scope":
@@ -64,7 +59,7 @@ def inspect_output(value: DialogueInterpretation) -> tuple[DialogueInterpretatio
         if value.topic == "uncertain":
             return DialogueInterpretation(decision="ask", assistant_message=CLARIFY_MESSAGE,
                                           clarification=CLARIFY_MESSAGE), "uncertain_topic"
-        parsed = DialogueInterpretation.model_validate(value.model_dump(exclude={"topic"}))
+        parsed = ModelInterpretation.model_validate(value)
     else:
         parsed = DialogueInterpretation.model_validate(value)
     fields = [parsed.assistant_message, parsed.clarification or ""]
@@ -73,6 +68,12 @@ def inspect_output(value: DialogueInterpretation) -> tuple[DialogueInterpretatio
             fields.extend((op.condition.scope, op.condition.text))
     for field in fields:
         reason = _content_reason(field)
+        if reason:
+            return DialogueInterpretation(decision="no_change", assistant_message=SAFE_MESSAGE), reason
+    if isinstance(parsed, ModelInterpretation):
+        parsed = resolve_model_proposal(request, parsed)
+        # Check the final code-generated text as well as the raw model output.
+        reason = _content_reason(parsed.assistant_message)
         if reason:
             return DialogueInterpretation(decision="no_change", assistant_message=SAFE_MESSAGE), reason
     return parsed, None

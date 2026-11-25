@@ -54,11 +54,11 @@ def test_inspects_clarification_and_condition_text(runner, monkeypatch):
 @pytest.mark.parametrize("runner", RUNNERS)
 def test_topic_is_internal_and_programming_notices_are_allowed(runner):
     bad = ModelInterpretation(topic="out_of_scope", decision="propose", assistant_message="일반 요청",
-        proposed_changes=[{"operation":"add","condition":{"polarity":"include","text":"장학금"}}])
+        proposed_changes=[{"operation":"add","condition":{"polarity":"include","strength_intent":"unspecified","text":"장학금"}}])
     r = runner(Fake(bad)).run(REQ)
     assert r.decision == "no_change" and not r.proposed_changes and "topic" not in r.model_dump()
     good = ModelInterpretation(topic="academic", decision="propose", assistant_message="Python 코딩 교육 공지를 포함할까요?",
-        proposed_changes=[{"operation":"add","condition":{"polarity":"include","text":"Python 프로그래밍·코딩 대회"}}])
+        proposed_changes=[{"operation":"add","condition":{"polarity":"include","strength_intent":"unspecified","text":"Python 프로그래밍·코딩 대회"}}])
     r = runner(Fake(good)).run(REQ)
     assert r.decision == "propose" and len(r.proposed_changes) == 1 and "topic" not in r.model_dump()
     unsure = ModelInterpretation(topic="uncertain", decision="no_change", assistant_message="응답")
