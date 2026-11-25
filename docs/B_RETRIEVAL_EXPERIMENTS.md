@@ -216,3 +216,62 @@ poetry run python -m evaluation.retrieval_claude_run list --split development
 --reviewer local-reviewer --confirm-reviewed --allow-paid --max-calls 8
 --budget-usd 1 --out retrieval-claude-dev-v1.
 모델 호출 및 신규 pytest는 아직 실행하지 않았다.
+
+
+## 9. Claude Query Expansion development v1 결과 및 Holdout 고정
+
+코드 b3de52889301e394d3b1c177150a1cc94e9c9694,
+데이터 SHA256 3d39f9e007e3d867b06068a0d8ca63097334b80843e7d3bfdd2b2c36a2bf6546,
+모델 claude-haiku-4-5-20251001, prompt SHA256
+c0fa3d817d79d7d04b28faa6ae0045ff680becabe704bc6c1607a2516a32e5b3.
+사용자 업로드 retrieval-claude-dev-v1.json: 8/8 생성 성공, 오류 0,
+비교 완료, gold draft, relevance/alias 사람 검토 pending.
+
+| 방식 | Top3 hits/22 | Top5 hits/22 | Top10 hits/22 | 양수 hits/selected | 무관 질의 후보 |
+|---|---:|---:|---:|---:|---:|
+| keyword | 8 | 11 | 14 | 6/6 | 0 |
+| BM25 word | 11 | 13 | 14 | 14/25 | 1 |
+| BM25 bigram | 11 | 13 | 21 | 21/53 | 1 |
+| dictionary word | 11 | 13 | 20 | 20/34 | 1 |
+| dictionary bigram | 14 | 17 | 22 | 22/70 | 1 |
+| TF-IDF word | 11 | 14 | 14 | 14/25 | 1 |
+| TF-IDF bigram | 11 | 14 | 21 | 21/53 | 1 |
+| Claude word | 12 | 15 | 19 | 20/64 | 13 |
+| Claude bigram | 13 | 17 | 22 | 22/99 | 14 |
+
+Claude bigram과 dictionary bigram 모두 recall 100%, precision 각각
+22.2%, 31.4%. Claude는 무관 후보 77개 vs 사전 48개. q01 장학금 질의
+7/21 후보(사전 7/12, 원본 7/7), q06 2/18(사전 2/9), q07 무관
+0/14(사전 0/1). 일반 표현을 포함하는 alias와 문자 중첩이 후보 과다의
+가능한 원인(개별 토큰 기여도는 미실측). q05의 누락은 사전과 Claude
+모두 복구. 모든 비-keyword 순위는 입력 역순에도 동일.
+생성 input 7794/output 854 tokens, 추정 비용 $0.012064,
+보수적 정산 $0.019858, 총 생성 시간 15.656s, 하위 중앙 순위
+p50 1.234s/p95 6.453s. BM25 bigram 검색 p50 .0565ms,
+dictionary .1469ms, Claude .1416ms(생성 제외).
+pytest 전문은 미수신. 실제 공지 발췌 파일럿, 원문/새 코퍼스 일반화 미검증.
+
+### Holdout 검증 계획 고정 (결과 확인 전)
+
+추가 프롬프트/관련어 사전/토큰화 튜닝 없이 현재 9개 방식과 전체 후보
+기준선을 동일 7개 holdout 질의에서 평가한다. 사전 v1, BM25 k1=1.2,
+b=.75, alias weight .7, 최대 8개 alias, 기존 pinned Claude prompt 유지.
+Top3/5/10과 양수 후보 지표를 그대로 보고한다. 우선 비교 정책은
+양수 후보 방식(고정 K는 관련 공지 수가 K를 초과할 수 있어 진단용).
+선정 기준: 관련 공지 누락 최소화 우선, 동등 recall이면 불필요 후보
+최소화, 이후 추가 모델 호출/운영 복잡성/시간. 개발 결과에서는 사전
+bigram 우선 후보이며 Claude를 기본으로 확정하지 않는다. Holdout은
+같은 코퍼스의 다른 질의이지 독립 원문/새 코퍼스 검증이 아님.
+누락 안전성 검증 전 운영에서 0점 공지를 폐기하지 않는다. 우선 검색
+순서 개선 및 기존 전체 처리 fallback을 검토하고 실제 A 데이터 통합
+후 후보 제외 기준을 재검증한다. 결과가 불충분해도 holdout 재튜닝으로
+최종 성능을 포장하지 않는다. 임베딩/Hybrid는 보류 유지.
+
+```powershell
+poetry run python -m evaluation.retrieval_claude_run list --split holdout
+# 리뷰 및 테스트 통과 후 명시적 승인 하에 run --split holdout
+# --review-sha <SHA> --reviewer local-reviewer --confirm-reviewed
+# --allow-paid --max-calls 7 --budget-usd 1 --out retrieval-claude-holdout-v1
+```
+
+이번 커밋은 결과/검증 계획 기록만 한다. 검색 코드 및 운영 설정 불변.
