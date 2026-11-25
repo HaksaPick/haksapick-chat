@@ -131,10 +131,38 @@ r02/r10 relevance_from_matched_include, r05 gpa_scale_unverified,
 r06 reused_relevance_evidence 및 impossible_condition_conflict,
 r08 reused_relevance_evidence 기록. 5건에서 총 6회 보정 기록.
 토큰 27959/5447, 추정 $0.055194, 예약잔액 $0.083153,
-p50 4109ms/p95 8828ms. V1~V5 총 60회 호출, 추정 $0.289086.
+p50 4109ms/p95 8828ms. V1~V5 총 60회 호출, 추정 $0.289076.
 V5의 정보성 공지 kind evidence는 원문 제목을 포함하지만 그것만으로 자격 부재가
 입증되지는 않는다. 12건 사람 의미 검토 및 공통 분석부터의 E2E 검증 미완료.
 모델/프롬프트/정책/데이터 동결 후 holdout 6건에 baseline과 V5를 실행한다.
 동일 dev 튜닝 및 사전 작성된 소규모 합성 holdout이므로 독립 운영 성능 보장 금지.
 holdout 목표 미달 시 결과 그대로 기록하고 후속 개선은 새 독립 사례와 함께 결정.
 이번 변경은 문서만 변경하며, PR 및 전체 Quality Gate는 아직 실행하지 않는다.
+
+
+## Holdout V5 실행 결과 및 마일스톤 종료 판단
+코드 c244daa6c6cfc903a9dabe25f2a038c95e505719 (V5 동결 후 문서 변경만),
+데이터 SHA256 87f68f3112e8fd1aee9bf707bb5de4799b09bcabd012e34f7b13020dae96718e,
+Claude prompt 3d4c3806d35462a78457039e41e27de17b46a6751a2ccbe5cb477149f426c3fd,
+claude-haiku-4-5-20251001. 두 결과의 코드/데이터/정답 일치 확인.
+Baseline: strict 2/6, relevance recall 3/5, precision 3/3, 자격 5/6,
+분류 3/6, 조건 3/7, 추천 recall 0/1, precision N/A(추천 0건), 오류 0.
+V5: strict 6/6, relevance recall/precision 5/5, 자격/분류/제외/충돌 6/6,
+조건 7/7, 추천 recall/precision 1/1, 오류 0, 중대 후보 0.
+r13 졸업 제출 의미 인식 및 심사 여부 unknown, r14 휴학생 불가,
+r15 통학 교통 의미 인식 및 필수 포함 비독점, r16 무관(근거 재사용),
+r17 출처 누락 review, r18 날짜만 있는 당일 마감 review.
+토큰 13967/2740, 추정 $0.027667, 예약잔액 $0.041634,
+p50 3984ms/p95 9594ms. baseline 비용 0.
+최종 dev+holdout strict baseline 8/18(44.4%), V5 17/18(94.4%).
+관련성 recall baseline 11/16, V5 16/16; 자격 16/18 vs 18/18;
+조건 11/22 vs 22/22; 추천 recall 2/6 vs 5/6.
+추천 평가 유료 호출 V1~V5 dev 및 V5 holdout 총 66회,
+추정 비용 $0.316743 (최종 V5 dev+holdout $0.082861).
+두 split의 자동 평가 제안 목표 충족. V5 동결 유지, r08 선호 제외 충돌
+오판 잔여 이슈로 관리. 추가 dev 튜닝 없이 파이프라인 통합으로 진행.
+단, holdout 6건 중 추천 정답은 1건, 독립 블라인드 아님. 고정 공통 분석
+fixture 사용, 사람 의미 검토 상태는 18건 pending. 운영 일반화/의미 안전성,
+실제 공통 분석부터 추천 E2E, 대량 조건, 실패 격리, 실제 사용자 데이터
+처리 계약 검증은 후속 단계. 자동 평가 결과만으로 운영 품질 통과 선언 금지.
+통합 PR에서 전체 Quality Gate 확인 예정. 이 문서 커밋은 평가 코드를 변경하지 않는다.
