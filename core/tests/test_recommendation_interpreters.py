@@ -146,3 +146,24 @@ def test_extended_budget_reserve_and_settle():
     assert budget.snapshot()["reserved_micro_usd"] == 440960
     budget.settle(1000, 4000, max_output_tokens=8192)
     assert budget.snapshot()["reserved_micro_usd"] == 22000
+
+
+@pytest.mark.parametrize("change,reason", [
+    ({"PRIVATE_FIELD": "PRIVATE_VALUE"}, "schema_validation_failed"),
+    ({"eligibility": "eligible"}, "schema_validation_failed"),
+    ({"profile_fields": ["completed_credits"]}, "missing_profile_fact"),
+    ({"eligibility_evidence": [{"field": "content", "quote": "지원 대상: 3학년 이상 재학생"}]},
+     "eligibility_requirement_evidence_required"),
+])
+def test_safe_contract_diagnostics(provider, caplog, change, reason):
+    adapter, state, _ = provider
+    state.output.update(change)
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+            adapter.interpret(inputs())
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e.get("reason") == reason for e in events)
+    assert "PRIVATE_FIELD" not in caplog.text and "PRIVATE_VALUE" not in caplog.text
+    if "PRIVATE_FIELD" in change:
+        assert any(e.get("schema_errors") == [{"field": "other", "type": "extra_forbidden"}]
+                   for e in events)

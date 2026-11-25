@@ -21,6 +21,7 @@ from app.notice.recommendation import apply_policy, validate_request, Recommenda
 from app.notice.recommendation_baseline import LexicalRecommendationInterpreter
 from app.notice.recommendation_claude import (
     LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter, PROMPT_SHA256,
+    SCHEMA_FIELDS, SCHEMA_TYPES, GROUNDING_CODES,
 )
 from app.schemas.notice import NoticeInput, NoticeInterpretation
 from app.schemas.recommendation import RecommendationInput
@@ -117,6 +118,7 @@ class UsageCapture(logging.Handler):
         super().__init__()
         self.events = []
         self.diagnostics = []
+        self.schema_errors = []
 
     def emit(self, event):
         try:
@@ -129,8 +131,15 @@ class UsageCapture(logging.Handler):
         elif stage in {"recommendation_provider", "recommendation_parse"} and status in {"blocked", "error"}:
             reason = data.get("reason")
             if reason in {"budget_reservation_failed", "provider_failed", "unexpected_stop_reason",
-                          "invalid_tool_call", "invalid_tool_arguments", "contract_validation_failed"}:
+                          "invalid_tool_call", "invalid_tool_arguments", "schema_validation_failed",
+                          "grounding_validation_failed"} | GROUNDING_CODES:
                 self.diagnostics.append(reason)
+            for item in data.get("schema_errors") or []:
+                if (isinstance(item, dict) and isinstance(item.get("field"), str)
+                        and isinstance(item.get("type"), str)
+                        and item["field"] in SCHEMA_FIELDS | {"other"}
+                        and item["type"] in SCHEMA_TYPES | {"other"}):
+                    self.schema_errors.append({"field": item["field"], "type": item["type"]})
 
 
 def evaluate(cases, interpreter, progress=None):
@@ -144,6 +153,7 @@ def evaluate(cases, interpreter, progress=None):
         for i, case in enumerate(cases, 1):
             handler.events.clear()
             handler.diagnostics.clear()
+            handler.schema_errors.clear()
             if progress:
                 progress(i, len(cases), case["case_id"])
             started = time.monotonic()
@@ -157,7 +167,7 @@ def evaluate(cases, interpreter, progress=None):
                        "condition_hits": 0, "critical_candidates": [], "expected": case["expected"]}
             row.update(case_id=case["case_id"], duration_ms=round((time.monotonic()-started)*1000),
                        usage=handler.events[0] if len(handler.events) == 1 else None,
-                       diagnostics=list(handler.diagnostics))
+                       diagnostics=list(handler.diagnostics), schema_errors=handler.schema_errors[:20])
             rows.append(row)
     finally:
         logger.removeHandler(handler)

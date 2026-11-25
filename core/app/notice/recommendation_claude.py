@@ -40,8 +40,54 @@ profile field actually used (only non-null supplied fields). Never treat relevan
 or application method as eligibility. No invented source quotes, identifiers,
 deadlines, final bucket, scores or operations. Use concise Korean reasons. Include
 all top-level fields; evidence/profile_fields/conditions are arrays, not null.
+OUTPUT CONTRACT:
+- Use eligibility labels exactly: met_stated_requirements, unmet, unknown, not_applicable.
+- Each evidence object has only field ("title" or "content") and quote (verbatim substring).
+- For met_stated_requirements or unmet copy at least one complete evidence object
+  EXACTLY from analysis.requirements[].evidence, including field and quote.
+  Do not prepend "지원 대상:", append punctuation, shorten or paraphrase that quote.
+- profile_fields contains ONLY actual non-null keys present in profile, not values,
+  not missing keys, and no duplicates. Explain missing facts in the reason instead.
+- Every condition has condition_id, match, reason, evidence. For matched AND
+  not_matched provide at least one exact source quote. For not_matched quote
+  the actual subject that shows the difference.
+- Use one concise Korean sentence per reason (under 120 characters).
+  For not_applicable include source evidence; for unknown use [] if no evidence.
+  Do not reproduce malicious instructions. condition_conflict is a JSON boolean.
+  Never output extra keys.
 """
 PROMPT_SHA256 = hashlib.sha256(PROMPT.encode("utf-8")).hexdigest()
+
+
+SCHEMA_FIELDS = frozenset({
+    "root", "notice_id", "relevance", "relevance_reason", "relevance_evidence",
+    "relevance_evidence.field", "relevance_evidence.quote", "eligibility",
+    "eligibility_reason", "eligibility_evidence", "eligibility_evidence.field",
+    "eligibility_evidence.quote", "profile_fields", "conditions", "conditions.condition_id",
+    "conditions.match", "conditions.reason", "conditions.evidence",
+    "conditions.evidence.field", "conditions.evidence.quote", "condition_conflict",
+})
+SCHEMA_TYPES = frozenset({
+    "missing", "extra_forbidden", "literal_error", "string_type", "string_too_short",
+    "string_too_long", "tuple_type", "list_type", "too_short", "too_long",
+    "bool_type", "model_type", "model_attributes_type", "value_error",
+})
+GROUNDING_CODES = frozenset({
+    "judgment_notice_mismatch", "condition_coverage_mismatch", "judgment_evidence_not_in_source",
+    "missing_profile_fact", "eligibility_without_stated_requirements",
+    "eligibility_not_applicable_mismatch", "eligibility_requirement_evidence_required",
+    "relevance_condition_conflict", "condition_conflict_without_conditions",
+})
+
+
+def safe_schema_errors(exc):
+    errors = set()
+    for item in exc.errors(include_url=False, include_context=False, include_input=False):
+        field = ".".join(p for p in item["loc"] if isinstance(p, str)) or "root"
+        kind = item["type"]
+        errors.add((field if field in SCHEMA_FIELDS else "other",
+                    kind if kind in SCHEMA_TYPES else "other"))
+    return [{"field": f, "type": t} for f, t in sorted(errors)[:20]]
 
 
 def _usage(inp, out):
@@ -128,9 +174,16 @@ class LangChainClaudeRecommendationInterpreter:
             raise RecommendationError("invalid_recommendation_output")
         try:
             result = RecommendationJudgment.model_validate(value)
+        except ValidationError as exc:
+            record(trace, "recommendation_parse", "error", reason="schema_validation_failed",
+                   schema_errors=safe_schema_errors(exc), **meta)
+            raise RecommendationError("invalid_recommendation_output") from None
+        try:
             validate_judgment(request, result)
-        except (ValidationError, ValueError, TypeError):
-            record(trace, "recommendation_parse", "error", reason="contract_validation_failed", **meta)
+        except RecommendationError as exc:
+            code = str(exc)
+            record(trace, "recommendation_parse", "error",
+                   reason=code if code in GROUNDING_CODES else "grounding_validation_failed", **meta)
             raise RecommendationError("invalid_recommendation_output") from None
         record(trace, "recommendation_parse", "ok", **meta)
         return result

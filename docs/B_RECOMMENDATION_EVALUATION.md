@@ -30,3 +30,23 @@ poetry run python -m evaluation.recommendation_run list --split development
 evaluation/results에 저장. 자동 재호출·CI 유료 실행 없음.
 마일스톤 완료 전 feat 브랜치에 기능별 커밋을 누적하고 관련 로컬 테스트를
 실행한다. 전체 Quality Gate는 통합 PR에서 검증하고 기존 정책은 수정하지 않는다.
+
+
+## Development V1 실행 결과 및 V2 변경
+코드 b3cd4b22e479f958e5ea7555263a409e2097e7ec, 데이터 SHA256
+87f68f3112e8fd1aee9bf707bb5de4799b09bcabd012e34f7b13020dae96718e.
+Baseline: strict 6/12, relevance recall 8/11, eligibility 11/12, bucket 8/12,
+조건 8/15, 추천 recall 2/5, 오류 0.
+Claude Haiku: prompt d6eaf77331c8e7b656e6670033e6514f4dc088a9923ffb0c0898ca8f043a27ff.
+strict 4/12, relevance recall 4/11, eligibility/bucket 4/12,
+조건 5/15, 추천 recall 1/5, 오류 8. 유효 4건 r02/r03/r07/r10은 strict 일치.
+실패 r01/r04/r05/r06/r08/r09/r11/r12는 모두 contract_validation_failed.
+12회 사용량 기록 25196/6783 tokens, 추정 $0.059111, 예약잔액 $0.084307,
+p50 4750ms, p95 10281ms. 중대 후보 0은 실패 8건의 안전성을 증명하지 않는다.
+실패의 정확한 하위 원인은 V1의 진단 부족 때문에 확정 불가.
+
+V2: 검증 완화 없이 안전한 schema field/type 및 grounding code를 분리한다.
+정확한 공통 근거 객체 복사, 허용 프로필 키·열거값·배열·간결한 이유를 명시한다.
+필수 포함 unknown이 제외 ambiguous로 표시되는 버그를 분리한다.
+동일 데이터·모델·평가 기준 유지. baseline 정책 변경 반영 재실행 필요.
+사람 의미 검토 및 end-to-end 평가 미완료.
