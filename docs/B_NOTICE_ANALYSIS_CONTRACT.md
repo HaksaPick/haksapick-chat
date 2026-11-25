@@ -104,3 +104,12 @@ v5는 프롬프트 예시와 JSON Schema 필드 설명을 보강하되 도메인
 원문 인용 검증, 호출 한도, 실패 정책을 변경하지 않는다. specified의 필수 필드가
 누락된 경우 해당 필드의 required_for_specified 진단을 추가하며, 코드에서 생성한
 고정 플래그만 확인하고 예외 문맥이나 원시 모델 응답을 기록하지 않는다.
+
+
+## 정보 미확인과 해당 없음 상태
+
+application 및 unknown 유형에서 eligibility_kind와 deadline.kind는 not_applicable일 수
+없다. 모집 공지의 자격 미명시와 불완전/미명시 마감은 각각 unknown이며,
+정보가 적용되지 않는 안내성 공지와 구별한다. 기존 도메인 검증은 유지한다.
+v6은 위반된 필드 경로와 not_applicable_for_notice_kind를 추가로 기록하며
+고정된 코드 생성 플래그만 읽고 원시 응답이나 예외 문맥은 기록하지 않는다.
