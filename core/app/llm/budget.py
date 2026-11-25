@@ -10,6 +10,13 @@ PINNED_MODEL = "claude-haiku-4-5-20251001"
 # No tools, cache or thinking explicitly enabled; reserve before each attempted inference.
 RESERVE_MICRO_USD = 405120
 MAX_OUTPUT_TOKENS = 1024
+MAX_RECOMMENDATION_OUTPUT_TOKENS = 8192
+
+
+def reservation_for(max_output_tokens):
+    if type(max_output_tokens) is not int or not 1 <= max_output_tokens <= MAX_RECOMMENDATION_OUTPUT_TOKENS:
+        raise ValueError("invalid_output_token_limit")
+    return 400_000 + max_output_tokens * 5
 
 
 class BudgetExceeded(RuntimeError):
@@ -36,21 +43,23 @@ class LocalBudget:
         except (ValueError, OverflowError, InvalidOperation):
             raise ValueError("invalid_local_budget") from None
 
-    def reserve(self):
+    def reserve(self, *, max_output_tokens=MAX_OUTPUT_TOKENS):
+        reservation = reservation_for(max_output_tokens)
         with self.lock:
-            if self.calls >= self.max_calls or self.reserved + RESERVE_MICRO_USD > self.limit:
+            if self.calls >= self.max_calls or self.reserved + reservation > self.limit:
                 raise BudgetExceeded("local_session_budget")
             self.calls += 1
-            self.reserved += RESERVE_MICRO_USD
+            self.reserved += reservation
 
-    def settle(self, input_tokens, output_tokens):
+    def settle(self, input_tokens, output_tokens, *, max_output_tokens=MAX_OUTPUT_TOKENS):
+        reservation = reservation_for(max_output_tokens)
         # Missing/invalid usage or failed request keeps the full reservation.
         if type(input_tokens) is not int or type(output_tokens) is not int:
             return
-        if not 0 <= input_tokens <= 200_000 or not 0 <= output_tokens <= MAX_OUTPUT_TOKENS:
+        if not 0 <= input_tokens <= 200_000 or not 0 <= output_tokens <= max_output_tokens:
             return
         with self.lock:
-            self.reserved -= RESERVE_MICRO_USD - (input_tokens * 2 + output_tokens * 5)
+            self.reserved -= reservation - (input_tokens * 2 + output_tokens * 5)
 
     def snapshot(self):
         with self.lock:

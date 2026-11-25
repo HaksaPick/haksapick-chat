@@ -1,0 +1,148 @@
+import json
+import sys
+from contextlib import nullcontext
+from types import SimpleNamespace as NS
+
+import pytest
+
+from app.llm.budget import LocalBudget, MAX_RECOMMENDATION_OUTPUT_TOKENS, reservation_for
+from app.notice.recommendation import apply_policy, RecommendationError
+from app.notice.recommendation_baseline import LexicalRecommendationInterpreter
+from app.notice.recommendation_claude import (
+    LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter,
+    TOOL_NAME, DATA_PREFIX, PROMPT,
+)
+from app.schemas.recommendation import RecommendationJudgment
+from test_recommendation_policy import inputs, judgment, NOW
+
+
+def test_lexical_baseline_simple_requirements():
+    req = inputs()
+    j = LexicalRecommendationInterpreter().interpret(req)
+    assert j.relevance == "medium"
+    assert j.eligibility == "met_stated_requirements"
+    assert apply_policy(req, j, NOW).primary_bucket == "recommend"
+
+
+def test_baseline_never_hard_excludes_on_title():
+    req = inputs([{"condition_id": "e", "polarity": "exclude", "strength": "required",
+                   "text": "현장실습"}])
+    j = LexicalRecommendationInterpreter().interpret(req)
+    assert j.conditions[1].match == "unknown"
+    assert apply_policy(req, j, NOW).primary_bucket == "review"
+
+
+def test_baseline_missing_profile_and_nonmatch_unknown():
+    req = inputs()
+    prefs = req.confirmed_preferences.model_copy(update={"conditions": [
+        req.confirmed_preferences.conditions[0].model_copy(update={"text": "인턴십"})]})
+    req = req.model_copy(update={"confirmed_preferences": prefs,
+                                "academic_profile": req.academic_profile.model_copy(update={"year": None})})
+    j = LexicalRecommendationInterpreter().interpret(req)
+    assert j.relevance == j.eligibility == "unknown"
+    assert apply_policy(req, j, NOW).primary_bucket == "review"
+
+
+@pytest.fixture(params=[LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter])
+def provider(request, monkeypatch):
+    state = NS(output=judgment().model_dump(mode="json"), stop="tool_use",
+               name=TOOL_NAME, count=1, invoked=0, messages=None, kwargs={}, fail=False, trace=[])
+    def tracing_context(**kwargs):
+        state.trace.append(kwargs)
+        return nullcontext()
+    monkeypatch.setitem(sys.modules, "langsmith", NS(tracing_context=tracing_context))
+    def response():
+        state.invoked += 1
+        if state.fail:
+            raise RuntimeError("PRIVATE_SYNTHETIC_VALUE")
+        return state.output
+    class FakeLC:
+        def __init__(self, **kwargs):
+            state.kwargs = kwargs
+        def with_structured_output(self, schema, **kwargs):
+            assert schema is RecommendationJudgment and kwargs == {"include_raw": True}
+            return self
+        def invoke(self, messages):
+            state.messages = messages
+            output = response()
+            return {"raw": NS(tool_calls=[{"name": state.name, "args": output}] * state.count,
+                              invalid_tool_calls=[], response_metadata={"stop_reason": state.stop},
+                              usage_metadata={"input_tokens": 100, "output_tokens": 50}),
+                    "parsed": None}
+    class FakeSDK:
+        def __init__(self, **kwargs):
+            state.kwargs = kwargs
+            self.messages = NS(create=self.create)
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def create(self, **kwargs):
+            state.kwargs.update(kwargs)
+            state.messages = [("system", kwargs["system"]), ("human", kwargs["messages"][0]["content"])]
+            assert kwargs["tools"][0]["input_schema"] == RecommendationJudgment.model_json_schema()
+            assert kwargs["tool_choice"]["disable_parallel_tool_use"] is True
+            output = response()
+            return NS(content=[NS(type="tool_use", name=state.name, input=output)] * state.count,
+                      stop_reason=state.stop, usage=NS(input_tokens=100, output_tokens=50))
+    monkeypatch.setitem(sys.modules, "langchain_anthropic", NS(ChatAnthropic=FakeLC))
+    monkeypatch.setitem(sys.modules, "anthropic", NS(Anthropic=FakeSDK))
+    budget = LocalBudget(1, 1_000_000)
+    return request.param(budget=budget), state, budget
+
+
+def test_provider_contract_and_budget(provider):
+    adapter, state, budget = provider
+    req = inputs()
+    result = adapter.interpret(req)
+    assert apply_policy(req, result, NOW).primary_bucket == "recommend"
+    assert state.messages[0] == ("system", PROMPT)
+    context = json.loads(state.messages[1][1][len(DATA_PREFIX):])
+    assert set(context) == {"notice", "analysis", "conditions", "profile"}
+    assert set(context["notice"]) == {"notice_id", "title", "content"}
+    assert context["profile"] == {"year": 4, "enrollment_status": "enrolled"}
+    assert state.trace == [{"enabled": False}]
+    assert state.kwargs["max_retries"] == 0
+    assert state.kwargs["max_tokens"] == MAX_RECOMMENDATION_OUTPUT_TOKENS
+    assert budget.snapshot()["reserved_micro_usd"] == 450
+    with pytest.raises(RecommendationError, match="recommendation_budget_blocked"):
+        adapter.interpret(req)
+    assert state.invoked == 1
+
+
+@pytest.mark.parametrize("field,value", [
+    ("stop", "max_tokens"), ("count", 0), ("count", 2), ("name", "delete_preferences"),
+])
+def test_invalid_provider_output_fails_closed(provider, field, value):
+    adapter, state, _ = provider
+    setattr(state, field, value)
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+@pytest.mark.parametrize("change", [
+    {"notice_id": "other"}, {"conditions": []}, {"primary_bucket": "recommend"},
+    {"profile_fields": ["completed_credits"]},
+])
+def test_semantic_contract_rejected(provider, change):
+    adapter, state, _ = provider
+    state.output.update(change)
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_failed_provider_keeps_reservation_without_payload(provider, caplog):
+    adapter, state, budget = provider
+    state.fail = True
+    with pytest.raises(RecommendationError, match="recommendation_provider_failed"):
+        adapter.interpret(inputs())
+    assert budget.snapshot()["reserved_micro_usd"] == reservation_for(MAX_RECOMMENDATION_OUTPUT_TOKENS)
+    assert "PRIVATE_SYNTHETIC_VALUE" not in caplog.text
+
+
+def test_extended_budget_reserve_and_settle():
+    budget = LocalBudget(2, 1_000_000)
+    budget.reserve(max_output_tokens=8192)
+    assert budget.snapshot()["reserved_micro_usd"] == 440960
+    budget.settle(1000, 4000, max_output_tokens=8192)
+    assert budget.snapshot()["reserved_micro_usd"] == 22000
