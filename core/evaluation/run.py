@@ -15,6 +15,7 @@ import time
 
 from app.dialogue.workflow import LangGraphDialogueRunner
 from app.dialogue.state_router import ROUTER_VERSION
+from app.dialogue.strength_policy import POLICY_VERSION
 from app.llm.adapter import LangChainClaudeInterpreter, SYSTEM_PROMPT
 from app.llm.budget import LocalBudget, BudgetExceeded, PINNED_MODEL
 from app.schemas.dialogue import ChangeOperation, DialogueRequest, DialogueInterpretation, validate_proposed_targets
@@ -228,7 +229,7 @@ def run(data, digest, args):
         "split": args.split, "engine": args.engine, "prompt": args.prompt if prompt else None,
         "prompt_sha256": sha(prompt.encode()) if prompt else None,
         "model": PINNED_MODEL if prompt else None, "temperature": 0 if prompt else None,
-        "workflow_version": ROUTER_VERSION, "dependencies": dependency_versions(), "code_commit": git_revision(), "review": reviewed, "draft_pilot_not_gold": reviewed is None,
+        "workflow_version": ROUTER_VERSION + "+" + POLICY_VERSION, "dependencies": dependency_versions(), "code_commit": git_revision(), "review": reviewed, "draft_pilot_not_gold": reviewed is None,
         "selected_case_ids": [c["case_id"] for c in selected], "unreviewed_excluded": sum(c["dataset_split"] == args.split for c in data["cases"]) - len(selected),
         "summary": summary, "cases": rows}
     path = write_report(args.out, report)

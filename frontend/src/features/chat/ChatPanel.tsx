@@ -15,6 +15,10 @@ type Entry = {
 const PROMPTS = [
   '현장실습 모집 공지를 알려줘', '장학금 소식에 관심 있어', '인턴·취업 프로그램을 추천해줘',
 ];
+function strengthLabel(condition: { polarity: 'include' | 'exclude'; strength: 'preferred' | 'required' }): string {
+  if (condition.polarity === 'include') return condition.strength === 'required' ? '꼭 알려주기' : '우선 추천';
+  return condition.strength === 'required' ? '추천 제외' : '가급적 제외';
+}
 function describeChange(change: ChangeOperation, current: ConfirmedSnapshot | null): string {
   if (change.operation === 'add') return '조건 추가';
   if (change.operation === 'update') return '조건 수정';
@@ -42,7 +46,7 @@ function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel, onEdi
             {change.condition ? (
               <div className="hpc-proposal-detail">
                 <strong>{change.condition.text}</strong>
-                <span>{change.condition.polarity === 'include' ? '포함' : '제외'} · {change.condition.strength === 'required' ? '필수' : '선호'} · {change.condition.scope}</span>
+                <span>{change.condition.polarity === 'include' ? '포함' : '제외'} · {strengthLabel(change.condition)} · {change.condition.scope}</span>
               </div>
             ) : <span className="hpc-proposal-detail">확정 조건에서 제외 요청</span>}
           </li>
@@ -271,7 +275,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
                   {snapshot.conditions.map(c =>
                     <li key={c.condition_id}>
                       <span className={'hpc-chip hpc-chip-' + c.polarity}>{c.polarity === 'include' ? '포함' : '제외'}</span>
-                      <div><strong>{c.text}</strong><small>{c.strength === 'required' ? '필수' : '선호'} · {c.scope}</small></div>
+                      <div><strong>{c.text}</strong><small>{strengthLabel(c)} · {c.scope}</small></div>
                     </li>)}
                 </ul> : <div className="hpc-zero-state">
                   <MessageSquareText size={22} aria-hidden="true"/>

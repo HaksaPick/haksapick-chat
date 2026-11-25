@@ -46,7 +46,7 @@ def _guard(request, parsed):
     try:
         validate_proposed_targets(request, parsed)
         record(request.trace_id, "schema_validation", "ok")
-        safe, reason = inspect_output(parsed)
+        safe, reason = inspect_output(parsed, request)
         duplicate = suppress_duplicate(request, safe)
         if duplicate is not None:
             safe = duplicate
