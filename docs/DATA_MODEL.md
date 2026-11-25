@@ -245,3 +245,10 @@ A 파트 크롤러의 구현·DB 구조는 여기서 건드리지 않는다. B�
 ### 강도 정책 보완
 
 저장 및 Backend 계약의 `strength` 값은 기존 `preferred | required`로 유지한다. 실제 Claude 출력 전용 `strength_intent`는 저장하지 않으며 Core에서 명시값/기본값/기존 강도 유지 정책을 적용해 기존 계약으로 변환한다. 기존 확정 조건의 일괄 마이그레이션은 하지 않는다.
+
+### A 실제 소스의 공지 필드 확인 (2026-11-26)
+
+A의 schema_pg.sql 및 crawler.py를 기준으로 notice_id/site_id/title/body/url/
+posted_at/content_hash를 B 내부 입력으로 매핑한다. 구체 매핑과 날짜/첨부/
+사용자 ID 불일치 등 제한은 [팀 연동 확인](B_TEAM_INTEGRATION.md) 참조.
+실제 배포 DB 및 샘플 행은 아직 미확인. 팀 DB 변경이나 계약 확정 없음.
