@@ -41,6 +41,8 @@ jobs:
             poetry run pytest tests
             # Offline draft diagnostic only: no Claude key, no quality threshold.
             poetry run python -m evaluation.run run --engine baseline --draft --out ci-pilot
+            poetry run python -m evaluation.notice_run run --engine baseline --split development --out ci-notice-dev-v2
+            poetry run python -m evaluation.notice_run run --engine baseline --split holdout --out ci-notice-holdout-v2
           else
             echo "Core source not added yet. No Core tests were run."
           fi

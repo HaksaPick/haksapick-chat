@@ -115,3 +115,36 @@ def test_context_byte_limit_before_interpreter():
     with pytest.raises(NoticeAnalysisError, match="notice_context_limit"):
         analyze_notice(sample(content="\x00" * 30000), fake)
     assert fake.calls == 0
+
+
+@pytest.mark.parametrize("clock,expected", [("18시", "18:00"), ("18시 30분", "18:30"), ("18:30", "18:30")])
+def test_explicit_local_clock_preserved(clock, expected):
+    raw = "2026년 11월 30일 " + clock
+    n = sample(content=sample().content.replace("2026년 11월 30일.", raw + "까지."))
+    value = output(deadline={"kind": "specified", "date": "2026-11-30", "local_time": expected,
+        "raw_text": raw, "evidence": [evidence(raw)]})
+    assert analyze_notice(n, Fake(value)).interpretation.deadline.local_time == expected
+
+
+@pytest.mark.parametrize("clock,raw_suffix,claimed,code", [
+    ("18시", "", None, "deadline_time_not_supported"),
+    ("18시", " 18시", "19:00", "deadline_time_not_supported"),
+    ("25시", " 25시", "23:00", "invalid_source_time"),
+    ("오후 6시", " 오후 6시", None, "deadline_time_ambiguous"),
+    ("18:30 KST", " 18:30", "18:30", "deadline_time_ambiguous"),
+    ("18시~20시", " 18시", "18:00", "deadline_time_ambiguous"),
+    ("18시 30분", " 18시", "18:00", "deadline_time_not_supported"),
+])
+def test_clock_unsupported_or_cropped_rejected(clock, raw_suffix, claimed, code):
+    day = "2026년 11월 30일"
+    n = sample(content=sample().content.replace(day + ".", day + " " + clock + "까지."))
+    raw = day + raw_suffix
+    value = output(deadline={"kind": "specified", "date": "2026-11-30", "local_time": claimed,
+        "raw_text": raw, "evidence": [evidence(raw)]})
+    with pytest.raises(NoticeAnalysisError, match=code):
+        analyze_notice(n, Fake(value))
+
+
+def test_non_specified_cannot_have_clock():
+    with pytest.raises(NoticeAnalysisError, match="invalid_analysis"):
+        analyze_notice(sample(), Fake(output(deadline={"kind": "unknown", "local_time": "18:00"})))

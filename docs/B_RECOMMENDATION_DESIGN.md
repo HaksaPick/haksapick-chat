@@ -68,7 +68,7 @@ LLM은 자료에 근거한 **의미 판단**만 제공하며 DB 변경이나 사
 - \`relevance\`: \`high | medium | low | unknown\` (등급; 모델 자신감 점수가 아님)
 - \`eligibility\`: \`met_stated_requirements | unmet | unknown | not_applicable\`
 - \`exclusion_match\`: \`required_match | preferred_match | none | ambiguous\`, 적용한 \`condition_ids\` 및 이유
-- \`deadline\`: \`{kind: specified | open_ended | not_applicable | unknown, date: YYYY-MM-DD | null, raw_text: string | null}\`. \`specified\`이더라도 년도 불명확/모호한 날짜면 임의 보완하지 않고 \`unknown\` 처리
+- \`deadline\`: \`{kind: specified | open_ended | not_applicable | unknown, date: YYYY-MM-DD | null, local_time: HH:MM | null, raw_text: string | null}\`. \`specified\`이더라도 년도 불명확/모호한 날짜면 임의 보완하지 않고 \`unknown\` 처리
 - \`evidence\`: 원문 제목/본문에서 확인 가능한 **실제 근거 인용** 배열, 가능하면 매칭 조건/판단 유형과 연결
 - \`reasons\`, \`unknowns\`: 사용자에게 제시 가능한 근거 요약/확인할 사항
 - \`model_version\`, \`prompt_version\`: 서비스 메타데이터로 별도 기록(LLM이 꾸며내게 하지 않음)

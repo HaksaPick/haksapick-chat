@@ -77,6 +77,7 @@ class GroundedFact(NoticeModel):
 class Deadline(NoticeModel):
     kind: Literal["specified", "open_ended", "not_applicable", "unknown"]
     date: Date | None = None
+    local_time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
     raw_text: str | None = Field(default=None, min_length=1, max_length=600)
     evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=3)
 
@@ -92,8 +93,8 @@ class Deadline(NoticeModel):
         if self.kind == "specified":
             if self.date is None or not self.raw_text or not self.evidence:
                 raise ValueError("specified deadline requires date and evidence")
-        elif self.date is not None:
-            raise ValueError("only specified deadline may have a date")
+        elif self.date is not None or self.local_time is not None:
+            raise ValueError("only specified deadline may have a date or time")
         if self.kind in {"open_ended", "not_applicable"} and not self.evidence:
             raise ValueError("known deadline kind requires evidence")
         return self
