@@ -330,3 +330,11 @@ poetry run pytest -q
 ```
 새 순위 전략의 테스트, 회귀 테스트 및 CI는 미실행 상태.
 추가 유료 호출 불필요. 통과 후 검색 마일스톤 PR/Quality Gate 진행.
+
+### 검색 마일스톤 전체 회귀 결과
+
+2026-11-26 사용자 로컬 Core 실행: `poetry run pytest -q` — 424 passed,
+1 skipped, 0 failed, 11.99s (통합 코드 1e9ea3078cdc9d75abcb4e51144fcb9ffa27d1c5 기준).
+skip 상세 사유는 전달된 출력에 없으므로 미확인이다. 유료 API 추가 호출 없음.
+로컬 회귀 통과; PR Quality Gate 및 병합 확인 대기. 실제 A 원문/팀 연동,
+사람 정답 검토, 후보 제거·비용 절감 검증은 남은 범위로 유지한다.
