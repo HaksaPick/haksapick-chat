@@ -207,3 +207,48 @@ def test_schema_diagnostic_does_not_expose_extra_field_names(provider, caplog):
     events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
     assert any(e.get("schema_errors") == [{"field": "other", "type": "extra_forbidden"}] for e in events)
     assert "PRIVATE_FIELD_NAME" not in caplog.text and "PRIVATE_VALUE" not in caplog.text
+
+
+@pytest.mark.parametrize("missing", [("date",), ("raw_text",), ("evidence",),
+                                     ("date", "raw_text", "evidence")])
+def test_specified_deadline_missing_fields_diagnosed_without_values(provider, caplog, missing):
+    adapter, state, _ = provider
+    state.output = result()
+    for field in missing:
+        state.output["deadline"].pop(field)
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(NoticeAnalysisError, match="interpreter_failed"):
+            analyze_notice(notice(), adapter)
+    expected = [{"field": "deadline", "type": "specified_deadline_fields_required"}]
+    expected += [{"field": f"deadline.{field}", "type": "required_for_specified"}
+                 for field in sorted(missing)]
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e.get("schema_errors") == expected for e in events)
+    assert "missing_date" not in caplog.text and notice().content not in caplog.text
+
+
+def test_date_only_deadline_does_not_require_clock(provider):
+    adapter, state, _ = provider
+    state.output = result()
+    state.output["deadline"]["local_time"] = None
+    deadline = analyze_notice(notice(), adapter).interpretation.deadline
+    assert deadline.date.isoformat() == "2026-11-30"
+    assert deadline.local_time is None and deadline.raw_text == "2026년 11월 30일"
+
+
+def test_missing_year_is_unknown_and_preserves_source(provider):
+    adapter, state, _ = provider
+    n = notice(content="3학년 재학생 지원 가능. 신청 마감 11월 30일.")
+    state.output = result(deadline={"kind": "unknown", "date": None, "local_time": None,
+                                    "raw_text": "11월 30일",
+                                    "evidence": [{"field": "content", "quote": "신청 마감 11월 30일"}]})
+    deadline = analyze_notice(n, adapter).interpretation.deadline
+    assert deadline.kind == "unknown" and deadline.date is None
+    assert deadline.raw_text == "11월 30일"
+
+
+def test_deadline_schema_describes_conditional_fields():
+    schema = NoticeInterpretation.model_json_schema()["$defs"]["Deadline"]["properties"]
+    assert "Required non-null" in schema["date"]["description"]
+    assert "Required non-null" in schema["raw_text"]["description"]
+    assert "null for date-only" in schema["local_time"]["description"]
