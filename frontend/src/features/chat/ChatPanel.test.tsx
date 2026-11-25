@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ChatPanel } from './ChatPanel.tsx';
+import { ChatPanel, ChangeCard } from './ChatPanel.tsx';
 import { createPreviewGateway } from './previewGateway.ts';
 
 /* Rendered initial page has proper labels. Gateway tests exercise state transitions. */
@@ -62,4 +62,28 @@ test('local HTTP mode labels the temporary database and Mock AI without claiming
   assert.match(html,/테스트 DB/);
   assert.match(html,/개발용 Mock/);
   assert.doesNotMatch(html,/UI 시연 모드/);
+});
+
+test('change card explanation follows its actual approval, cancellation and verification status', async () => {
+  const gateway = createPreviewGateway();
+  const answer = await gateway.send('현장실습 모집 알려줘', []);
+  const snapshot = await gateway.getPreferences();
+  const common = { answer, snapshot, busy: false, onApprove: () => {}, onCancel: () => {}, onEdit: () => {} };
+  const cases = [
+    ['pending', '아직 확정된 설정에 반영되지 않은 제안입니다.'],
+    ['approved', '승인한 변경안입니다.'],
+    ['cancelled', '취소한 변경안입니다.'],
+    ['verification-needed', '승인 후 서버 상태를 확인하지 못한 변경안입니다.'],
+  ] as const;
+  for (const [status, expected] of cases) {
+    const markup = renderToStaticMarkup(createElement(ChangeCard, { ...common, status }));
+    assert.ok(markup.includes(expected), status);
+    if (status !== 'pending') {
+      assert.doesNotMatch(markup, /아직 확정된 설정에 반영되지 않은 제안입니다/);
+      assert.doesNotMatch(markup, /승인하고 적용/);
+    }
+    if (status === 'verification-needed') {
+      assert.doesNotMatch(markup, /서버에서 확정 조건을 다시 조회해 반영했습니다/);
+    }
+  }
 });

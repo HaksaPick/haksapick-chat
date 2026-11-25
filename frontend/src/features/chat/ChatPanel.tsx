@@ -25,7 +25,7 @@ function describeChange(change: ChangeOperation, current: ConfirmedSnapshot | nu
   const existing = current?.conditions.find(c => c.condition_id === change.target_condition_id);
   return existing ? '조건 삭제 · ' + existing.text : '조건 삭제 · ' + change.target_condition_id;
 }
-function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel, onEdit }: {
+export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel, onEdit }: {
   answer: ChatResponse; status: ProposalStatus; busy: boolean; snapshot: ConfirmedSnapshot | null;
   onApprove: (id: string) => void; onCancel: (id: string) => void; onEdit: () => void;
 }) {
@@ -38,7 +38,12 @@ function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel, onEdi
           {status === 'pending' ? '검토 대기' : status === 'approved' ? '승인 확인' : status === 'cancelled' ? '취소됨' : '서버 재확인 필요'}
         </span>
       </div>
-      <p className="hpc-proposal-explainer">아직 확정된 설정에 반영되지 않은 제안입니다.</p>
+      <p className="hpc-proposal-explainer">
+        {status === 'pending' ? '아직 확정된 설정에 반영되지 않은 제안입니다.'
+          : status === 'approved' ? '승인한 변경안입니다.'
+          : status === 'cancelled' ? '취소한 변경안입니다.'
+          : '승인 후 서버 상태를 확인하지 못한 변경안입니다.'}
+      </p>
       <ul className="hpc-proposal-rows">
         {answer.proposed_changes.map((change, index) => (
           <li key={proposalId + '-' + index}>
