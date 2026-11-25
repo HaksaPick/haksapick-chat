@@ -122,3 +122,19 @@ def test_n07_gold_preserves_stated_clock():
     case = next(c for c in cases if c["case_id"] == "n07")
     assert case["expected"]["deadline_kind"] == "specified"
     assert case["expected"]["deadline_time"] == "18:00"
+
+
+
+def test_evaluation_captures_only_safe_diagnostics():
+    from app.telemetry import record
+    class Fails:
+        def interpret(self, notice):
+            record("test", "notice_provider_parse", "error", reason="schema_validation_failed",
+                   payload="PRIVATE_SYNTHETIC_PAYLOAD")
+            record("test", "notice_provider_parse", "error", reason="PRIVATE_SYNTHETIC_PAYLOAD")
+            raise RuntimeError("PRIVATE_SYNTHETIC_PAYLOAD")
+    _, cases = load_cases()
+    row = evaluate(cases[:1], Fails())[0]
+    assert row["error"] == "interpreter_failed"
+    assert row["diagnostics"] == ["schema_validation_failed"]
+    assert "PRIVATE_SYNTHETIC_PAYLOAD" not in str(row)

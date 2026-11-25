@@ -116,8 +116,8 @@ class NoticeInterpretation(NoticeModel):
             raise ValueError("known notice kind requires evidence")
         if self.eligibility_kind == "stated" and not self.requirements:
             raise ValueError("stated eligibility requires requirements")
-        if self.eligibility_kind == "not_applicable" and self.requirements:
-            raise ValueError("not applicable eligibility cannot have requirements")
+        if self.eligibility_kind != "stated" and self.requirements:
+            raise ValueError("only stated eligibility may have requirements")
         if self.kind != "informational" and (self.eligibility_kind == "not_applicable"
                 or self.deadline.kind == "not_applicable"):
             raise ValueError("not applicable requires informational notice")
