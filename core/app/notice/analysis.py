@@ -23,7 +23,8 @@ _DATE = re.compile(r"(?<!\d)(\d{4})\s*(?:년\s*|[./-]\s*)(\d{1,2})\s*(?:월\s*|[
 
 _CLOCK = re.compile(r"^[ \t]*\.?[ \t]*(?:\([월화수목금토일]\)[ \t]*)?(?:(\d{1,2})[ \t]*시(?:[ \t]*(\d{1,2})[ \t]*분)?|(\d{1,2}):(\d{2}))(?!\d)")
 _AMBIGUOUS_CLOCK = re.compile(r"^[ \t]*\.?[ \t]*(?:\([월화수목금토일]\)[ \t]*)?(?:오전|오후|정오|자정|밤|새벽)")
-_ZONE = re.compile(r"(?i)\b(?:KST|UTC|GMT|EST|PST|EDT|PDT|CET|JST)\b|한국\s*시간|현지\s*시간|[+-]\d{2}:\d{2}")
+# Korean particles may directly follow an ASCII timezone abbreviation (KST까지).
+_ZONE = re.compile(r"(?i)(?<![A-Za-z])(?:KST|UTC|GMT|EST|PST|EDT|PDT|CET|JST)(?![A-Za-z])|한국\s*시간|현지\s*시간|[+-]\d{2}:\d{2}")
 
 
 def adjacent_clock(text):
