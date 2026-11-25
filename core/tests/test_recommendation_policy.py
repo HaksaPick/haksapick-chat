@@ -144,3 +144,14 @@ def test_required_include_is_not_a_global_exclusive_filter():
     r = apply_policy(req, RecommendationJudgment.model_validate(raw), NOW)
     assert r.primary_bucket == "recommend"
     assert not r.required_include_match
+
+
+def test_required_include_unknown_is_not_exclusion():
+    raw = judgment().model_dump()
+    raw["conditions"] = [{"condition_id": "i", "match": "unknown",
+                          "reason": "확인 필요", "evidence": []}]
+    raw["relevance"] = "unknown"
+    result = apply_policy(inputs(), RecommendationJudgment.model_validate(raw), NOW)
+    assert result.exclusion_match == "none"
+    assert result.primary_bucket == "review"
+    assert "condition_uncertain" in result.reason_codes

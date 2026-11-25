@@ -1,7 +1,8 @@
 """B-internal recommendation contract; not an approved team HTTP/DB schema."""
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.schemas.dialogue import ConfirmedPreferences
 from app.schemas.notice import Deadline, Evidence, NoticeAnalysis, NoticeInput, NoticeModel
@@ -58,7 +59,7 @@ class ConditionAssessment(NoticeModel):
     @model_validator(mode="after")
     def require_grounding(self):
         if not self.reason.strip() or (self.match != "unknown" and not self.evidence):
-            raise ValueError("condition_grounding_required")
+            raise PydanticCustomError("condition_grounding_required", "condition_grounding_required")
         return self
 
 
@@ -78,16 +79,37 @@ class RecommendationJudgment(NoticeModel):
     @model_validator(mode="after")
     def check_grounding(self):
         if not self.relevance_reason.strip() or not self.eligibility_reason.strip():
-            raise ValueError("blank_judgment_reason")
+            raise PydanticCustomError("blank_judgment_reason", "blank_judgment_reason")
         if self.relevance != "unknown" and not self.relevance_evidence:
-            raise ValueError("relevance_evidence_required")
+            raise PydanticCustomError("relevance_evidence_required", "relevance_evidence_required")
         if self.eligibility != "unknown" and not self.eligibility_evidence:
-            raise ValueError("eligibility_evidence_required")
+            raise PydanticCustomError("eligibility_evidence_required", "eligibility_evidence_required")
         if self.eligibility in {"met_stated_requirements", "unmet"} and not self.profile_fields:
-            raise ValueError("eligibility_profile_required")
+            raise PydanticCustomError("eligibility_profile_required", "eligibility_profile_required")
         if len(set(self.profile_fields)) != len(self.profile_fields):
-            raise ValueError("duplicate_profile_field")
+            raise PydanticCustomError("duplicate_profile_field", "duplicate_profile_field")
         return self
+
+
+class WireCondition(NoticeModel):
+    """Provider-only object; condition ID is the enclosing map key."""
+    match: Literal["matched", "not_matched", "unknown"]
+    reason: str = Field(min_length=1, max_length=300)
+    evidence: tuple[Evidence, ...] = Field(max_length=3)
+
+
+class RecommendationWireJudgment(NoticeModel):
+    """Transport contract; policy and public/domain schemas remain unchanged."""
+    notice_id: str = Field(min_length=1, max_length=255)
+    relevance: Relevance
+    relevance_reason: str = Field(min_length=1, max_length=500)
+    relevance_evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=4)
+    eligibility: Eligibility
+    eligibility_reason: str = Field(min_length=1, max_length=500)
+    eligibility_requirement_ids: tuple[Annotated[int, Field(strict=True, ge=1, le=8)], ...] = Field(max_length=8)
+    profile_fields: tuple[ProfileField, ...] = Field(max_length=6)
+    conditions: dict[str, WireCondition] = Field(max_length=100)
+    condition_conflict: bool = Field(strict=True)
 
 
 class RecommendationResult(NoticeModel):

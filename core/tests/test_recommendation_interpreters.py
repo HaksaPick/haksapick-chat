@@ -12,7 +12,7 @@ from app.notice.recommendation_claude import (
     LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter,
     TOOL_NAME, DATA_PREFIX, PROMPT,
 )
-from app.schemas.recommendation import RecommendationJudgment
+from app.schemas.recommendation import RecommendationJudgment, RecommendationWireJudgment
 from test_recommendation_policy import inputs, judgment, NOW
 
 
@@ -45,7 +45,12 @@ def test_baseline_missing_profile_and_nonmatch_unknown():
 
 @pytest.fixture(params=[LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter])
 def provider(request, monkeypatch):
-    state = NS(output=judgment().model_dump(mode="json"), stop="tool_use",
+    raw = judgment().model_dump(mode="json")
+    raw.pop("eligibility_evidence")
+    raw["eligibility_requirement_ids"] = [1]
+    raw["conditions"] = {c["condition_id"]: {k: v for k, v in c.items() if k != "condition_id"}
+                         for c in raw["conditions"]}
+    state = NS(output=raw, stop="tool_use",
                name=TOOL_NAME, count=1, invoked=0, messages=None, kwargs={}, fail=False, trace=[])
     def tracing_context(**kwargs):
         state.trace.append(kwargs)
@@ -60,7 +65,7 @@ def provider(request, monkeypatch):
         def __init__(self, **kwargs):
             state.kwargs = kwargs
         def with_structured_output(self, schema, **kwargs):
-            assert schema is RecommendationJudgment and kwargs == {"include_raw": True}
+            assert schema is RecommendationWireJudgment and kwargs == {"include_raw": True}
             return self
         def invoke(self, messages):
             state.messages = messages
@@ -80,7 +85,7 @@ def provider(request, monkeypatch):
         def create(self, **kwargs):
             state.kwargs.update(kwargs)
             state.messages = [("system", kwargs["system"]), ("human", kwargs["messages"][0]["content"])]
-            assert kwargs["tools"][0]["input_schema"] == RecommendationJudgment.model_json_schema()
+            assert kwargs["tools"][0]["input_schema"] == RecommendationWireJudgment.model_json_schema()
             assert kwargs["tool_choice"]["disable_parallel_tool_use"] is True
             output = response()
             return NS(content=[NS(type="tool_use", name=state.name, input=output)] * state.count,
@@ -101,6 +106,8 @@ def test_provider_contract_and_budget(provider):
     assert set(context) == {"notice", "analysis", "conditions", "profile"}
     assert set(context["notice"]) == {"notice_id", "title", "content"}
     assert context["profile"] == {"year": 4, "enrollment_status": "enrolled"}
+    assert context["analysis"]["requirements"][0]["requirement_id"] == 1
+    assert result.eligibility_evidence == req.analysis.interpretation.requirements[0].evidence
     assert state.trace == [{"enabled": False}]
     assert state.kwargs["max_retries"] == 0
     assert state.kwargs["max_tokens"] == MAX_RECOMMENDATION_OUTPUT_TOKENS
@@ -146,3 +153,132 @@ def test_extended_budget_reserve_and_settle():
     assert budget.snapshot()["reserved_micro_usd"] == 440960
     budget.settle(1000, 4000, max_output_tokens=8192)
     assert budget.snapshot()["reserved_micro_usd"] == 22000
+
+
+@pytest.mark.parametrize("change,reason", [
+    ({"PRIVATE_FIELD": "PRIVATE_VALUE"}, "schema_validation_failed"),
+    ({"eligibility": "eligible"}, "schema_validation_failed"),
+    ({"profile_fields": ["completed_credits"]}, "missing_profile_fact"),
+    ({"eligibility_requirement_ids": [2]}, "invalid_eligibility_requirement_ids"),
+    ({"eligibility_requirement_ids": []}, "eligibility_requirement_coverage_mismatch"),
+    ({"eligibility_requirement_ids": [1, 1]}, "invalid_eligibility_requirement_ids"),
+    ({"eligibility_requirement_ids": [True]}, "schema_validation_failed"),
+    ({"eligibility_evidence": []}, "schema_validation_failed"),
+])
+def test_safe_contract_diagnostics(provider, caplog, change, reason):
+    adapter, state, _ = provider
+    state.output.update(change)
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+            adapter.interpret(inputs())
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e.get("reason") == reason for e in events)
+    assert "PRIVATE_FIELD" not in caplog.text and "PRIVATE_VALUE" not in caplog.text
+    if "PRIVATE_FIELD" in change:
+        assert any(e.get("schema_errors") == [{"field": "other", "type": "extra_forbidden"}]
+                   for e in events)
+
+
+def test_keyed_condition_contract(provider):
+    adapter, state, _ = provider
+    assert set(state.output["conditions"]) == {"i"}
+    assert adapter.interpret(inputs()).conditions[0].condition_id == "i"
+
+
+def test_unknown_condition_key_rejected(provider):
+    adapter, state, _ = provider
+    state.output["conditions"] = {"other": state.output["conditions"]["i"]}
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_relevance_evidence_reuses_matched_condition(provider):
+    adapter, state, _ = provider
+    state.output["relevance_evidence"] = []
+    j = adapter.interpret(inputs())
+    assert j.relevance_evidence == j.conditions[0].evidence
+
+
+def test_impossible_conflict_corrected_without_changing_matches(provider):
+    adapter, state, _ = provider
+    state.output["condition_conflict"] = True
+    j = adapter.interpret(inputs())
+    assert j.condition_conflict is False
+    assert j.conditions[0].match == "matched"
+
+
+def test_root_diagnostic_specific_code(provider, caplog):
+    adapter, state, _ = provider
+    state.output["relevance_evidence"] = []
+    state.output["conditions"]["i"].update(match="unknown", evidence=[])
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+            adapter.interpret(inputs())
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e.get("schema_errors") == [{"field": "root", "type": "relevance_evidence_required"}]
+               for e in events)
+
+
+def test_dynamic_condition_key_not_logged(provider, caplog):
+    adapter, state, _ = provider
+    state.output["conditions"] = {"PRIVATE_KEY": {"match": "invalid", "reason": "x", "evidence": []}}
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+            adapter.interpret(inputs())
+    assert "PRIVATE_KEY" not in caplog.text
+
+
+def test_reused_evidence_still_validated(provider):
+    adapter, state, _ = provider
+    state.output["relevance_evidence"] = []
+    state.output["conditions"]["i"]["evidence"] = [{"field": "title", "quote": "원문에 없는 근거"}]
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_low_relevance_does_not_override_grounded_include(provider):
+    adapter, state, _ = provider
+    state.output.update(relevance="low", relevance_reason="지원 자격 없음",
+                        eligibility="unmet")
+    j = adapter.interpret(inputs())
+    assert j.relevance == "medium"
+    assert j.eligibility == "unmet"
+    assert j.relevance_evidence == j.conditions[0].evidence
+    assert apply_policy(inputs(), j, NOW).primary_bucket == "ineligible"
+
+
+def test_fabricated_relevance_not_hidden_by_correction(provider):
+    adapter, state, _ = provider
+    state.output.update(relevance="low", relevance_evidence=[{"field": "title", "quote": "없는 원문"}])
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_informational_uses_verified_common_evidence(provider):
+    from evaluation.recommendation_run import build_request, load_cases
+    adapter, state, _ = provider
+    case = next(c for c in load_cases()[1] if c["case_id"] == "r12")
+    req = build_request(case)
+    ev = {"field": "title", "quote": req.notice.title}
+    state.output.update(notice_id=req.notice.notice_id, relevance_evidence=[ev],
+                        eligibility="not_applicable", eligibility_requirement_ids=[],
+                        eligibility_reason="정보성 공지", profile_fields=[],
+                        conditions={"i": {"match": "matched", "reason": "관련", "evidence": [ev]}})
+    j = adapter.interpret(req)
+    assert j.eligibility_evidence == req.analysis.interpretation.kind_evidence
+    assert j.eligibility == "not_applicable"
+
+
+def test_met_requires_all_requirement_references(provider):
+    from app.notice.analysis import analyze_notice
+    from evaluation.recommendation_run import FixedCommonAnalysis
+    adapter, state, _ = provider
+    req = inputs()
+    # Add a distinct grounded requirement fact using the existing title.
+    # This is a structural coverage test, not semantic gold data.
+    interp = req.analysis.interpretation.model_dump(mode="json")
+    interp["requirements"].append({"text": "추가 검증용 근거",
+                                   "evidence": [{"field": "title", "quote": req.notice.title}]})
+    req = req.model_copy(update={"analysis": analyze_notice(req.notice, FixedCommonAnalysis(interp))})
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(req)

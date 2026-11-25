@@ -58,9 +58,9 @@ def validate_judgment(request, judgment):
         raise RecommendationError("eligibility_not_applicable_mismatch")
     if judgment.eligibility in {"met_stated_requirements", "unmet"}:
         # References are grounded, but their semantic entailment is evaluated separately.
-        requirements = {e.quote for fact in request.analysis.interpretation.requirements
+        requirements = {(e.field, e.quote) for fact in request.analysis.interpretation.requirements
                         for e in fact.evidence}
-        if not any(e.quote in requirements for e in judgment.eligibility_evidence):
+        if not any((e.field, e.quote) in requirements for e in judgment.eligibility_evidence):
             raise RecommendationError("eligibility_requirement_evidence_required")
     include = [a for cid, a in assessments.items() if expected[cid].polarity == "include"]
     exclude = [a for cid, a in assessments.items() if expected[cid].polarity == "exclude"]
@@ -99,13 +99,16 @@ def apply_policy(request: RecommendationInput, judgment: RecommendationJudgment,
     validate_request(request)
     conditions, assessments = validate_judgment(request, judgment)
     matched = [c for cid, c in conditions.items() if assessments[cid].match == "matched"]
-    ambiguous = any(assessments[cid].match == "unknown" for cid, c in conditions.items()
-                    if c.polarity == "exclude" or c.strength == "required")
+    ambiguous_exclusion = any(assessments[cid].match == "unknown"
+                              for cid, c in conditions.items() if c.polarity == "exclude")
+    ambiguous = ambiguous_exclusion or any(
+        assessments[cid].match == "unknown" for cid, c in conditions.items()
+        if c.polarity == "include" and c.strength == "required")
     hard_exclude = any(c.polarity == "exclude" and c.strength == "required" for c in matched)
     soft_exclude = any(c.polarity == "exclude" and c.strength == "preferred" for c in matched)
     required_include = any(c.polarity == "include" and c.strength == "required" for c in matched)
     exclusion = ("ambiguous" if judgment.condition_conflict else "required_match" if hard_exclude
-                 else "ambiguous" if ambiguous else "preferred_match" if soft_exclude else "none")
+                 else "ambiguous" if ambiguous_exclusion else "preferred_match" if soft_exclude else "none")
     deadline = request.analysis.interpretation.deadline
     status = deadline_status(deadline, now)
     reasons = []
