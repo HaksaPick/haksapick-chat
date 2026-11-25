@@ -1,0 +1,108 @@
+"""B-internal recommendation contract; not an approved team HTTP/DB schema."""
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+
+from app.schemas.dialogue import ConfirmedPreferences
+from app.schemas.notice import Deadline, Evidence, NoticeAnalysis, NoticeInput, NoticeModel
+
+Relevance = Literal["high", "medium", "low", "unknown"]
+Eligibility = Literal["met_stated_requirements", "unmet", "unknown", "not_applicable"]
+Bucket = Literal["recommend", "review", "ineligible", "past", "excluded", "not_relevant"]
+DeadlineStatus = Literal["open", "past", "unknown", "not_applicable"]
+ExclusionMatch = Literal["required_match", "preferred_match", "none", "ambiguous"]
+
+
+class AcademicProfile(NoticeModel):
+    department: str | None = Field(default=None, min_length=1, max_length=120)
+    year: int | None = Field(default=None, ge=1, le=10, strict=True)
+    enrollment_status: Literal["enrolled", "on_leave", "graduated", "other"] | None = None
+    completed_credits: int | None = Field(default=None, ge=0, le=500, strict=True)
+    previous_term_gpa: float | None = Field(default=None, ge=0, le=5, allow_inf_nan=False)
+    # GPA scale is deliberately not inferred. Do not assert a comparison if ambiguous.
+    gpa_scale: float | None = Field(default=None, gt=0, le=5, allow_inf_nan=False)
+
+    @field_validator("department")
+    @classmethod
+    def nonblank_department(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("blank_department")
+        return value
+
+    @model_validator(mode="after")
+    def check_gpa(self):
+        if (self.previous_term_gpa is not None and self.gpa_scale is not None
+                and self.previous_term_gpa > self.gpa_scale):
+            raise ValueError("gpa_exceeds_scale")
+        return self
+
+
+ProfileField = Literal["department", "year", "enrollment_status", "completed_credits",
+                       "previous_term_gpa", "gpa_scale"]
+
+
+class RecommendationInput(NoticeModel):
+    notice: NoticeInput
+    analysis: NoticeAnalysis
+    preference_version: int = Field(ge=0, strict=True)
+    confirmed_preferences: ConfirmedPreferences
+    academic_profile: AcademicProfile = Field(default_factory=AcademicProfile)
+
+
+class ConditionAssessment(NoticeModel):
+    condition_id: str = Field(min_length=1, max_length=128)
+    match: Literal["matched", "not_matched", "unknown"]
+    reason: str = Field(min_length=1, max_length=300)
+    evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=3)
+
+    @model_validator(mode="after")
+    def require_grounding(self):
+        if not self.reason.strip() or (self.match != "unknown" and not self.evidence):
+            raise ValueError("condition_grounding_required")
+        return self
+
+
+class RecommendationJudgment(NoticeModel):
+    """Untrusted semantic result. No final bucket, deadline or metadata authority."""
+    notice_id: str = Field(min_length=1, max_length=255)
+    relevance: Relevance
+    relevance_reason: str = Field(min_length=1, max_length=500)
+    relevance_evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=4)
+    eligibility: Eligibility
+    eligibility_reason: str = Field(min_length=1, max_length=500)
+    eligibility_evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=8)
+    profile_fields: tuple[ProfileField, ...] = Field(default_factory=tuple, max_length=6)
+    conditions: tuple[ConditionAssessment, ...] = Field(max_length=100)
+    condition_conflict: bool = Field(strict=True)
+
+    @model_validator(mode="after")
+    def check_grounding(self):
+        if not self.relevance_reason.strip() or not self.eligibility_reason.strip():
+            raise ValueError("blank_judgment_reason")
+        if self.relevance != "unknown" and not self.relevance_evidence:
+            raise ValueError("relevance_evidence_required")
+        if self.eligibility != "unknown" and not self.eligibility_evidence:
+            raise ValueError("eligibility_evidence_required")
+        if self.eligibility in {"met_stated_requirements", "unmet"} and not self.profile_fields:
+            raise ValueError("eligibility_profile_required")
+        if len(set(self.profile_fields)) != len(self.profile_fields):
+            raise ValueError("duplicate_profile_field")
+        return self
+
+
+class RecommendationResult(NoticeModel):
+    notice_id: str
+    notice_version: str
+    content_sha256: str
+    preference_version: int
+    source_url: str | None
+    relevance: Relevance
+    eligibility: Eligibility
+    deadline: Deadline
+    deadline_status: DeadlineStatus
+    exclusion_match: ExclusionMatch
+    primary_bucket: Bucket
+    reason_codes: tuple[str, ...]
+    required_include_match: bool
+    preferred_exclude_match: bool
+    judgment: RecommendationJudgment
