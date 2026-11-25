@@ -115,3 +115,26 @@ medium 및 새 이유를 구성하고 보정 이력을 남긴다. 잘못된 원�
 ID 참조는 의미적 충족을 증명하지 않으며, 공통 분석의 정확성에도 의존한다.
 V5부터도 순수 LLM이 아닌 하이브리드 평가. 실제 실행 및 전체 CI 미검증.
 반복 개발 데이터 튜닝 종료 여부는 V5 결과 및 별도 holdout 검증을 기준으로 판단한다.
+
+
+## Development V5 결과 및 Holdout 동결
+코드 db5307c07168e442ebe802ca3105bb8d4d65f33e, 동일 데이터 SHA256
+87f68f3112e8fd1aee9bf707bb5de4799b09bcabd012e34f7b13020dae96718e,
+prompt 3d4c3806d35462a78457039e41e27de17b46a6751a2ccbe5cb477149f426c3fd,
+model claude-haiku-4-5-20251001, local-reviewer 확인 기록.
+strict 11/12, 관련성 recall/precision 11/11, 자격 12/12, 조건 15/15,
+분류/제외/충돌 각각 11/12, 추천 recall 4/5, precision 4/4,
+오류 0, 중대 후보 0. 자동 평가 제안 목표 충족.
+r08 취업 포함 및 온라인 행사 선호 제외 모두 일치하나 condition_conflict=true로
+review 처리(기대 recommend 및 preferred_match). 잔여 오류로 기록, dev 추가 튜닝 중단.
+r02/r10 relevance_from_matched_include, r05 gpa_scale_unverified,
+r06 reused_relevance_evidence 및 impossible_condition_conflict,
+r08 reused_relevance_evidence 기록. 5건에서 총 6회 보정 기록.
+토큰 27959/5447, 추정 $0.055194, 예약잔액 $0.083153,
+p50 4109ms/p95 8828ms. V1~V5 총 60회 호출, 추정 $0.289086.
+V5의 정보성 공지 kind evidence는 원문 제목을 포함하지만 그것만으로 자격 부재가
+입증되지는 않는다. 12건 사람 의미 검토 및 공통 분석부터의 E2E 검증 미완료.
+모델/프롬프트/정책/데이터 동결 후 holdout 6건에 baseline과 V5를 실행한다.
+동일 dev 튜닝 및 사전 작성된 소규모 합성 holdout이므로 독립 운영 성능 보장 금지.
+holdout 목표 미달 시 결과 그대로 기록하고 후속 개선은 새 독립 사례와 함께 결정.
+이번 변경은 문서만 변경하며, PR 및 전체 Quality Gate는 아직 실행하지 않는다.
