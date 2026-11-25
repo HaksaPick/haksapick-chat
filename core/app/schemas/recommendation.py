@@ -91,6 +91,27 @@ class RecommendationJudgment(NoticeModel):
         return self
 
 
+class WireCondition(NoticeModel):
+    """Provider-only object; condition ID is the enclosing map key."""
+    match: Literal["matched", "not_matched", "unknown"]
+    reason: str = Field(min_length=1, max_length=300)
+    evidence: tuple[Evidence, ...] = Field(max_length=3)
+
+
+class RecommendationWireJudgment(NoticeModel):
+    """Transport contract; policy and public/domain schemas remain unchanged."""
+    notice_id: str = Field(min_length=1, max_length=255)
+    relevance: Relevance
+    relevance_reason: str = Field(min_length=1, max_length=500)
+    relevance_evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=4)
+    eligibility: Eligibility
+    eligibility_reason: str = Field(min_length=1, max_length=500)
+    eligibility_evidence: tuple[Evidence, ...] = Field(max_length=8)
+    profile_fields: tuple[ProfileField, ...] = Field(max_length=6)
+    conditions: dict[str, WireCondition] = Field(max_length=100)
+    condition_conflict: bool = Field(strict=True)
+
+
 class RecommendationResult(NoticeModel):
     notice_id: str
     notice_version: str

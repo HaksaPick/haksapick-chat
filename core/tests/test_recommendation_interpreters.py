@@ -12,7 +12,7 @@ from app.notice.recommendation_claude import (
     LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter,
     TOOL_NAME, DATA_PREFIX, PROMPT,
 )
-from app.schemas.recommendation import RecommendationJudgment
+from app.schemas.recommendation import RecommendationJudgment, RecommendationWireJudgment
 from test_recommendation_policy import inputs, judgment, NOW
 
 
@@ -45,7 +45,10 @@ def test_baseline_missing_profile_and_nonmatch_unknown():
 
 @pytest.fixture(params=[LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter])
 def provider(request, monkeypatch):
-    state = NS(output=judgment().model_dump(mode="json"), stop="tool_use",
+    raw = judgment().model_dump(mode="json")
+    raw["conditions"] = {c["condition_id"]: {k: v for k, v in c.items() if k != "condition_id"}
+                         for c in raw["conditions"]}
+    state = NS(output=raw, stop="tool_use",
                name=TOOL_NAME, count=1, invoked=0, messages=None, kwargs={}, fail=False, trace=[])
     def tracing_context(**kwargs):
         state.trace.append(kwargs)
@@ -60,7 +63,7 @@ def provider(request, monkeypatch):
         def __init__(self, **kwargs):
             state.kwargs = kwargs
         def with_structured_output(self, schema, **kwargs):
-            assert schema is RecommendationJudgment and kwargs == {"include_raw": True}
+            assert schema is RecommendationWireJudgment and kwargs == {"include_raw": True}
             return self
         def invoke(self, messages):
             state.messages = messages
@@ -80,7 +83,7 @@ def provider(request, monkeypatch):
         def create(self, **kwargs):
             state.kwargs.update(kwargs)
             state.messages = [("system", kwargs["system"]), ("human", kwargs["messages"][0]["content"])]
-            assert kwargs["tools"][0]["input_schema"] == RecommendationJudgment.model_json_schema()
+            assert kwargs["tools"][0]["input_schema"] == RecommendationWireJudgment.model_json_schema()
             assert kwargs["tool_choice"]["disable_parallel_tool_use"] is True
             output = response()
             return NS(content=[NS(type="tool_use", name=state.name, input=output)] * state.count,
@@ -169,25 +172,58 @@ def test_safe_contract_diagnostics(provider, caplog, change, reason):
                    for e in events)
 
 
-def test_singleton_condition_lossless_transport_repair(provider):
+def test_keyed_condition_contract(provider):
     adapter, state, _ = provider
-    state.output["conditions"] = state.output["conditions"][0]
+    assert set(state.output["conditions"]) == {"i"}
     assert adapter.interpret(inputs()).conditions[0].condition_id == "i"
 
 
-def test_singleton_unknown_id_not_repaired(provider):
+def test_unknown_condition_key_rejected(provider):
     adapter, state, _ = provider
-    state.output["conditions"] = {**state.output["conditions"][0], "condition_id": "other"}
+    state.output["conditions"] = {"other": state.output["conditions"]["i"]}
     with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
         adapter.interpret(inputs())
+
+
+def test_relevance_evidence_reuses_matched_condition(provider):
+    adapter, state, _ = provider
+    state.output["relevance_evidence"] = []
+    j = adapter.interpret(inputs())
+    assert j.relevance_evidence == j.conditions[0].evidence
+
+
+def test_impossible_conflict_corrected_without_changing_matches(provider):
+    adapter, state, _ = provider
+    state.output["condition_conflict"] = True
+    j = adapter.interpret(inputs())
+    assert j.condition_conflict is False
+    assert j.conditions[0].match == "matched"
 
 
 def test_root_diagnostic_specific_code(provider, caplog):
     adapter, state, _ = provider
     state.output["relevance_evidence"] = []
+    state.output["conditions"]["i"].update(match="unknown", evidence=[])
     with caplog.at_level("INFO", logger="haksapick.trace"):
         with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
             adapter.interpret(inputs())
     events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
     assert any(e.get("schema_errors") == [{"field": "root", "type": "relevance_evidence_required"}]
                for e in events)
+
+
+def test_dynamic_condition_key_not_logged(provider, caplog):
+    adapter, state, _ = provider
+    state.output["conditions"] = {"PRIVATE_KEY": {"match": "invalid", "reason": "x", "evidence": []}}
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+            adapter.interpret(inputs())
+    assert "PRIVATE_KEY" not in caplog.text
+
+
+def test_reused_evidence_still_validated(provider):
+    adapter, state, _ = provider
+    state.output["relevance_evidence"] = []
+    state.output["conditions"]["i"]["evidence"] = [{"field": "title", "quote": "원문에 없는 근거"}]
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
