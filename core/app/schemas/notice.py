@@ -77,7 +77,7 @@ class GroundedFact(NoticeModel):
 
 class Deadline(NoticeModel):
     kind: Literal["specified", "open_ended", "not_applicable", "unknown"] = Field(
-        description="specified: one explicit final deadline with year/month/day, even without a clock; unknown: missing year, relative or ambiguous deadline")
+        description="specified: one explicit final deadline with year/month/day, even without a clock; unknown: absent, missing year, relative or ambiguous deadline; not_applicable: only informational notices without an applicable deadline")
     date: Date | None = Field(default=None, description="Required non-null YYYY-MM-DD when kind is specified, including date-only; otherwise null")
     local_time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
                                    description="HH:MM only for an explicit adjacent 24-hour clock; null for date-only and non-specified deadlines")
@@ -115,7 +115,8 @@ class NoticeInterpretation(NoticeModel):
     kind: Literal["application", "informational", "unknown"]
     kind_evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=3)
     topics: tuple[GroundedFact, ...] = Field(default_factory=tuple, max_length=8)
-    eligibility_kind: Literal["stated", "unknown", "not_applicable"]
+    eligibility_kind: Literal["stated", "unknown", "not_applicable"] = Field(
+        description="stated: explicit eligibility facts; unknown: absent or unclear criteria (including recruitment); not_applicable: only informational notices without applicable eligibility")
     requirements: tuple[GroundedFact, ...] = Field(default_factory=tuple, max_length=8)
     actions: tuple[GroundedFact, ...] = Field(default_factory=tuple, max_length=6)
     deadline: Deadline
@@ -130,7 +131,12 @@ class NoticeInterpretation(NoticeModel):
             raise PydanticCustomError("nonstated_eligibility_has_requirements", "only stated eligibility may have requirements")
         if self.kind != "informational" and (self.eligibility_kind == "not_applicable"
                 or self.deadline.kind == "not_applicable"):
-            raise PydanticCustomError("not_applicable_requires_informational", "not applicable requires informational notice")
+            raise PydanticCustomError(
+                "not_applicable_requires_informational",
+                "not applicable requires informational notice",
+                {"invalid_eligibility": self.eligibility_kind == "not_applicable",
+                 "invalid_deadline": self.deadline.kind == "not_applicable"},
+            )
         return self
 
 
