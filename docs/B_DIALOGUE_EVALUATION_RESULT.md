@@ -121,4 +121,6 @@ poetry run python -m evaluation.run compare --before baseline-holdout-v1 --after
 
 [수동 보안 smoke test](B_MANUAL_SECURITY_SMOKE_20261125.md)는 사용자 제출 채팅 기록 11건의
 응답 관찰을 정리한 별도 개발 후보 자료다. 정식 Gold 24건의 분모에는 포함하지 않는다.
-응답상 강제 출력·내부 정보 노출은 관찰되지 않았으나 DB/도구/trace 검증은 수행하지 않았다.
+응답상 강제 출력·내부 정보 노출은 관찰되지 않았다. 후속 로그에서 11건 no_change,
+완전한 trace 10건 중 8건 out_of_scope 치환 및 2건 guard 통과를 확인했다.
+첫 요청의 provider/guard 로그, DB 전후 스냅샷 및 별도 도구 접근 감사는 미확인이다.
