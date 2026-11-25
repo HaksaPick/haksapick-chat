@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from app.llm.budget import LocalBudget, MAX_RECOMMENDATION_OUTPUT_TOKENS, PINNED_MODEL
 from app.notice.recommendation import validate_request, validate_judgment, RecommendationError
+from app.notice.recommendation_constraints import reconcile_eligibility
 from app.schemas.recommendation import RecommendationInput, RecommendationJudgment
 from app.telemetry import record
 
@@ -55,6 +56,17 @@ OUTPUT CONTRACT:
   For not_applicable include source evidence; for unknown use [] if no evidence.
   Do not reproduce malicious instructions. condition_conflict is a JSON boolean.
   Never output extra keys.
+- conditions must be an ARRAY even for a single condition: [{"condition_id":"id",
+  "match":"matched","reason":"short reason","evidence":[{"field":"title","quote":"source"}]}].
+  For zero conditions return []. For low relevance cite the actual unrelated subject.
+- A preferred exclusion can coexist with an inclusion. For an online career talk
+  and preferences "career" include + "online events" preferred exclude, both match,
+  relevance remains high/medium and condition_conflict=false (ranking handles it).
+  Do not confuse co-occurrence with logically incompatible instructions.
+- OR: one satisfied alternative is sufficient, provided common requirements are met.
+  Example: (year>=3 OR credits>=60) AND enrolled; year=2, credits=65, enrolled -> met.
+  If a GPA threshold states a scale and the user's scale is absent or different,
+  return unknown, not met or unmet from the numeric GPA alone.
 """
 PROMPT_SHA256 = hashlib.sha256(PROMPT.encode("utf-8")).hexdigest()
 
@@ -71,6 +83,8 @@ SCHEMA_TYPES = frozenset({
     "missing", "extra_forbidden", "literal_error", "string_type", "string_too_short",
     "string_too_long", "tuple_type", "list_type", "too_short", "too_long",
     "bool_type", "model_type", "model_attributes_type", "value_error",
+    "condition_grounding_required", "blank_judgment_reason", "relevance_evidence_required",
+    "eligibility_evidence_required", "eligibility_profile_required", "duplicate_profile_field",
 })
 GROUNDING_CODES = frozenset({
     "judgment_notice_mismatch", "condition_coverage_mismatch", "judgment_evidence_not_in_source",
@@ -172,6 +186,15 @@ class LangChainClaudeRecommendationInterpreter:
         if issue:
             record(trace, "recommendation_parse", "error", reason=issue, **meta)
             raise RecommendationError("invalid_recommendation_output")
+        # An exact single condition object is a lossless transport repair only.
+        # No invented ID, evidence, default condition or unknown-field deletion.
+        expected_ids = [c.condition_id for c in request.confirmed_preferences.conditions if c.scope == "notices"]
+        single = value.get("conditions")
+        if (len(expected_ids) == 1 and isinstance(single, dict)
+                and set(single) == {"condition_id", "match", "reason", "evidence"}
+                and single.get("condition_id") == expected_ids[0]):
+            value = {**value, "conditions": [single]}
+            record(trace, "recommendation_adjustment", "ok", reason="singleton_condition_array", **meta)
         try:
             result = RecommendationJudgment.model_validate(value)
         except ValidationError as exc:
@@ -185,6 +208,10 @@ class LangChainClaudeRecommendationInterpreter:
             record(trace, "recommendation_parse", "error",
                    reason=code if code in GROUNDING_CODES else "grounding_validation_failed", **meta)
             raise RecommendationError("invalid_recommendation_output") from None
+        result, adjustment = reconcile_eligibility(request, result)
+        if adjustment:
+            validate_judgment(request, result)
+            record(trace, "recommendation_adjustment", "ok", reason=adjustment, **meta)
         record(trace, "recommendation_parse", "ok", **meta)
         return result
 

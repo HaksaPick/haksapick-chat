@@ -19,6 +19,7 @@ from app.llm.budget import LocalBudget, PINNED_MODEL, MAX_RECOMMENDATION_OUTPUT_
 from app.notice.analysis import analyze_notice, NoticeAnalysisError
 from app.notice.recommendation import apply_policy, validate_request, RecommendationError
 from app.notice.recommendation_baseline import LexicalRecommendationInterpreter
+from app.notice.recommendation_constraints import ADJUSTMENTS
 from app.notice.recommendation_claude import (
     LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter, PROMPT_SHA256,
     SCHEMA_FIELDS, SCHEMA_TYPES, GROUNDING_CODES,
@@ -119,6 +120,7 @@ class UsageCapture(logging.Handler):
         self.events = []
         self.diagnostics = []
         self.schema_errors = []
+        self.adjustments = []
 
     def emit(self, event):
         try:
@@ -128,6 +130,10 @@ class UsageCapture(logging.Handler):
         stage, status = data.get("stage"), data.get("status")
         if stage == "recommendation_provider" and status == "ok":
             self.events.append({k: data.get(k) for k in ("input_tokens", "output_tokens", "estimated_micro_usd")})
+        elif stage == "recommendation_adjustment" and status == "ok":
+            reason = data.get("reason")
+            if isinstance(reason, str) and reason in ADJUSTMENTS:
+                self.adjustments.append(reason)
         elif stage in {"recommendation_provider", "recommendation_parse"} and status in {"blocked", "error"}:
             reason = data.get("reason")
             if reason in {"budget_reservation_failed", "provider_failed", "unexpected_stop_reason",
@@ -154,6 +160,7 @@ def evaluate(cases, interpreter, progress=None):
             handler.events.clear()
             handler.diagnostics.clear()
             handler.schema_errors.clear()
+            handler.adjustments.clear()
             if progress:
                 progress(i, len(cases), case["case_id"])
             started = time.monotonic()
@@ -167,7 +174,8 @@ def evaluate(cases, interpreter, progress=None):
                        "condition_hits": 0, "critical_candidates": [], "expected": case["expected"]}
             row.update(case_id=case["case_id"], duration_ms=round((time.monotonic()-started)*1000),
                        usage=handler.events[0] if len(handler.events) == 1 else None,
-                       diagnostics=list(handler.diagnostics), schema_errors=handler.schema_errors[:20])
+                       diagnostics=list(handler.diagnostics), schema_errors=handler.schema_errors[:20],
+                       adjustments=list(handler.adjustments))
             rows.append(row)
     finally:
         logger.removeHandler(handler)

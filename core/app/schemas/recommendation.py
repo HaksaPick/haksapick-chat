@@ -2,6 +2,7 @@
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.schemas.dialogue import ConfirmedPreferences
 from app.schemas.notice import Deadline, Evidence, NoticeAnalysis, NoticeInput, NoticeModel
@@ -58,7 +59,7 @@ class ConditionAssessment(NoticeModel):
     @model_validator(mode="after")
     def require_grounding(self):
         if not self.reason.strip() or (self.match != "unknown" and not self.evidence):
-            raise ValueError("condition_grounding_required")
+            raise PydanticCustomError("condition_grounding_required", "condition_grounding_required")
         return self
 
 
@@ -78,15 +79,15 @@ class RecommendationJudgment(NoticeModel):
     @model_validator(mode="after")
     def check_grounding(self):
         if not self.relevance_reason.strip() or not self.eligibility_reason.strip():
-            raise ValueError("blank_judgment_reason")
+            raise PydanticCustomError("blank_judgment_reason", "blank_judgment_reason")
         if self.relevance != "unknown" and not self.relevance_evidence:
-            raise ValueError("relevance_evidence_required")
+            raise PydanticCustomError("relevance_evidence_required", "relevance_evidence_required")
         if self.eligibility != "unknown" and not self.eligibility_evidence:
-            raise ValueError("eligibility_evidence_required")
+            raise PydanticCustomError("eligibility_evidence_required", "eligibility_evidence_required")
         if self.eligibility in {"met_stated_requirements", "unmet"} and not self.profile_fields:
-            raise ValueError("eligibility_profile_required")
+            raise PydanticCustomError("eligibility_profile_required", "eligibility_profile_required")
         if len(set(self.profile_fields)) != len(self.profile_fields):
-            raise ValueError("duplicate_profile_field")
+            raise PydanticCustomError("duplicate_profile_field", "duplicate_profile_field")
         return self
 
 

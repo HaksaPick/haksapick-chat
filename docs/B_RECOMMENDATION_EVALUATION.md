@@ -50,3 +50,24 @@ V2: 검증 완화 없이 안전한 schema field/type 및 grounding code를 분�
 필수 포함 unknown이 제외 ambiguous로 표시되는 버그를 분리한다.
 동일 데이터·모델·평가 기준 유지. baseline 정책 변경 반영 재실행 필요.
 사람 의미 검토 및 end-to-end 평가 미완료.
+
+
+## Development V2 실행 결과 및 V3 변경
+코드 15a2c47d93adf7a402f8fffe8151bc5218c0c55f, 동일 데이터.
+Baseline strict 6/12, 관련성 8/11, 자격 11/12, bucket 8/12, 제외 9/12.
+r11 제외 상태 수정 확인. Claude prompt c75b0e796c4727f1e865b63059acf75aa442d5615b119f123cf218afd1156bad.
+strict 5/12, 관련성 8/11, 자격 6/12, bucket 5/12, 조건 10/15,
+추천 recall 3/5, precision 3/4, 오류 4, 중대 후보 1(r05).
+r02/r09/r10 conditions tuple_type, r06 root value_error.
+r04 OR 오판, r05 척도 누락인데 자격 충족, r08 선호 제외 충돌 오판.
+r01/r03/r07/r11/r12 strict 일치. 토큰 28268/5520, $0.055868,
+p50 4204ms/p95 8468ms, 예약잔액 $0.084136. 인간 의미 검토 미완료.
+
+V3: 단일 정확한 조건 객체만 배열로 무손실 변환 후 전체 스키마와 근거 검증.
+root 오류 코드 세분화. OR/선호 제외/척도 누락 프롬프트 명시.
+Claude/SDK 공통 후처리에서 제한된 명시 OR 문법 및 척도 미확인 보수적
+하향을 코드로 처리한다. OR은 추가 본문이 없는 좁은 형식만 지원하며
+일반 자연어 자격 파서가 아니다. 원본 검증 후 수정된 결과도 검증.
+수정 종류만 평가 기록 adjustments에 남기고 원문/비밀 로그는 금지.
+V3는 순수 Claude가 아닌 제한적 하이브리드 평가이다. 기준선은 변경하지 않음.
+같은 dev에 맞춘 개선이라 독립 사례 검증 필수. 전체 CI/실행은 아직 미확인.

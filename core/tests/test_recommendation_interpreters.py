@@ -167,3 +167,27 @@ def test_safe_contract_diagnostics(provider, caplog, change, reason):
     if "PRIVATE_FIELD" in change:
         assert any(e.get("schema_errors") == [{"field": "other", "type": "extra_forbidden"}]
                    for e in events)
+
+
+def test_singleton_condition_lossless_transport_repair(provider):
+    adapter, state, _ = provider
+    state.output["conditions"] = state.output["conditions"][0]
+    assert adapter.interpret(inputs()).conditions[0].condition_id == "i"
+
+
+def test_singleton_unknown_id_not_repaired(provider):
+    adapter, state, _ = provider
+    state.output["conditions"] = {**state.output["conditions"][0], "condition_id": "other"}
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_root_diagnostic_specific_code(provider, caplog):
+    adapter, state, _ = provider
+    state.output["relevance_evidence"] = []
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+            adapter.interpret(inputs())
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e.get("schema_errors") == [{"field": "root", "type": "relevance_evidence_required"}]
+               for e in events)
