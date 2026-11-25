@@ -124,3 +124,7 @@ http://127.0.0.1:5173/tools/haksapick/ 에서 채팅 메뉴를 선택합니다. 
 ### SDK 대체 경로 (선택)
 
 기존 LangChain Anthropic 의존성에 포함된 Anthropic SDK를 직접 사용하는 비교/롤백 경로도 제공한다. 실행 전 `$env:HAKSAPICK_LOCAL_ADAPTER = "sdk"`로 설정하고, 기본 LangChain 경로로 돌아오려면 `Remove-Item Env:HAKSAPICK_LOCAL_ADAPTER -ErrorAction SilentlyContinue`를 실행한다. 자동 실패 재시도는 하지 않는다. 두 어댑터는 동일한 스키마, 출력 가드, 세션 예산을 사용한다. 실제 SDK 연결 역시 수동 검증 대상이다.
+
+## LLM 대화 평가
+
+합성 데이터셋, 독립 규칙 기반 Baseline, 정답 검토, Claude 비교 및 보고 명령은 [evaluation/README.md](evaluation/README.md)를 참조합니다. 운영 프롬프트는 변경하지 않으며 실제 유료 평가 결과 확인 후 개선 후보를 선택합니다.

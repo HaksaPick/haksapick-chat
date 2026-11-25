@@ -24,3 +24,6 @@ build/
 backend/data/
 *.mv.db
 *.trace.db
+
+# Local synthetic evaluation review manifests and reports (not runtime data)
+/core/evaluation/results/
