@@ -75,3 +75,14 @@ poetry run pytest tests/test_crawler_adapter.py tests/test_retrieval.py tests/te
 
 테스트는 A 스키마에 맞춘 명시적인 가상 행이며 운영 데이터가 아니다.
 현재 로컬 실행 및 새 CI는 대기. A/C 저장소 소스 변경 없음.
+
+## 6. 어댑터 회귀 및 내부 추천 실행 API
+
+2026-11-26 사용자 로컬: 50 passed in 0.90s (09f7293 코드). 신규 내부
+추천 API 개발 계약은 API_SPEC.md 참조. 기존 인증/본문 제한/공유 동시 실행
+슬롯을 재사용한다. 실제 추천은 기본 비활성, Mock 통합 검증 우선.
+A/C 저장소 변경 없음. 신규 테스트 미실행.
+
+```powershell
+poetry run pytest tests/test_recommendation_api.py tests/test_api.py tests/test_security.py tests/test_crawler_adapter.py -q
+```

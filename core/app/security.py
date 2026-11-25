@@ -12,6 +12,8 @@ MAX_BODY_BYTES = 256 * 1024
 MAX_CONTEXT_BYTES = 128 * 1024
 MAX_CONCURRENT = 4
 PATH = "/internal/haksapick/interpret"
+RECOMMEND_PATH = "/internal/haksapick/recommend"
+PROTECTED_PATHS = frozenset({PATH, RECOMMEND_PATH})
 
 
 class ContextLimit(ValueError):
@@ -36,7 +38,7 @@ class InternalRequestBoundary:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != PATH:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] not in PROTECTED_PATHS:
             return await self.app(scope, receive, send)
 
         async def reject(status, detail):

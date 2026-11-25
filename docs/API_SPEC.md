@@ -137,3 +137,34 @@ JSON 필드명, 점수/라벨 방식, 한 번에 처리할 후보 수와 결과 
 [팀 연동 확인 및 계약](B_TEAM_INTEGRATION.md)에 A의 실제 스키마 및 C의 알림
 입력 계약을 확인하여 기록했다. B 내부 7개 공지 컬럼 projection 어댑터를
 추가했다. 이는 운영 API/DB 계약 확정이나 실연동 완료가 아니다.
+
+
+### B 내부 추천 실행 API (개발 계약)
+
+POST /internal/haksapick/recommend, X-HaksaPick-Internal-Token (기존
+대화 API와 동일한 서버 간 인증). Backend만 호출하며 외부 공개 API가 아니다.
+요청: preference_version (strict nonnegative int), confirmed_preferences,
+academic_profile (optional), selected_site_ids (필수, 빈 배열은 전체 선택 아님),
+notices (A의 7개 projection 객체 배열, 개발용 최대 3건).
+Core 서버 시계 사용, 사용자 ID 및 실행 시각 입력 없음. Backend가 소유권과
+확정 스냅샷을 검증하고 조회한 데이터만 전달해야 한다. selected_site_ids는
+메타데이터 필터이며 인증/권한 자체가 아니다.
+
+응답: preference_version, evaluated_at, status (complete/partial/failed),
+input_count, excluded_notice_ids, results (기존 RecommendationResult),
+failures (기존 PipelineFailure), retrieval_used, retrieval_positive_count,
+retrieval_fallback_reason. 명시적 실패는 관련 없음으로 변환하지 않는다.
+입력 전체 검증 후 실행, 잘못된 행은 배치 422, 요청/컨텍스트 한도 413,
+인증 401/미설정 503, 동시 실행 초과 429. 부분/전체 분석 실패는 HTTP 200
+내 status 및 failures로 표현하므로 Backend는 status 검사 필수.
+DB 쓰기/알림 발송 없음.
+
+기본 실제 추천 호출 비활성화(503). Mock factory 주입으로 무과금 계약 테스트.
+실제 활성화는 HAKSAPICK_RECOMMENDATION_ENABLED=1 명시 설정 필요;
+기존 ANTHROPIC_API_KEY 및 HAKSAPICK_LOCAL_MAX_CALLS,
+HAKSAPICK_LOCAL_BUDGET_USD 사용. 앱 인스턴스 공유 local budget,
+프로세스 재시작 시 초기화, 분산/운영 과금 한도 아님. 요청 간 공통 분석
+cache 비활성화(권한 범위 계약 미확정). 요청마다 새 파이프라인.
+동기 개발용 3건 제한은 운영 성능 목표가 아니며 실제 Backend timeout 및
+비동기 실행 방식/캐시·저장·스냅샷 버전 재검증은 후속 협의.
+팀 공개 API 및 운영 계약 확정 아님.
