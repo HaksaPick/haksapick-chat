@@ -32,3 +32,32 @@ def test_no_match_metric_not_fake_recall():
     assert metrics([], set())["recall"] is None
     assert metrics(["a"], set())["ndcg"] is None
     assert metrics(["a"], set())["precision"] == 0
+
+
+def test_positive_gold_empty_retrieval_is_zero_ndcg():
+    result = metrics([], {"a"})
+    assert result["recall"] == 0.0
+    assert result["ndcg"] == 0.0
+    assert result["precision"] is None
+    assert result["missed"] == ["a"]
+
+
+def test_macro_ndcg_includes_missed_positive_queries_but_not_no_match():
+    from app.schemas.notice import NoticeInput
+    from evaluation.retrieval_run import compare
+
+    notices = [NoticeInput(notice_id="a", title="장학금", content="신청 안내")]
+    cases = [
+        {"case_id": "hit", "conditions": [{"condition_id": "i", "text": "장학금", "polarity": "include"}],
+         "relevant_notice_ids": ["a"]},
+        {"case_id": "miss", "conditions": [{"condition_id": "i", "text": "인턴십", "polarity": "include"}],
+         "relevant_notice_ids": ["a"]},
+        {"case_id": "negative", "conditions": [{"condition_id": "i", "text": "주차권", "polarity": "include"}],
+         "relevant_notice_ids": []},
+    ]
+    result = compare(notices, cases)
+    for method in ("keyword", "bm25_word", "bm25_char_bigram"):
+        row = result["summary"][method + "_positive_only"]
+        assert row["macro_ndcg"] == 0.5
+        assert row["recall"] == 0.5
+        assert row["no_match_correct_empty"] == 1

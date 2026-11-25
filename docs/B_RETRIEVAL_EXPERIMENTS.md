@@ -122,3 +122,12 @@ poetry run python -m evaluation.retrieval_public_run --split development --out r
 ```
 holdout은 검색 전략 및 파라미터 고정 후 실행한다.
 운영 선택/Claude 호출 없음. 사람 검토 및 실행 결과 대기.
+
+
+### v1 평가기 오류 수정
+
+사용자 로컬 실행(033e111): 26 passed, 1 failed. 메타데이터 및 기존 검색
+단위 테스트는 통과. 실패는 양수 후보가 비어 있고 정답이 존재할 때 nDCG가
+null로 계산되어 macro 평균에서 제외되는 오류였다. 정답 존재/검색 결과 없음은
+0점, 정답 없음은 null로 구분한다. 단순 테스트 완화가 아닌 지표 계산 수정이며
+두 상황을 함께 평가하는 회귀 테스트를 추가한다. 수정 후 재실행 대기.

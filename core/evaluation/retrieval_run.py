@@ -22,7 +22,8 @@ def metrics(selected, gold):
     ideal = sum(1 / math.log2(i + 2) for i in range(min(len(selected), len(gold))))
     return {"hits": hits, "expected": len(gold), "selected": len(selected),
             "recall": hits / len(gold) if gold else None, "precision": hits / len(selected) if selected else None,
-            "ndcg": dcg / ideal if ideal else None,
+            # A relevant query with no retrieved documents is a miss, not undefined.
+            "ndcg": dcg / ideal if ideal else (0.0 if gold else None),
             "missed": sorted(gold - set(selected)), "selected_ids": selected}
 
 
