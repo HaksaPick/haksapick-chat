@@ -21,8 +21,8 @@ def metrics(selected, gold):
     dcg = sum(1 / math.log2(i + 2) for i, nid in enumerate(selected) if nid in gold)
     ideal = sum(1 / math.log2(i + 2) for i in range(min(len(selected), len(gold))))
     return {"hits": hits, "expected": len(gold), "selected": len(selected),
-            "recall": hits / len(gold), "precision": hits / len(selected) if selected else None,
-            "ndcg": dcg / ideal if ideal else 0.0,
+            "recall": hits / len(gold) if gold else None, "precision": hits / len(selected) if selected else None,
+            "ndcg": dcg / ideal if ideal else None,
             "missed": sorted(gold - set(selected)), "selected_ids": selected}
 
 
@@ -67,9 +67,15 @@ def compare(notices, cases):
         hits = sum(v["hits"] for v in values)
         expected = sum(v["expected"] for v in values)
         selected = sum(v["selected"] for v in values)
+        ndcgs = [v["ndcg"] for v in values if v["ndcg"] is not None]
+        negatives = [v for v in values if v["expected"] == 0]
         summary[mode] = {"hits": hits, "expected": expected, "selected": selected,
-                         "recall": hits / expected, "precision": hits / selected if selected else None,
-                         "macro_ndcg": sum(v["ndcg"] for v in values) / len(values)}
+                         "recall": hits / expected if expected else None,
+                         "precision": hits / selected if selected else None,
+                         "macro_ndcg": sum(ndcgs) / len(ndcgs) if ndcgs else None,
+                         "no_match_cases": len(negatives),
+                         "no_match_correct_empty": sum(v["selected"] == 0 for v in negatives),
+                         "no_match_selected": sum(v["selected"] for v in negatives)}
     latency = {}
     for mode in rows[0]["query_ms"]:
         values = sorted(r["query_ms"][mode] for r in rows)

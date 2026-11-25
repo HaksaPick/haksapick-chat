@@ -47,7 +47,7 @@ poetry run python -m evaluation.retrieval_run --out retrieval-bm25-v1
 
 ## 3. BM25 V1 실행 결과 (2026-11-26)
 코드 7e8910e940383c03095424f6cee31abb0732f4f6.
-데이터 SHA256 634b46c9e8ab985bbc4d5128346a1fc1af1339b8d7d0426a181bc8302b191ce3.
+데이터 SHA256 634b46c9e8ab985bbc4d5128346a1fc1af1339b8d7d0426a181bc4302b191ce3.
 코퍼스 SHA256 61d72dcff7227785ad18973fa14f40f8174c75fd8fd050f20c408aaae213493e.
 기존 데이터·코퍼스 및 10개 사용자 조건/14개 공지/11개 관련 쌍 유지.
 
@@ -92,3 +92,33 @@ BM25와 dense 점수는 직접 호환되지 않으므로 전략별 인덱스 및
 검증하고, 임베딩 도입 시 별도 인덱스 생성·갱신·회귀 평가가 필요하다.
 공통 검색 인터페이스 및 전환 기능은 아직 구현하지 않았다.
 이번 변경은 결정 기록만이며 코드·의존성·PRD·기존 파이프라인 변경 없음.
+
+
+## 5. 실제 공개 공지 발췌 평가셋 v1
+
+2026-11-26 기준 충남대 지질환경과학과 및 대표 일반 공지의 연속 게시물을
+확인했다. 2026-10-27~11-24 공지 21건의 제목·짧은 실제 원문 발췌·URL·게시일·
+내부 게시판 ID를 보관한다. 동일 공지 1건 및 이미지/첨부 전용 4건은 제외
+사유를 기록한다. 전문 재배포, 연락처, 개인정보, 첨부 파일은 포함하지 않는다.
+검색 결과를 보고 골라 넣은 코퍼스가 아닌 게시판 연속 구간이다.
+단, 짧은 발췌 선정에는 작성자 편향이 있을 수 있고 첨부 전용 제외 편향도 있다.
+**전체 원문 실데이터 성능 평가가 아닌 실제 공개 공지 발췌 파일럿**이다.
+추후 A의 허용 원문 export에 대해서 별도 코퍼스 및 정답을 검토해야 한다.
+
+15개 질의: development 8개, holdout 7개, 직접 일치/표현 차이/의미 유사/
+다수 관심 조건/유사하지만 무관/무관 질의를 포함한다.
+정답은 제목·발췌에서 판단 가능한 관련성 초안이며 최종 자격·마감 판단이 아니다.
+사람 검토 필요; 작성자가 전체 데이터를 본 상태로 진정한 blind holdout은 아니다.
+holdout 질의는 검색어 확장 사전/프롬프트 선택이나 튜닝에 사용하지 않는다.
+기존 합성 평가셋 유지. 기존 compare에 정답 0건을 지원한다.
+정답 0건 Recall/nDCG null, macro nDCG 제외, precision 및 후보 수에 포함,
+별도로 no-match 빈 결과 성공 수 및 불필요 후보 수 기록.
+고정 Top-K에서 무관 질의에 후보가 강제로 선택되는 문제를 양수 방식과 비교한다.
+
+core 폴더:
+```powershell
+poetry run pytest tests/test_notice_candidates.py tests/test_candidate_evaluation.py tests/test_retrieval.py tests/test_retrieval_public.py -q
+poetry run python -m evaluation.retrieval_public_run --split development --out retrieval-public-dev-v1
+```
+holdout은 검색 전략 및 파라미터 고정 후 실행한다.
+운영 선택/Claude 호출 없음. 사람 검토 및 실행 결과 대기.
