@@ -252,3 +252,54 @@ def test_deadline_schema_describes_conditional_fields():
     assert "Required non-null" in schema["date"]["description"]
     assert "Required non-null" in schema["raw_text"]["description"]
     assert "null for date-only" in schema["local_time"]["description"]
+
+
+@pytest.mark.parametrize("notice_kind", ["application", "unknown"])
+@pytest.mark.parametrize("bad_fields", [("eligibility_kind",), ("deadline.kind",),
+                                        ("eligibility_kind", "deadline.kind")])
+def test_not_applicable_state_diagnostic(provider, caplog, notice_kind, bad_fields):
+    adapter, state, _ = provider
+    n = notice(title="워크숍 참가자 모집", content="접수 방법: 방문 신청. 접수 기한: 4월 9일.")
+    state.output = {
+        "notice_id": "n1", "kind": notice_kind,
+        "kind_evidence": [{"field": "title", "quote": n.title}],
+        "topics": [], "eligibility_kind": "unknown", "requirements": [],
+        "actions": [], "deadline": {
+            "kind": "unknown", "date": None, "local_time": None,
+            "raw_text": "4월 9일", "evidence": [{"field": "content", "quote": "접수 기한: 4월 9일"}],
+        },
+    }
+    if "eligibility_kind" in bad_fields:
+        state.output["eligibility_kind"] = "not_applicable"
+    if "deadline.kind" in bad_fields:
+        state.output["deadline"]["kind"] = "not_applicable"
+    with caplog.at_level("INFO", logger="haksapick.trace"):
+        with pytest.raises(NoticeAnalysisError, match="interpreter_failed"):
+            analyze_notice(n, adapter)
+    expected = [{"field": "root", "type": "not_applicable_requires_informational"}]
+    expected += [{"field": field, "type": "not_applicable_for_notice_kind"} for field in bad_fields]
+    expected.sort(key=lambda item: (item["field"], item["type"]))
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "haksapick.trace"]
+    assert any(e.get("schema_errors") == expected for e in events)
+    assert "invalid_eligibility" not in caplog.text
+    assert "invalid_deadline" not in caplog.text and n.content not in caplog.text
+
+
+@pytest.mark.parametrize("raw_text", [None, "4월 9일"])
+def test_application_with_unstated_eligibility_and_unknown_deadline(provider, raw_text):
+    adapter, state, _ = provider
+    n = notice(title="워크숍 참가자 모집",
+               content="접수 방법: 방문 신청." + (" 접수 기한: 4월 9일." if raw_text else ""))
+    state.output = {
+        "notice_id": "n1", "kind": "application",
+        "kind_evidence": [{"field": "title", "quote": n.title}],
+        "topics": [{"text": "워크숍", "evidence": [{"field": "title", "quote": n.title}]}],
+        "eligibility_kind": "unknown", "requirements": [],
+        "actions": [{"text": "방문 신청", "evidence": [{"field": "content", "quote": "방문 신청"}]}],
+        "deadline": {"kind": "unknown", "date": None, "local_time": None, "raw_text": raw_text,
+                     "evidence": [{"field": "content", "quote": "접수 기한: 4월 9일"}] if raw_text else []},
+    }
+    result_value = analyze_notice(n, adapter).interpretation
+    assert result_value.eligibility_kind == "unknown" and not result_value.requirements
+    assert result_value.deadline.kind == "unknown" and result_value.deadline.date is None
+    assert result_value.deadline.raw_text == raw_text
