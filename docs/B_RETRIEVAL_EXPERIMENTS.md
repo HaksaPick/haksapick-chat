@@ -174,3 +174,45 @@ cosine, 조건별 최대 점수. sparse postings, 추가 의존성 없음.
 poetry run pytest tests/test_notice_candidates.py tests/test_candidate_evaluation.py tests/test_retrieval.py tests/test_retrieval_public.py tests/test_retrieval_expansion.py -q
 poetry run python -m evaluation.retrieval_public_run --split development --extended --out retrieval-public-dev-v2
 ```
+
+
+## 8. Development v2 결과 및 Claude 비교
+
+코드 d2cd61f3fadc9191d6dfb2561ac8ba383da3db17, 동일 데이터 SHA256
+3d39f9e007e3d867b06068a0d8ca63097334b80843e7d3bfdd2b2c36a2bf6546.
+
+| 방식 | Recall@3 | Recall@5 | Recall@10 | 양수 hits/selected | p50 ms |
+|---|---:|---:|---:|---:|---:|
+| keyword | 8/22 | 11/22 | 14/22 | 6/6 | .2776 |
+| BM25 word | 11/22 | 13/22 | 14/22 | 14/25 | .0522 |
+| BM25 bigram | 11/22 | 13/22 | 21/22 | 21/53 | .0580 |
+| dictionary word | 11/22 | 13/22 | 20/22 | 20/34 | .1348 |
+| dictionary bigram | 14/22 | 17/22 | 22/22 | 22/70 | .1433 |
+| TF-IDF word | 11/22 | 14/22 | 14/22 | 14/25 | .0544 |
+| TF-IDF bigram | 11/22 | 14/22 | 21/22 | 21/53 | .0567 |
+
+q05 누락 복구 및 Top3 3/3. dictionary bigram 100% recall이나 후보 70/168,
+precision 31.4%, 기존보다 17개 증가(관련 1, 무관 16). 무관 질의 오검색
+1건 유지. TF-IDF 양수 후보 recall/precision은 BM25와 동일.
+모든 비-keyword 순위는 역순에서도 동일. 개발용 관련어 사전이므로 독립
+검증 필요, full-body/사람 검토 pending, pytest 전문 미확인.
+
+Claude Haiku + 기존 LangChain 구조화 출력 사용. 질의당 최대 1회,
+조건 8개까지, 조건별 확장어 최대 8개, 동일 alias weight .7 및 max 방식.
+공지/정답/사용자 ID/대화 이력은 모델 입력에서 제외. 조건 text와 일회용
+index만 전달. 원본 조건 불변, exclude 제외, 검증 실패 시 자동 재시도 없음.
+같은 생성 결과를 word/bigram 및 원순서/역순에 재사용한다. 생성 시간/토큰/
+추정 비용은 검색 시간과 분리한다. 오류 발생 시 명시적으로 Claude 비교
+미완료 처리, 대체 결과를 Claude 성능으로 집계하지 않는다.
+운영 저장 및 통합은 아직 하지 않는다. 개발용 8개 질의 먼저, holdout 보류.
+유료 실행은 기존 local key/review SHA/명시적 비용·호출 제한 가드 재사용.
+
+```powershell
+poetry run pytest tests/test_notice_candidates.py tests/test_candidate_evaluation.py tests/test_retrieval.py tests/test_retrieval_public.py tests/test_retrieval_expansion.py tests/test_retrieval_claude.py -q
+poetry run python -m evaluation.retrieval_claude_run list --split development
+```
+
+리뷰 및 명시적 유료 실행 허용 후 run --split development --review-sha <SHA>
+--reviewer local-reviewer --confirm-reviewed --allow-paid --max-calls 8
+--budget-usd 1 --out retrieval-claude-dev-v1.
+모델 호출 및 신규 pytest는 아직 실행하지 않았다.

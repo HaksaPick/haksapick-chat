@@ -45,14 +45,14 @@ def load_public(split, path=DATA):
     return hashlib.sha256(raw).hexdigest(), records, cases
 
 
-def evaluate_public(records, cases, *, extended=False):
+def evaluate_public(records, cases, *, extended=False, claude_plans=None):
     scope = MetadataScope(school_ids=["cnu"])
     selected = filter_metadata(records, scope)
     if selected.excluded or selected.uncertain or len(selected.kept) != len(records):
         raise ValueError("public_scope_unexpected_loss")
     notices = [r.notice for r in selected.kept]
-    return {"original": compare(notices, cases, extended=extended),
-            "reversed": compare(list(reversed(notices)), cases, extended=extended)}
+    return {"original": compare(notices, cases, extended=extended, claude_plans=claude_plans),
+            "reversed": compare(list(reversed(notices)), cases, extended=extended, claude_plans=claude_plans)}
 
 
 def main(argv=None):

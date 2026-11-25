@@ -27,7 +27,7 @@ def metrics(selected, gold):
             "missed": sorted(gold - set(selected)), "selected_ids": selected}
 
 
-def compare(notices, cases, *, extended=False):
+def compare(notices, cases, *, extended=False, claude_plans=None):
     indexes, build_ms = {}, {}
     for mode in ("word", "char_bigram"):
         start = time.perf_counter()
@@ -69,6 +69,14 @@ def compare(notices, cases, *, extended=False):
                 name = 'tfidf_' + mode
                 start = time.perf_counter()
                 ranked = index.rank(prefs)
+                rankings[name] = [r.notice.notice_id for r in ranked]
+                positive[name] = [r.notice.notice_id for r in ranked if r.score > 0]
+                elapsed[name] = round((time.perf_counter() - start) * 1000, 4)
+        if claude_plans is not None:
+            for mode, index in indexes.items():
+                name = 'bm25_claude_' + mode
+                start = time.perf_counter()
+                ranked = index.rank(prefs, expansions=claude_plans[case['case_id']])
                 rankings[name] = [r.notice.notice_id for r in ranked]
                 positive[name] = [r.notice.notice_id for r in ranked if r.score > 0]
                 elapsed[name] = round((time.perf_counter() - start) * 1000, 4)
