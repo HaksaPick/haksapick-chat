@@ -11,6 +11,8 @@ import unicodedata
 
 from app.notice.metadata import MAX_INDEX_NOTICES
 from app.schemas.dialogue import ConfirmedPreferences
+from app.notice.query_expansion import (ALIAS_WEIGHT, QueryExpansion, include_conditions,
+                                        validate_expansions)
 from app.schemas.notice import NoticeInput
 
 Tokenizer = Literal["word", "char_bigram"]
@@ -85,16 +87,18 @@ class BM25Index:
                 scores[i] += idf * tf * (self._k1 + 1) / (tf + norm)
         return dict(scores)
 
-    def rank(self, preferences: ConfirmedPreferences) -> tuple[BM25Candidate, ...]:
-        prefs = ConfirmedPreferences.model_validate(preferences)
-        ids = [c.condition_id for c in prefs.conditions]
-        if len(ids) != len(set(ids)):
-            raise ValueError("duplicate_condition_id")
-        if any(not c.text.strip() or not c.condition_id.strip() for c in prefs.conditions):
-            raise ValueError("blank_candidate_condition")
-        # Exclusion is a semantic policy decision, never a negative BM25 score.
-        queries = [(c.condition_id, self._scores(c.text)) for c in prefs.conditions
-                   if c.scope == "notices" and c.polarity == "include"]
+    def rank(self, preferences: ConfirmedPreferences, *,
+             expansions: tuple[QueryExpansion, ...] = ()) -> tuple[BM25Candidate, ...]:
+        conditions = include_conditions(preferences)
+        aliases = validate_expansions(conditions, expansions)
+        # Original query stays intact; alias scores cannot accumulate without bound.
+        queries = []
+        for c in conditions:
+            scores = self._scores(c.text)
+            for alias in aliases.get(c.condition_id, ()):
+                for i, score in self._scores(alias).items():
+                    scores[i] = max(scores.get(i, 0.0), ALIAS_WEIGHT * score)
+            queries.append((c.condition_id, scores))
         candidates = []
         for i, notice in enumerate(self._notices):
             parts = tuple((cid, scores.get(i, 0.0)) for cid, scores in queries)

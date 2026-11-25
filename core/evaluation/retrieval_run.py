@@ -27,12 +27,20 @@ def metrics(selected, gold):
             "missed": sorted(gold - set(selected)), "selected_ids": selected}
 
 
-def compare(notices, cases):
+def compare(notices, cases, *, extended=False):
     indexes, build_ms = {}, {}
     for mode in ("word", "char_bigram"):
         start = time.perf_counter()
         indexes[mode] = BM25Index(notices, tokenizer=mode)
         build_ms[mode] = round((time.perf_counter() - start) * 1000, 4)
+    if extended:
+        from app.notice.tfidf import TfidfIndex
+        from app.notice.query_expansion import dictionary_expand
+        tfidf_indexes = {}
+        for mode in indexes:
+            start = time.perf_counter()
+            tfidf_indexes[mode] = TfidfIndex(notices, tokenizer=mode)
+            build_ms['tfidf_' + mode] = round((time.perf_counter() - start) * 1000, 4)
     rows = []
     for case in cases:
         prefs = ConfirmedPreferences.model_validate({"conditions": case["conditions"]})
@@ -49,6 +57,21 @@ def compare(notices, cases):
             rankings[name] = [r.notice.notice_id for r in ranked]
             positive[name] = [r.notice.notice_id for r in ranked if r.score > 0]
             elapsed[name] = round((time.perf_counter() - start) * 1000, 4)
+        if extended:
+            for mode, index in indexes.items():
+                name = 'bm25_dictionary_' + mode
+                start = time.perf_counter()
+                ranked = index.rank(prefs, expansions=dictionary_expand(prefs))
+                rankings[name] = [r.notice.notice_id for r in ranked]
+                positive[name] = [r.notice.notice_id for r in ranked if r.score > 0]
+                elapsed[name] = round((time.perf_counter() - start) * 1000, 4)
+            for mode, index in tfidf_indexes.items():
+                name = 'tfidf_' + mode
+                start = time.perf_counter()
+                ranked = index.rank(prefs)
+                rankings[name] = [r.notice.notice_id for r in ranked]
+                positive[name] = [r.notice.notice_id for r in ranked if r.score > 0]
+                elapsed[name] = round((time.perf_counter() - start) * 1000, 4)
         scores = {}
         ids = {n.notice_id for n in notices}
         for method, ranked in rankings.items():

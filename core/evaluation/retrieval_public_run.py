@@ -45,19 +45,21 @@ def load_public(split, path=DATA):
     return hashlib.sha256(raw).hexdigest(), records, cases
 
 
-def evaluate_public(records, cases):
+def evaluate_public(records, cases, *, extended=False):
     scope = MetadataScope(school_ids=["cnu"])
     selected = filter_metadata(records, scope)
     if selected.excluded or selected.uncertain or len(selected.kept) != len(records):
         raise ValueError("public_scope_unexpected_loss")
     notices = [r.notice for r in selected.kept]
-    return {"original": compare(notices, cases), "reversed": compare(list(reversed(notices)), cases)}
+    return {"original": compare(notices, cases, extended=extended),
+            "reversed": compare(list(reversed(notices)), cases, extended=extended)}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", choices=["development", "holdout"], default="development")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--extended", action="store_true", help="include dictionary and TF-IDF")
     args = parser.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", args.out):
         parser.error("invalid_output_name")
@@ -71,10 +73,14 @@ def main(argv=None):
                                          stderr=subprocess.DEVNULL).strip()
     except (OSError, subprocess.CalledProcessError):
         commit = None
+    from app.notice.query_expansion import ALIAS_WEIGHT, DICTIONARY_REVISION
     report = {"dataset_sha256": digest, "code_commit": commit, "split": args.split,
               "source": "public_notice_excerpt", "gold_status": "draft",
               "quality_status": "pending_human_relevance_review",
-              **evaluate_public(records, cases)}
+              "extended": args.extended,
+              "dictionary_revision": DICTIONARY_REVISION if args.extended else None,
+              "alias_weight": ALIAS_WEIGHT if args.extended else None,
+              **evaluate_public(records, cases, extended=args.extended)}
     with path.open("x", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
     print(json.dumps({"out": str(path), "summary": report["original"]["summary"]},

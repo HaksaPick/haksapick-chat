@@ -131,3 +131,46 @@ holdout은 검색 전략 및 파라미터 고정 후 실행한다.
 null로 계산되어 macro 평균에서 제외되는 오류였다. 정답 존재/검색 결과 없음은
 0점, 정답 없음은 null로 구분한다. 단순 테스트 완화가 아닌 지표 계산 수정이며
 두 상황을 함께 평가하는 회귀 테스트를 추가한다. 수정 후 재실행 대기.
+
+
+## 6. 실제 공개 공지 발췌 Development v1 결과
+
+코드 bc6930e3d2fc8ad45bb880f5ce43df9b5686774a,
+데이터 SHA256 3d39f9e007e3d867b06068a0d8ca63097334b80843e7d3bfdd2b2c36a2bf6546.
+21건 × 8개 질의 = 168쌍, 관련 정답 22쌍, 무관 질의 1개.
+
+| 방식 | Recall@3 | Recall@5 | Recall@10 | 양수 후보 hits/selected | 양수 nDCG |
+|---|---:|---:|---:|---:|---:|
+| keyword | 8/22 | 11/22 | 14/22 | 6/6 | .2857 |
+| BM25 word | 11/22 | 13/22 | 14/22 | 14/25 | .8790 |
+| BM25 char_bigram | 11/22 | 13/22 | 21/22 | 21/53 | .9088 |
+
+BM25 char_bigram 양수 후보 recall 95.5%, precision 39.6%, 168→53
+(68.5% 후보 감소, LLM 비용 실측 아님). q05 연구실 경험에서 cnu-geo-1252
+드림꾸러미 1건 누락, q07 셔틀버스 무관 질의에서 계절학기 공지 1건 오검색.
+q01/q02에 각각 관련 공지 7건이므로 고정 Top5에는 구조적 누락이 존재한다.
+두 BM25 순위는 역순 입력에서도 동일; keyword Top3 8→5, Top5 11→7.
+검색 p50/p95(ms): keyword .2751/.3418, word .0493/.0775, bigram
+.0539/.0623. 발췌 소규모 평가, 사람 정답 검토 pending.
+수정 후 평가 실행 성공 확인; 전체 pytest 재실행 결과는 아직 전달받지 못함.
+양수 nDCG는 기존 지표 정의(반환 길이 기준 ideal)를 유지하여 recall과 함께
+해석하며, 가변 후보 길이 간 순위 품질의 단독 판정에는 사용하지 않는다.
+
+## 7. 모델 없는 대안 비교
+
+별도 모델 없이 일반 학사 도메인 관련어 사전 v1과 TF-IDF cosine을 추가.
+사전은 원래 include 조건 문자열을 기준으로 한 번만 확장하고 조건당 최대
+8개, 원래 BM25 점수와 0.7 × 각 확장어 점수의 최댓값을 취한다.
+원래 조건을 수정하지 않고 exclude/다른 scope는 확장하지 않는다.
+확장 계획은 condition_id와 원래 text 일치를 검증한다.
+사전은 개발 데이터 결과를 본 뒤 만든 개발용 가설이며 독립 성능 증거가 아니다.
+관련어는 논리적 동의어가 아니므로 최종 판단은 기존 추천 엔진이 수행한다.
+TF-IDF는 word/char_bigram, smoothed IDF, sublinear TF 및 L2 정규화,
+cosine, 조건별 최대 점수. sparse postings, 추가 의존성 없음.
+기존 평가 지표, 코퍼스, 데이터 SHA, 원순서/역순 평가 유지.
+운영 후보 제거 없음. Claude 확장 생성은 다음 단계이며 아직 미구현.
+
+```powershell
+poetry run pytest tests/test_notice_candidates.py tests/test_candidate_evaluation.py tests/test_retrieval.py tests/test_retrieval_public.py tests/test_retrieval_expansion.py -q
+poetry run python -m evaluation.retrieval_public_run --split development --extended --out retrieval-public-dev-v2
+```
