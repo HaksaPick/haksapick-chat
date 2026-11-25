@@ -55,7 +55,8 @@ def test_d12_independent_strength_and_no_model_generated_contradiction(runner):
     ))).run(DialogueRequest(message="교내 장학금 모집은 포함하고 외부 공모전 모집은 반드시 제외해줘.",
                             preference_version=0))
     assert [op.condition.strength for op in response.proposed_changes] == ["preferred", "required"]
-    assert "교내 장학금 모집" in response.assistant_message and "기본 설정" in response.assistant_message
+    assert "교내 장학금 모집" in response.assistant_message and "중요도를 따로 말씀하지" in response.assistant_message
+    assert "‘우선 추천’으로" in response.assistant_message and "‘추천 제외’로" in response.assistant_message
     assert "우선 추천" in response.assistant_message and "추천 제외" in response.assistant_message
     assert "모두 필수" not in response.assistant_message
 

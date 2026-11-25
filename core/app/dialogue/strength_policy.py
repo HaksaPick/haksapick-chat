@@ -30,13 +30,13 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
             raise ValueError("unknown update target")
         if draft.strength_intent != "unspecified":
             strength = draft.strength_intent
-            reason = "말씀하신 적용 강도에 따라"
+            reason = "말씀하신 요청에 따라"
         elif previous is not None and previous.polarity == draft.polarity:
             strength = previous.strength
-            reason = "적용 강도를 따로 변경하지 않으셔서 기존 설정대로"
+            reason = "중요도를 따로 바꾸지 않으셔서 기존 설정대로"
         else:
             strength = "preferred" if draft.polarity == "include" else "required"
-            reason = "적용 강도를 따로 말씀하지 않으셔서 기본 설정인"
+            reason = "중요도를 따로 말씀하지 않으셔서 기본 설정인"
         condition = ConditionDraft(scope=draft.scope, polarity=draft.polarity,
                                    strength=strength, text=draft.text)
         changes.append(ChangeOperation(operation=op.operation, target_condition_id=op.target_condition_id,
@@ -45,6 +45,7 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
         # Bound the user-facing summary independently of the complete card text.
         name = " ".join(condition.text.split())
         name = name if len(name) <= 100 else name[:99] + "…"
-        explanations.append(f"‘{name}’은 {reason} ‘{label}’으로 설정할게요.")
+        particle = "으로" if label == "우선 추천" else "로"
+        explanations.append(f"‘{name}’은 {reason} ‘{label}’{particle} 설정할게요.")
     message = "\n".join(explanations) + "\n변경안을 확인하고 승인하면 적용돼요."
     return DialogueInterpretation(decision="propose", assistant_message=message, proposed_changes=changes)
