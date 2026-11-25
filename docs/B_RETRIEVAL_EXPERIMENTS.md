@@ -275,3 +275,58 @@ poetry run python -m evaluation.retrieval_claude_run list --split holdout
 ```
 
 이번 커밋은 결과/검증 계획 기록만 한다. 검색 코드 및 운영 설정 불변.
+
+
+## 10. Holdout 결과와 제출용 검색 순위 전략 선정 (2026-11-26)
+
+업로드 retrieval-claude-holdout-v1.json: 코드 593add05e43aa9fcd5dc407bccbc19cafd688bd3,
+동일 dataset/prompt SHA 및 모델 유지. 21건 × 7질의 = 147쌍, gold 7쌍.
+7/7 생성 성공, 오류 0. 입력 6857/출력 809 tokens, 추정 $0.010902,
+보수적 정산 $0.017759, 생성 합계 13.797초, p50 1.281초.
+비-keyword 전체 순위 역순 동일. 검색 p50 bigram .0587ms, dictionary
+.1100ms, Claude .1185ms (생성 제외).
+
+| 방식 | Holdout Top3/5/10 hits | Holdout 양수 hits/selected | Dev+Holdout 양수 hits/selected |
+|---|---|---:|---:|
+| keyword | 0/1/3 | 0/0 | 6/6 |
+| BM25 word | 4/5/5 | 5/16 | 19/41 |
+| BM25 bigram | 6/6/6 | 6/42 | 27/95 |
+| dictionary word | 4/5/5 | 5/17 | 25/51 |
+| dictionary bigram | 6/6/6 | 6/45 | 28/115 |
+| TF-IDF word | 4/5/5 | 5/16 | 19/41 |
+| TF-IDF bigram | 6/6/6 | 6/42 | 27/95 |
+| Claude word | 6/6/6 | 6/22 | 26/86 |
+| Claude bigram | 6/6/6 | 6/59 | 28/158 |
+| all candidates | — | 7/147 | 29/315 |
+
+Holdout 기준만 보면 Claude word는 같은 6/7 recall에 후보 22개로 가장 적고,
+기본 bigram도 사전 bigram보다 3개 적다. q11 CPR 질의에서 Claude word
+확장은 기본 word의 누락을 복구했다. 단, dev+holdout에서 사전 bigram은
+28/29(96.6%) recall, 28/115(24.3%) precision, Claude bigram은
+28/29, 28/158(17.7%). 추가 생성 비용 총 $0.022966/15회 추정.
+두 split의 합산은 기술적 비교이지 독립 일반화 성능이 아니다.
+q14 겨울방학 공기업 직무 체험 → cnu-geo-1263 수자원공사 오픈캠퍼스:
+모든 검색 전략 양수 후보에서 누락. q13 주차 정기권 무관 질의에서
+bigram 3, dictionary bigram 3, Claude bigram 5개 불필요 후보.
+실제 원문과 사람 검토가 없는 한 0점 폐기 및 고정 K를 운영 확정할 수 없다.
+
+결정: 누락 우선 기준과 개발/holdout 결과를 함께 고려하여 제출용 B 내부
+**순위 정렬 기본값**으로 dictionary bigram 선택. Claude 확장과 TF-IDF는
+비교 구현 유지, 기본 런타임에서 호출하지 않음. 임베딩/Hybrid 보류.
+독립적인 검색 방식 전환을 위해 keyword/bm25_bigram/bm25_dictionary_bigram
+공통 rank_for_recommendation 계약을 추가. 파이프라인 생성 시 전략 선택,
+기존 확정 조건/공지 버전/추천 정책 유지, 전체 후보 보존. BM25 인덱스
+문자 상한 초과 시 기존 keyword로 명시적 fallback, 다른 입력 오류는
+기존처럼 거절. BatchResult 내부 진단에 requested/used/positive_count/
+fallback_reason 포함. 검색 점수/확장어를 최종 추천 근거로 사용하지 않는다.
+기존 메타데이터 필터는 신뢰할 수 있는 A/BE scope 계약 확인 후 연결하며
+권한 검사를 대신하지 않는다. 현재 모든 허용 후보를 분석하므로 검색 자체의
+LLM 호출 절감은 아직 실현되지 않았다. 실제 A 원문, 사용자 조건 및 운영
+budget/후보 정책 검증은 연동 단계에서 계속한다. PRD와 공개 API/DB 계약 불변.
+
+로컬 검증:
+```powershell
+poetry run pytest -q
+```
+새 순위 전략의 테스트, 회귀 테스트 및 CI는 미실행 상태.
+추가 유료 호출 불필요. 통과 후 검색 마일스톤 PR/Quality Gate 진행.

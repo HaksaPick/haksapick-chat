@@ -14,3 +14,14 @@ ConfirmedPreferences를 재사용하는 순수 Python 키워드 순위 기준선
 - LLM 호출, DB 변경, HTTP 공개 경로, 외부 팀 계약 변경 없음.
 
 검증 명령: core에서 poetry run pytest tests/test_notice_candidates.py -v.
+
+
+## 평가 후 순위 전략 (2026-11-26)
+
+기존 키워드 기준선은 유지하며 [검색 실험 결과](B_RETRIEVAL_EXPERIMENTS.md)에
+따라 B 내부 기본 순위를 사전 확장 2-gram BM25로 변경한다. 내부 공통
+rank_for_recommendation 결과는 요청/실제 전략, 순위, 양수 후보 수,
+fallback 사유를 포함한다. 추천 파이프라인 생성 시 keyword, bm25_bigram,
+bm25_dictionary_bigram 중 선택한다. 모든 공지를 유지하고 조건 원문 및
+최종 판단 정책은 변경하지 않는다. 추가 Claude 생성 호출 없음. 이 변경은
+B 내부 순서 변경이며 운영 후보 제외 및 비용 절감은 검증되지 않았다.
