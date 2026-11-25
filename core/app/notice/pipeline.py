@@ -11,7 +11,9 @@ from app.llm.budget import (
     LocalBudget, MAX_OUTPUT_TOKENS, MAX_RECOMMENDATION_OUTPUT_TOKENS, reservation_for,
 )
 from app.notice.analysis import NoticeInterpreter, analyze_notice, content_digest
-from app.notice.candidates import MAX_CANDIDATES, rank_candidates
+from app.notice.candidates import MAX_CANDIDATES
+from app.notice.retrieval import (DEFAULT_RETRIEVAL, STRATEGIES, RetrievalStrategy,
+                                  rank_for_recommendation)
 from app.notice.recommendation import apply_policy, recommendation_sort_key, validate_request
 from app.schemas.dialogue import ConfirmedPreferences
 from app.schemas.notice import NoticeAnalysis, NoticeInput
@@ -49,6 +51,10 @@ class BatchResult:
     recommendation_attempts: int
     budget_before: dict | None
     budget_after: dict | None
+    retrieval_requested: RetrievalStrategy
+    retrieval_used: RetrievalStrategy
+    retrieval_positive_count: int
+    retrieval_fallback_reason: str | None
 
     @property
     def total(self):
@@ -84,7 +90,8 @@ class RecommendationPipeline:
     def __init__(self, notice_interpreter: NoticeInterpreter,
                  recommendation_interpreter: RecommendationInterpreter, *,
                  analysis_revision: str, engine: Literal["basic", "langgraph"] = "langgraph",
-                 cache_capacity: int = 100, budget: LocalBudget | None = None):
+                 cache_capacity: int = 100, budget: LocalBudget | None = None,
+                 retrieval_strategy: RetrievalStrategy = DEFAULT_RETRIEVAL):
         if not isinstance(analysis_revision, str) or not analysis_revision.strip() or len(analysis_revision) > 256:
             raise ValueError("invalid_analysis_revision")
         if type(cache_capacity) is not int or not 0 <= cache_capacity <= 100:
@@ -97,6 +104,9 @@ class RecommendationPipeline:
             adapter_budget = getattr(adapter, "budget", None)
             if adapter_budget is not None and (budget is None or adapter_budget is not budget):
                 raise ValueError("shared_pipeline_budget_required")
+        if retrieval_strategy not in STRATEGIES:
+            raise ValueError("invalid_retrieval_strategy")
+        self._retrieval_strategy = retrieval_strategy
         self._notice_interpreter = notice_interpreter
         self._recommendation_interpreter = recommendation_interpreter
         self._analysis_revision = analysis_revision
@@ -228,13 +238,14 @@ class RecommendationPipeline:
                 # Never choose an arbitrary version when the source is inconsistent.
                 raise ValueError("conflicting_notice_versions")
             unique[n.notice_id] = n
-        ranked = rank_candidates(tuple(unique.values()), prefs)
+        ranked = rank_for_recommendation(tuple(unique.values()), prefs,
+                                         strategy=self._retrieval_strategy)
         before = self._budget.snapshot() if self._budget else None
         results, failures = [], []
         hits = analysis_attempts = recommendation_attempts = 0
-        for candidate in ranked:
+        for candidate in ranked.notices:
             state = self._run_item({
-                "notice": candidate.notice, "preferences": prefs,
+                "notice": candidate, "preferences": prefs,
                 "profile": profile, "version": preference_version, "now": now,
             })
             hits += bool(state.get("cache_hit"))
@@ -249,13 +260,15 @@ class RecommendationPipeline:
             preference_version, now, len(notices), len(notices) - len(unique),
             tuple(results), tuple(failures), hits, analysis_attempts, recommendation_attempts,
             before, self._budget.snapshot() if self._budget else None,
+            ranked.requested, ranked.used, ranked.positive_count, ranked.fallback_reason,
         )
 
 
 def build_claude_pipeline(*, budget: LocalBudget,
                           adapter: Literal["langchain", "sdk"] = "langchain",
                           engine: Literal["langgraph", "basic"] = "langgraph",
-                          cache_capacity: int = 100) -> RecommendationPipeline:
+                          cache_capacity: int = 100,
+                          retrieval_strategy: RetrievalStrategy = DEFAULT_RETRIEVAL) -> RecommendationPipeline:
     """Explicit provider/workflow selection; no fallback paid call."""
     from app.notice.claude import (
         LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter, PROMPT_SHA256,
@@ -276,4 +289,5 @@ def build_claude_pipeline(*, budget: LocalBudget,
     common, personal = pairs[adapter]
     return RecommendationPipeline(common(budget=budget), personal(budget=budget),
                                   analysis_revision=f"{PINNED_MODEL}:{PROMPT_SHA256}:notice-v1:{adapter}",
-                                  engine=engine, cache_capacity=cache_capacity, budget=budget)
+                                  engine=engine, cache_capacity=cache_capacity, budget=budget,
+                                  retrieval_strategy=retrieval_strategy)
