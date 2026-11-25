@@ -5,7 +5,7 @@ from app.schemas.recommendation import RecommendationJudgment
 
 ADJUSTMENTS = frozenset({"singleton_condition_array", "explicit_or_eligibility",
                          "gpa_scale_unverified", "reused_relevance_evidence",
-                         "impossible_condition_conflict"})
+                         "impossible_condition_conflict", "relevance_from_matched_include"})
 
 
 def reconcile_eligibility(request, judgment):

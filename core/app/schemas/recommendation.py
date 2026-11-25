@@ -1,5 +1,5 @@
 """B-internal recommendation contract; not an approved team HTTP/DB schema."""
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
@@ -106,7 +106,7 @@ class RecommendationWireJudgment(NoticeModel):
     relevance_evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=4)
     eligibility: Eligibility
     eligibility_reason: str = Field(min_length=1, max_length=500)
-    eligibility_evidence: tuple[Evidence, ...] = Field(max_length=8)
+    eligibility_requirement_ids: tuple[Annotated[int, Field(strict=True, ge=1, le=8)], ...] = Field(max_length=8)
     profile_fields: tuple[ProfileField, ...] = Field(max_length=6)
     conditions: dict[str, WireCondition] = Field(max_length=100)
     condition_conflict: bool = Field(strict=True)

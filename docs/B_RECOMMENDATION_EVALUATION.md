@@ -93,3 +93,25 @@ V4: provider 전용 조건 ID keyed object 계약 도입, 내부 도메인/정�
 보정 이력 기록. 임의 ID/필드/근거는 계속 거부. 동적 키는 로그에서 제거.
 데이터, 모델, 평가 기준과 예산 유지. 새 transport의 실제 provider 호환성 및
 전체 실행 미검증. 동일 dev 반복 튜닝이므로 holdout/새 독립 사례 필요.
+
+
+## Development V4 실행 결과 및 V5 변경
+코드 4e03b682c6c5214e3bf73e090714a7dee3217026, 동일 데이터,
+prompt e08c90581e9e1f41e4f61bbd0c4cbc206672dfefec321529f65eab62cef9938e.
+strict 8/12, 관련성 recall 7/11, 자격/분류 8/12, 조건 10/15,
+추천 recall 4/5, precision 4/4, 오류 4, 중대 후보 0.
+r02/r10 relevance_condition_conflict, r08 eligibility_evidence_required,
+r09 eligibility_evidence.field literal_error. r04/r12 정상, 배열 오류 없음.
+r05 gpa_scale_unverified, r06 impossible_condition_conflict 실제 보정 기록 확인.
+토큰 27164/6405, 추정 $0.059189, 예약잔액 $0.086353, p50 4813ms/p95 8469ms.
+성공 8건은 strict 일치하나 사람 의미 검토 및 오류 사례 안전성 미확인.
+
+V5: 자격 근거를 재생성하는 대신 검증된 공통 분석의 requirement_id를 참조한다.
+전체 자격 충족은 모든 요구사항 ID 참조를 강제, 미충족은 적어도 하나의 참조 필요.
+중복/미존재 ID 거부, not_applicable은 공통 분석 일치 시 검증된 kind evidence 재사용.
+모델의 포함 조건 일치와 low 관련성이 모순될 때, 기존 포함 판단과 근거에 따라
+medium 및 새 이유를 구성하고 보정 이력을 남긴다. 잘못된 원문 인용은 계속 거부.
+내부 판단 스키마, 분류 정책, 데이터, 평가 기준, 모델 및 예산 유지.
+ID 참조는 의미적 충족을 증명하지 않으며, 공통 분석의 정확성에도 의존한다.
+V5부터도 순수 LLM이 아닌 하이브리드 평가. 실제 실행 및 전체 CI 미검증.
+반복 개발 데이터 튜닝 종료 여부는 V5 결과 및 별도 holdout 검증을 기준으로 판단한다.

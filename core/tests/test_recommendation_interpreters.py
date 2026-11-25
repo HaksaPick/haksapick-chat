@@ -46,6 +46,8 @@ def test_baseline_missing_profile_and_nonmatch_unknown():
 @pytest.fixture(params=[LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter])
 def provider(request, monkeypatch):
     raw = judgment().model_dump(mode="json")
+    raw.pop("eligibility_evidence")
+    raw["eligibility_requirement_ids"] = [1]
     raw["conditions"] = {c["condition_id"]: {k: v for k, v in c.items() if k != "condition_id"}
                          for c in raw["conditions"]}
     state = NS(output=raw, stop="tool_use",
@@ -104,6 +106,8 @@ def test_provider_contract_and_budget(provider):
     assert set(context) == {"notice", "analysis", "conditions", "profile"}
     assert set(context["notice"]) == {"notice_id", "title", "content"}
     assert context["profile"] == {"year": 4, "enrollment_status": "enrolled"}
+    assert context["analysis"]["requirements"][0]["requirement_id"] == 1
+    assert result.eligibility_evidence == req.analysis.interpretation.requirements[0].evidence
     assert state.trace == [{"enabled": False}]
     assert state.kwargs["max_retries"] == 0
     assert state.kwargs["max_tokens"] == MAX_RECOMMENDATION_OUTPUT_TOKENS
@@ -155,8 +159,11 @@ def test_extended_budget_reserve_and_settle():
     ({"PRIVATE_FIELD": "PRIVATE_VALUE"}, "schema_validation_failed"),
     ({"eligibility": "eligible"}, "schema_validation_failed"),
     ({"profile_fields": ["completed_credits"]}, "missing_profile_fact"),
-    ({"eligibility_evidence": [{"field": "content", "quote": "지원 대상: 3학년 이상 재학생"}]},
-     "eligibility_requirement_evidence_required"),
+    ({"eligibility_requirement_ids": [2]}, "invalid_eligibility_requirement_ids"),
+    ({"eligibility_requirement_ids": []}, "eligibility_requirement_coverage_mismatch"),
+    ({"eligibility_requirement_ids": [1, 1]}, "invalid_eligibility_requirement_ids"),
+    ({"eligibility_requirement_ids": [True]}, "schema_validation_failed"),
+    ({"eligibility_evidence": []}, "schema_validation_failed"),
 ])
 def test_safe_contract_diagnostics(provider, caplog, change, reason):
     adapter, state, _ = provider
@@ -227,3 +234,51 @@ def test_reused_evidence_still_validated(provider):
     state.output["conditions"]["i"]["evidence"] = [{"field": "title", "quote": "원문에 없는 근거"}]
     with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
         adapter.interpret(inputs())
+
+
+def test_low_relevance_does_not_override_grounded_include(provider):
+    adapter, state, _ = provider
+    state.output.update(relevance="low", relevance_reason="지원 자격 없음",
+                        eligibility="unmet")
+    j = adapter.interpret(inputs())
+    assert j.relevance == "medium"
+    assert j.eligibility == "unmet"
+    assert j.relevance_evidence == j.conditions[0].evidence
+    assert apply_policy(inputs(), j, NOW).primary_bucket == "ineligible"
+
+
+def test_fabricated_relevance_not_hidden_by_correction(provider):
+    adapter, state, _ = provider
+    state.output.update(relevance="low", relevance_evidence=[{"field": "title", "quote": "없는 원문"}])
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_informational_uses_verified_common_evidence(provider):
+    from evaluation.recommendation_run import build_request, load_cases
+    adapter, state, _ = provider
+    case = next(c for c in load_cases()[1] if c["case_id"] == "r12")
+    req = build_request(case)
+    ev = {"field": "title", "quote": req.notice.title}
+    state.output.update(notice_id=req.notice.notice_id, relevance_evidence=[ev],
+                        eligibility="not_applicable", eligibility_requirement_ids=[],
+                        eligibility_reason="정보성 공지", profile_fields=[],
+                        conditions={"i": {"match": "matched", "reason": "관련", "evidence": [ev]}})
+    j = adapter.interpret(req)
+    assert j.eligibility_evidence == req.analysis.interpretation.kind_evidence
+    assert j.eligibility == "not_applicable"
+
+
+def test_met_requires_all_requirement_references(provider):
+    from app.notice.analysis import analyze_notice
+    from evaluation.recommendation_run import FixedCommonAnalysis
+    adapter, state, _ = provider
+    req = inputs()
+    # Add a distinct grounded requirement fact using the existing title.
+    # This is a structural coverage test, not semantic gold data.
+    interp = req.analysis.interpretation.model_dump(mode="json")
+    interp["requirements"].append({"text": "추가 검증용 근거",
+                                   "evidence": [{"field": "title", "quote": req.notice.title}]})
+    req = req.model_copy(update={"analysis": analyze_notice(req.notice, FixedCommonAnalysis(interp))})
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(req)

@@ -36,6 +36,9 @@ from the title or content. For relevance, you may reuse condition evidence:
 high/medium requires a positive included condition or independent source evidence;
 low requires evidence of a different subject, not absence of a keyword.
 If relevance_evidence is empty, code may reuse compatible condition evidence.
+A matched inclusion means the notice is related even when eligibility is unmet,
+deadline has passed, or an exclusion matches. In that case relevance is high or medium.
+Do not assign low relevance because the user cannot apply.
 
 condition_conflict means genuinely incompatible include/exclude instructions
 requiring clarification. A preferred exclusion and inclusion may both match
@@ -47,11 +50,14 @@ from supplied facts; unmet only if definitively disqualified; otherwise unknown.
 Respect AND, OR, negation. One satisfied OR alternative suffices when common
 requirements hold. Do not assume GPA scale, year, status, credits or other facts.
 For GPA thresholds with explicit scale, missing/different user scale means unknown.
-For definite met/unmet copy an exact full field/quote pair from analysis.requirements
-evidence. Do not change that quote. Use not_applicable only when analysis agrees,
-and supply a source quote. profile_fields contains only actual non-null profile
-keys used, not values or missing keys. All evidence/profile_fields are JSON arrays,
-not null. For unknown use empty arrays where there is no evidence.
+Use eligibility_requirement_ids, an array of integer IDs supplied in analysis.requirements.
+For met_stated_requirements reference ALL requirement IDs. For unmet reference at least
+one definitely disqualifying requirement. For unknown use relevant IDs or [].
+For not_applicable use [] and only choose it when analysis and source agree.
+Code attaches the already validated original requirement evidence or informational
+kind evidence; do not generate eligibility_evidence or copy its field/quote objects.
+profile_fields contains only actual non-null profile keys used, not values or missing
+keys. All evidence, eligibility_requirement_ids and profile_fields are arrays, not null.
 No extra keys, final recommendation bucket, deadline, or operation.
 """
 PROMPT_SHA256 = hashlib.sha256(PROMPT.encode("utf-8")).hexdigest()
@@ -64,12 +70,12 @@ SCHEMA_FIELDS = frozenset({
     "eligibility_evidence.quote", "profile_fields", "conditions", "conditions.condition_id",
     "conditions.match", "conditions.reason", "conditions.evidence",
     "conditions.evidence.field", "conditions.evidence.quote", "condition_conflict",
-    "conditions",
+    "conditions", "eligibility_requirement_ids",
 })
 SCHEMA_TYPES = frozenset({
     "missing", "extra_forbidden", "literal_error", "string_type", "string_too_short",
     "string_too_long", "tuple_type", "list_type", "too_short", "too_long",
-    "bool_type", "model_type", "model_attributes_type", "value_error", "dict_type",
+    "bool_type", "model_type", "model_attributes_type", "value_error", "dict_type", "int_type", "greater_than_equal", "less_than_equal",
     "condition_grounding_required", "blank_judgment_reason", "relevance_evidence_required",
     "eligibility_evidence_required", "eligibility_profile_required", "duplicate_profile_field",
 })
@@ -78,6 +84,7 @@ GROUNDING_CODES = frozenset({
     "missing_profile_fact", "eligibility_without_stated_requirements",
     "eligibility_not_applicable_mismatch", "eligibility_requirement_evidence_required",
     "relevance_condition_conflict", "condition_conflict_without_conditions",
+    "invalid_eligibility_requirement_ids", "eligibility_requirement_coverage_mismatch",
 })
 
 
@@ -110,9 +117,14 @@ def _parse(stop, calls, name, args, invalid=False):
 
 def build_context(request):
     # Keep identifiers/metadata required for binding and policy in code.
+    analysis = request.analysis.interpretation.model_dump(mode="json")
+    analysis["requirements"] = [
+        {**fact, "requirement_id": i}
+        for i, fact in enumerate(analysis["requirements"], 1)
+    ]
     return json.dumps({
         "notice": request.notice.model_dump(include={"notice_id", "title", "content"}),
-        "analysis": request.analysis.interpretation.model_dump(mode="json"),
+        "analysis": analysis,
         "conditions": [c.model_dump() for c in request.confirmed_preferences.conditions
                        if c.scope == "notices"],
         "profile": request.academic_profile.model_dump(exclude_none=True),
@@ -133,12 +145,24 @@ def to_domain_judgment(request, wire):
     if set(wire.conditions) != set(expected):
         raise RecommendationError("condition_coverage_mismatch")
     conditions = [{"condition_id": cid, **wire.conditions[cid].model_dump()} for cid in expected]
-    raw = wire.model_dump(exclude={"conditions"})
+    raw = wire.model_dump(exclude={"conditions", "eligibility_requirement_ids"})
     raw["conditions"] = conditions
     adjustments = []
     includes = [wire.conditions[cid] for cid, c in expected.items() if c.polarity == "include"]
     excludes = [wire.conditions[cid] for cid, c in expected.items() if c.polarity == "exclude"]
-    if not wire.relevance_evidence and wire.relevance in {"high", "medium", "low"}:
+    # Reject any fabricated original citation even when aggregate relevance is
+    # reconstructed. All condition evidence is also checked in validate_judgment.
+    for e in wire.relevance_evidence:
+        source = request.notice.title if e.field == "title" else request.notice.content
+        if not source or e.quote not in source:
+            raise RecommendationError("judgment_evidence_not_in_source")
+    matched_includes = [a for a in includes if a.match == "matched" and a.evidence]
+    if wire.relevance == "low" and matched_includes:
+        raw["relevance"] = "medium"
+        raw["relevance_reason"] = "포함 조건 일치: " + matched_includes[0].reason
+        raw["relevance_evidence"] = list(matched_includes[0].evidence)
+        adjustments.append("relevance_from_matched_include")
+    if not raw["relevance_evidence"] and raw["relevance"] in {"high", "medium", "low"}:
         # Positive relevance can cite a matched include. Low relevance can cite
         # an unrelated subject only when all include assessments are definite nonmatches.
         compatible = ([a for a in includes if a.match == "matched"]
@@ -157,6 +181,26 @@ def to_domain_judgment(request, wire):
         # No possible conflicting pair. Correct the derived flag only, not matches.
         raw["condition_conflict"] = False
         adjustments.append("impossible_condition_conflict")
+    analysis = request.analysis.interpretation
+    refs = wire.eligibility_requirement_ids
+    available = set(range(1, len(analysis.requirements) + 1))
+    if len(set(refs)) != len(refs) or not set(refs) <= available:
+        raise RecommendationError("invalid_eligibility_requirement_ids")
+    if wire.eligibility in {"met_stated_requirements", "unmet"}:
+        if analysis.eligibility_kind != "stated":
+            raise RecommendationError("eligibility_without_stated_requirements")
+        if not refs or (wire.eligibility == "met_stated_requirements" and set(refs) != available):
+            raise RecommendationError("eligibility_requirement_coverage_mismatch")
+    if wire.eligibility == "not_applicable":
+        if analysis.eligibility_kind != "not_applicable":
+            raise RecommendationError("eligibility_not_applicable_mismatch")
+        if refs:
+            raise RecommendationError("invalid_eligibility_requirement_ids")
+        raw["eligibility_evidence"] = list(analysis.kind_evidence)
+    else:
+        # Each validated requirement carries at least one source evidence.
+        # At most 8 requirement IDs; preserve a representative quote per ID.
+        raw["eligibility_evidence"] = [analysis.requirements[i - 1].evidence[0] for i in refs]
     return RecommendationJudgment.model_validate(raw), adjustments
 
 
