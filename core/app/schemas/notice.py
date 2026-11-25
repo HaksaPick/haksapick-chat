@@ -76,11 +76,15 @@ class GroundedFact(NoticeModel):
 
 
 class Deadline(NoticeModel):
-    kind: Literal["specified", "open_ended", "not_applicable", "unknown"]
-    date: Date | None = None
-    local_time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
-    raw_text: str | None = Field(default=None, min_length=1, max_length=600)
-    evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=3)
+    kind: Literal["specified", "open_ended", "not_applicable", "unknown"] = Field(
+        description="specified: one explicit final deadline with year/month/day, even without a clock; unknown: missing year, relative or ambiguous deadline")
+    date: Date | None = Field(default=None, description="Required non-null YYYY-MM-DD when kind is specified, including date-only; otherwise null")
+    local_time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                                   description="HH:MM only for an explicit adjacent 24-hour clock; null for date-only and non-specified deadlines")
+    raw_text: str | None = Field(default=None, min_length=1, max_length=600,
+                                 description="Required non-null verbatim deadline phrase when specified, including date-only; keep incomplete/relative deadline text when unknown and present")
+    evidence: tuple[Evidence, ...] = Field(default_factory=tuple, max_length=3,
+                                         description="At least one exact source quote for specified, open_ended and not_applicable; include a quote for an explicit incomplete deadline")
 
     @field_validator("date", mode="before")
     @classmethod
@@ -93,7 +97,12 @@ class Deadline(NoticeModel):
     def check_kind(self):
         if self.kind == "specified":
             if self.date is None or not self.raw_text or not self.evidence:
-                raise PydanticCustomError("specified_deadline_fields_required", "specified deadline requires date and evidence")
+                raise PydanticCustomError(
+                    "specified_deadline_fields_required",
+                    "specified deadline requires date, raw text and evidence",
+                    {"missing_date": self.date is None, "missing_raw_text": not self.raw_text,
+                     "missing_evidence": not self.evidence},
+                )
         elif self.date is not None or self.local_time is not None:
             raise PydanticCustomError("non_specified_deadline_values", "only specified deadline may have a date or time")
         if self.kind in {"open_ended", "not_applicable"} and not self.evidence:
