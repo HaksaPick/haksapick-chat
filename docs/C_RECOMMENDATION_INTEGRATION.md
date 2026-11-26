@@ -1,21 +1,24 @@
 # C 파트 추천 결과 연동 가이드
 
-기준: B feat/team-integration (6121992), C main (8253075), 2026-11-27 KST.
+기준: B feat/team-integration (c05c0e8), C main (8253075), 2026-11-27 KST.
+**B와 C는 최종적으로 하나의 Spring Boot Backend로 통합한다.**
+내부 Java 서비스 호출을 기본으로 하고, 독립 개발 검증은 Mock 또는 명시적 HTTP 어댑터로 수행한다.
+통합 B↔C에 별도 서버 URL, 서비스 JWT 발급/갱신은 필요하지 않다.
 B의 개발 계약이며 A/C 저장소는 수정하지 않았다. 최신 API 및 DB 구조를 아래에 정리한다.
-실제 Java/Python 실행, 운영 JDBC/서비스 인증, A/C 통합 테스트는 아직 미검증이다.
+실제 Java/Python 실행, 운영 JDBC 및 A/C 통합 테스트는 아직 미검증이다.
 [상세 운영 가이드](RECOMMENDATION_RUNTIME.md) · [DB SQL 검증 기록](evidence/2026-11-27-recommendation-queue.md)
 
 ## 1. C의 작업 항목
 
 | 작업 | 연결 방법 |
 |---|---|
-| 로그인 완료 | 기존 추천 목록 먼저 조회, refresh API로 비동기 작업 등록 |
-| 사용자 수동 추천 갱신 | refresh API 호출, 202는 대기 등록 성공이지 추천 완료가 아님 |
-| 맞춤 공지 목록 | 기존 NoticeService.getNotices()의 예시 공지 2건을 B current 조회로 교체 |
-| 추천 기록 화면이 필요할 때 | B history 조회 (추천 외 판단도 반환, 추천 기록만 보일 때 bucket=recommend 기준) |
-| 추천 도착 신호 | C 기존 notifications API 유지; notifications-changed 수신 시 맞춤 공지와 알림을 재조회 |
+| 로그인 완료 | 기존 추천 목록 먼저 조회, RecommendationIntegrationService.enqueue로 비동기 작업 등록 |
+| 사용자 수동 추천 갱신 | 공통 Backend의 인증 API에서 enqueue 호출, 202는 대기 등록 성공이지 추천 완료가 아님 |
+| 맞춤 공지 목록 | 기존 NoticeService.getNotices()의 예시 공지 2건을 B RecommendationIntegrationService.current 직접 호출로 교체 |
+| 추천 기록 화면이 필요할 때 | B RecommendationIntegrationService.history 직접 호출 (전체 판단, 추천만 표시하려면 bucket=recommend) |
+| 추천 도착 신호 | C가 RecommendationNotificationPort 구현 Bean 등록, 기존 NotificationService 직접 호출; SSE 수신 시 맞춤 공지와 알림 재조회 |
 | 목록 갱신 보완 | 추천 취소·마감·중복 알림·알림 미생성 시에는 SSE가 보장되지 않아 별도 재조회 정책 협의 |
-| 사용자 연결·서비스 인증 | JWT sub ↔ A bigint 매핑 및 B→C notice:notify 서비스 JWT 설정 협의 |
+| 사용자 연결 | 공통 사용자 JWT sub ↔ A bigint 매핑 협의. 통합 B↔C 별도 서비스 JWT 불필요 |
 
 C main의 NoticeController는 /api/tools/haksapick/me/notices에서 items/totalCount/nextCursor를
 반환한다. B current는 items/page/size/hasMore이므로 페이지 계약을 변환하거나 합의한다.
@@ -30,11 +33,23 @@ noticeActions.ts의 refresh()는 refreshAlerts(true)만 호출한다.
 연결/재연결 및 읽음 이벤트 때문에 매번 AI 추천 refresh POST를 재호출하지 말 것.
 로그인/명시적 수동 추천 요청과 단순 조회·알림 갱신을 구분한다.
 
-## 2. C → B 요청 계약
+## 2. C → B 내부 서비스 계약 (기본)
 
-공통 prefix: /api/tools/haksapick. 모두 인증 사용자 JWT Bearer 사용.
-사용자 ID를 body/query로 넘기지 않고 JWT subject에서 결정한다.
-B 독립 Backend의 경로이며 공통 Spring 통합 시 동일한 서비스를 내부 호출하도록 조정할 수 있다.
+C의 공통 Controller/Service에 `com.haksapick.chat.RecommendationIntegrationService`를
+주입해서 호출한다. 외부 요청의 JWT는 공통 Spring Security에서 검증하고 owner는 인증
+principal의 subject에서 결정한다. 사용자 입력의 임의 owner를 전달하지 않는다.
+
+```java
+recommendations.enqueue(authenticatedOwner);
+var current = recommendations.current(authenticatedOwner, 0, 30);
+var history = recommendations.history(authenticatedOwner, 0, 30);
+```
+
+기존 C /me/notices 등의 공개 API를 유지하고 반환 DTO/페이지 형식만 매핑한다.
+B의 아래 HTTP 경로는 외부 사용자 인증 진입점 또는 독립 검증용으로 유지한다.
+C Backend가 B Backend를 HTTP로 재호출할 필요는 없다.
+
+공통 prefix: /api/tools/haksapick. HTTP 진입점은 사용자 JWT Bearer 사용.
 
 | Method / path | 응답 |
 |---|---|
@@ -72,16 +87,32 @@ title/category/department/publishedAt/sourceUrl은 A 데이터에서 결합한�
 category는 사이트 분류, department는 사이트 이름(실제 소속 학과가 항상 보장되지는 않음),
 publishedAt은 A의 날짜 문자열로 게시 시각은 제공하지 않는다. tags는 현재 빈 배열이다.
 
-## 3. B → C 추천 알림
+## 3. B → C 추천 알림 (내부 직접 호출 기본)
 
-B는 검증된 recommend 결과를 DB에 저장하고 커밋된 outbox를 별도 worker로 처리한다.
-C의 기존 수신 API:
-```http
-POST /api/tools/haksapick/internal/recommendations/notifications
-Authorization: Bearer <notice:notify scope service JWT>
-Content-Type: application/json
+B는 검증된 recommend 결과와 outbox를 DB에 저장한다.
+커밋 이후 RecommendationDeliveryWorker가 현재 사용자/공지/조건/추천 여부를 재확인하고
+`com.haksapick.chat.RecommendationNotificationPort.deliver(NotificationCandidate)`를 호출한다.
+
+C 담당자는 [CRecommendationNotificationAdapter.java](../backend/integration-examples/CRecommendationNotificationAdapter.java)
+를 통합 Spring의 notification 패키지에 적용하면 된다.
+실제 C main의 서비스 시그니처에 맞춘 Java 소스이며 B-only 컴파일 대상은 아니다.
+핵심은 기존 HTTP Controller를 호출하는 것이 아니라 다음 메서드를 직접 호출하는 것이다.
+
+```java
+var result = notifications.createFromRecommendation(
+    new RecommendationNotificationRequest(
+        candidate.user_id(), candidate.notice_id(),
+        candidate.content_version(), true, candidate.reason()));
+return new Receipt(Status.valueOf(result.status().name()), result.notificationId());
 ```
-예시 body (실제 발송 아님):
+
+C의 CREATED 또는 DUPLICATE 및 유효한 notificationId(UUID)를 발송 성공으로 인정한다.
+C의 트랜잭션 커밋 이후 반환하는 계약을 유지한다. 별도 트랜잭션을 worker 전체에 열지 않는다.
+기존 C 중복 키 user_id/notice_id/content_version, 커밋 후 notifications-changed SSE는 유지한다.
+B는 최대 5회 재시도하며 C 포트 Bean이 없으면 outbox를 소비하지 않고 pending을 유지한다.
+C 수신 시점의 소유권·현재 버전 재검증도 협의한다.
+
+전달 DTO 예시(실제 발송 아님, 내부 Java record의 필드):
 ```json
 {
   "user_id": "<authenticated-user-sub>",
@@ -91,11 +122,13 @@ Content-Type: application/json
   "reason": "진로·취업 관련 관심 조건에 해당합니다."
 }
 ```
-C의 CREATED 또는 DUPLICATE 및 유효한 notificationId(UUID)를 발송 성공으로 인정한다.
-C는 user_id/notice_id/content_version 중복을 방지하고 저장 커밋 뒤 notifications-changed
-SSE를 보낸다. B는 최대 5회 재시도하고 미설정 시 pending을 유지한다.
-공지 목록에는 notice_version, 알림 요청에는 content_version으로 동일 A content_hash를 사용한다.
-실제 전달 직전에 B가 설정·원본·추천 여부를 재확인하지만, C 수신 시점의 재검증도 협의한다.
+공지 목록에는 notice_version, 알림 요청에는 content_version으로 동일 A content_hash 사용.
+
+**독립 HTTP 검증은 선택 사항이다.** 기존 C /internal/recommendations/notifications
+POST는 C의 외부 서버 진입점으로 유지되며 호출할 경우 기존 notice:notify JWT가 필요하다.
+B의 HTTP 어댑터는 supabase + standalone-notification-http 프로필에서만 등록된다.
+통합 환경에서는 해당 프로필/URL/서비스 토큰을 사용하지 않는다.
+Frontend 사용자 JWT와 소유권 검증은 그대로 유지한다.
 
 ## 4. DB 계약과 시연 데이터
 
@@ -143,5 +176,6 @@ ORDER BY evaluated_at DESC, id DESC;
 - B worker 기본 비활성. 실제 유료 모델/알림 발송은 하지 않았다.
 - A가 변경된 공지를 알려주는 이벤트는 별도 담당자 연동.
 - B current/history DTO는 현재 코드 계약이며 C 공개 API 변경은 별도 협의.
-- C 기존 mock 교체, 로그인/수동 POST, SSE 맞춤 공지 조회 및 인증 통합은 미구현.
+- C 기존 mock 교체, 로그인/수동 내부 서비스 호출, C 포트 Bean 적용 및 SSE 맞춤 공지 조회는 C 통합 작업이다.
+- B→C HTTP/서비스 JWT는 통합 필수 요건에서 제거했다. A의 외부 이벤트와 Core 인증은 유지한다.
 - Java/Python 신규 테스트와 전체 실제 E2E 실행 전이며 완료/운영 검증으로 표시하지 않는다.

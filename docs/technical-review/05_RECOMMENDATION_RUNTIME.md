@@ -26,8 +26,9 @@
 | Python 메모리 캐시만 | 재시작 후에도 재사용하도록 Spring 관리 PostgreSQL 저장소 추가 |
 | Redis/Celery 등 별도 서비스 | 초기 규모에서는 기존 PostgreSQL 큐와 lease로 구현; 별도 인프라 도입은 보류 |
 | 검색 저점수 영구 제거 | 추천 누락 검증이 부족해 사용하지 않음; 선택적 6시간 보류 기본 OFF |
-| 저장 후 즉시 HTTP 전송만 | DB 트랜잭션 내 outbox 기록, 별도 발송 worker와 재시도 |
-| B → 브라우저 직접 전송 | C의 알림 API와 기존 SSE 재사용; 브라우저 직접 DB 접근 없음 |
+| 저장 후 즉시 전달만 | DB 트랜잭션 내 outbox 기록, 별도 발송 worker와 재시도 |
+| B → 브라우저 직접 전송 | 통합 Spring 내부 C NotificationService와 기존 SSE 재사용; 브라우저 직접 DB 접근 없음 |
+| B/C를 별도 HTTP 서비스로 고정 | 같은 Spring의 Java 서비스/포트 계약을 기본으로 하고 독립 HTTP는 선택적 검증으로 분리 |
 
 ## 어떻게 구현했는가
 
@@ -48,10 +49,12 @@
 6. `RecommendationExecutionService`, `RecommendationHandoff`, `RecommendationResultStore`:
    Core 결과 및 설정/원본/lease를 검증한 뒤 최신 결과·이력·공통 분석·outbox를 동일
    트랜잭션에 저장한다. 이력에는 run_id와 당시 조건/공지/정책 버전, 분류, 이유가 남는다.
-7. `RecommendationDeliveryWorker`, `RecommendationNotificationClient`: 커밋 이후
-   발송 대기를 조회하고 최신 상태를 재확인해 C의 기존 notifications API를 호출한다.
-   C의 중복 키와 재전송을 활용한다. C SSE 수신 이후 맞춤 공지 재조회는 C가 연결한다.
-8. `RecommendationTriggerController.current/history`: 인증 사용자별 결과 및 이력 조회.
+7. `RecommendationDeliveryWorker`, `RecommendationNotificationPort`: 커밋 이후
+   발송 대기를 조회하고 최신 상태를 재확인해 C NotificationService를 내부 호출한다.
+   C의 중복 키와 재전송을 활용한다. C 포트 Bean이 없으면 pending 유지.
+   독립 HTTP 검증은 별도 프로필에서만 RecommendationNotificationClient 사용.
+8. `RecommendationIntegrationService`: 인증 사용자별 큐 등록·결과·이력 조회를 C에 제공.
+   `RecommendationTriggerController`는 기존 인증 HTTP 진입점으로 이 서비스를 재사용한다.
 
 ## 데이터 및 도입 전후
 
@@ -80,9 +83,16 @@ history 서버 역할 UPDATE/DELETE 불가도 확인했다.
 - 98527e1 / 098162c: 트리거·worker·송신, 잠금/상한과 C 조회.
 - 5bd8431 / 6121992: 선택적 보류, DB 스키마·검증·운영 가이드.
 
-자동 실행은 기본 비활성이고 실제 사용자 매핑/DB 로그인 역할·A 읽기 권한/서비스 토큰이
-필요하다. 신규 Java/Python 테스트와 실제 Claude→Supabase→C 통합은 아직 실행 검증 전이다.
+자동 실행은 기본 비활성이고 실제 사용자 매핑/DB 로그인 역할·A 읽기 권한 및 C 포트 Bean 적용이
+필요하다. 통합 B→C 서비스 JWT 발급은 필요하지 않다. 신규 Java/Python 테스트와 실제 Claude→Supabase→C 통합은 아직 실행 검증 전이다.
 C main과 A main은 변경하지 않았다. 기존 시연 결과는 origin=demo로 분리한다.
 현재 C SSE는 알림 생성에 기반하므로 추천 제거/만료/중복 알림에서 목록 갱신이 보장되지
 않으며 C와 별도 갱신 계약이 필요하다. 처리량·누락률·비용, 실제 데이터 보존/삭제 정책도
 추가 검증 및 팀 합의가 필요하다.
+
+
+### 통합 전제 수정
+
+c05c0e8: 공통 Spring 내부 호출 기본화, C 포트 구현 예제, 직접 서비스 조회/큐 등록,
+포트 미등록 시 outbox 보존 및 확인되지 않은 응답의 재시도 테스트 작성.
+기존 HTTP 송신은 명시적 독립 검증 프로필로 제한. Java 테스트 미실행.

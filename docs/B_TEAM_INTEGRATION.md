@@ -1,5 +1,8 @@
 # B 팀 연동 확인 및 단계별 계약 (2026-11-26)
 
+> 최신 통합 기준 (2026-11-27): B와 C는 동일 Spring Boot 애플리케이션 내부 Java 서비스를 사용한다.
+> 이전 절의 HTTP/notice:notify 기록은 당시 독립 검증 계약이다. 현재 [C 연동 가이드](C_RECOMMENDATION_INTEGRATION.md)와 13절을 우선한다.
+
 상태: 저장소 소스 기반 확인 / B 내부 어댑터 구현 / 팀 합의 및 실제 연결 대기.
 PRD v0.3 및 기존 WBS를 변경하지 않는다.
 
@@ -218,3 +221,14 @@ A/C 저장소 및 A 기존 DB 테이블 변경 없음.
 
 C main 8253075의 기존 SSE가 알림만 갱신하는 것을 확인하여 맞춤 공지 재조회 필요성을 명시했다.
 기존 A/C 소스는 수정하지 않았으며 실제 통합과 신규 테스트 실행은 대기 상태다.
+
+## 13. 통합 Spring 우선 계약 수정 (2026-11-27)
+
+사용자 명시: 통합을 전제로 개발하고 검증은 독립적으로 수행한다.
+C는 RecommendationIntegrationService.enqueue/current/history를 내부 호출하고,
+B는 RecommendationNotificationPort를 통해 C NotificationService를 호출한다.
+C 구현 예제는 backend/integration-examples/CRecommendationNotificationAdapter.java.
+B-only 빌드에서는 C 포트가 없으면 outbox pending을 유지한다.
+별도 HTTP는 standalone-notification-http 프로필의 선택적 검증 경로로 분리했다.
+통합 B↔C URL/서비스 JWT 발급 필요 없음. 외부 사용자 JWT와 A/Core 경계 인증 유지.
+기존 DB/큐/이력 유지. C 포트 실제 적용 및 Java 실행 검증 대기. A/C 저장소 미수정.

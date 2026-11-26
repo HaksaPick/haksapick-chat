@@ -197,3 +197,12 @@ Core /internal/haksapick/rank는 최대 30건의 승인된 원본을 BM25로 정
 스냅샷 및 analysis_revision이 일치하는 캐시만 사용하고 재검증.
 B refresh/notice-changed/current/history 경로, scope, 페이지 및 C 송신은 운영 가이드와 동일.
 A/C 실제 연결 및 운영 계약 확인 전 worker 기본 비활성.
+
+
+### 통합 Backend 내부 서비스 우선 (2026-11-27)
+
+B/C 공통 Spring에서 RecommendationIntegrationService.enqueue/current/history 및
+RecommendationNotificationPort.deliver를 Java로 직접 호출한다. 인증 owner는 공통 Controller에서
+확립하며 B/C 내부 HTTP 또는 서비스 JWT는 필수가 아니다. 기존 HTTP 경로는 사용자 인증
+진입점 또는 독립 검증용으로 유지한다. B→C HTTP 어댑터는 별도 standalone-notification-http
+프로필에서만 등록. 자세한 연결 예시는 [C 연동 가이드](C_RECOMMENDATION_INTEGRATION.md).

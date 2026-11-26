@@ -27,3 +27,12 @@
 - 브랜치 GitHub workflow runs 없음. PR/CI/merge 하지 않음.
 - 실제 Spring JDBC 및 A 사용자 mapping, 실제 Core→DB→C E2E는 미검증.
 - 검색 저점수 후보 보류의 운영 누락률/비용 개선 실측 없음; 기본 비활성.
+
+
+## 통합 기본 경로 수정 (c05c0e8)
+
+B/C 동일 Spring 내부 호출을 기본 계약으로 변경했다. DB 마이그레이션 추가 없음.
+RecommendationIntegrationService 및 RecommendationNotificationPort, C 어댑터 예제 추가.
+포트 미등록/비활성 시 미소비, 직접 전달 성공/중복 승인, SKIPPED/ID 누락 실패,
+인증 owner/페이지 제한 테스트 작성. 실제 테스트 실행 및 C Bean 연결은 대기.
+별도 HTTP 프로필은 선택적 검증 전용. 통합 서비스 JWT 필요 없음.

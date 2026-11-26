@@ -3,12 +3,15 @@
 2026-11-27 KST / feat/team-integration.
 B 코드와 B 전용 Supabase 스키마만 변경. A/C 저장소 및 기존 A 테이블은 변경하지 않았다.
 기본 비활성 상태이며 실제 유료 모델 호출·알림 송신을 자동 활성화하지 않는다.
+**최종 구조는 B/C가 하나의 Spring Boot 애플리케이션에 통합되는 구조다.**
+독립 실행은 개발 검증용이다. B↔C는 내부 Java 서비스 호출이 기본이며 별도 HTTP/JWT를 요구하지 않는다.
+Frontend→Backend 사용자 JWT, Backend→Python Core 인증, 외부 A 수집 이벤트 인증은 유지한다.
 
 ## 1. 실행 계기 및 담당자
 
 | 계기 | 호출 | 처리 |
 |---|---|---|
-| C 로그인/수동 새로고침 | POST /api/tools/haksapick/me/recommendations/refresh | 인증 JWT sub로 한 사용자 작업 등록, 202 |
+| C 로그인/수동 새로고침 | RecommendationIntegrationService.enqueue(authenticatedOwner); 필요 시 기존 refresh HTTP 경로를 사용자 API로 사용 | 공통 Backend가 검증한 JWT sub로 한 사용자 작업 등록 |
 | A 신규/수정 수집 완료 | POST /api/tools/haksapick/internal/recommendations/notices-changed | 서비스 JWT scope recommendation:enqueue, 변경 ID 배열 최대 100개; 선택 게시판의 연결된 사용자만 등록 |
 | B 관심 조건 승인 | PreferenceService.approve | 설정 변경과 작업 등록 같은 DB 트랜잭션, 중복 승인에는 재등록 없음 |
 | 주기적 보충 | RecommendationWorker.recovery | 5분마다 최대 100명, 최근 확인 후 6시간 지난 완료 작업 및 신규 연결 사용자 |
@@ -45,7 +48,9 @@ A의 기존 API는 신규 ID를 반환하지만 수정 ID 전달/콜백은 아�
 
 ## 3. C 조회 및 알림
 
-운영 경로(인증 JWT 필요, worker 활성화된 B Backend):
+통합 Spring에서 C는 RecommendationIntegrationService의 enqueue/current/history를 직접 호출한다.
+공통 Backend가 인증한 JWT subject만 전달하며, 서비스 간 JWT를 발급하지 않는다.
+아래 HTTP 경로는 사용자 인증 진입점 또는 독립 검증용으로 유지한다(기존 계약 호환).
 - GET /api/tools/haksapick/me/recommendations/current?page=0&size=30
   items/page/size/hasMore. 기존 C NoticeResponse의 id/title/category/department/publishedAt/
   sourceUrl/reason/tags 및 notice_version/evaluated_at. tags는 확인된 데이터가 없어 빈 배열.
@@ -55,11 +60,15 @@ A의 기존 API는 신규 ID를 반환하지만 수정 ID 전달/콜백은 아�
   최대 100건/페이지. origin=core만 조회; demo-user는 운영 API 사용 금지.
 - 추천 결과/이력/공통 분석/알림 outbox는 동일 트랜잭션에 저장.
   Outbox는 커밋 이후 전달 worker가 조회, 최신 설정/공지 및 추천 여부 재검증.
-  C의 기존 POST /api/tools/haksapick/internal/recommendations/notifications로
-  user_id/notice_id/content_version/notify_candidate/reason을 전송한다.
-  C CREATED/DUPLICATE + notificationId일 때 sent, 통신 실패 최대 5회 후 failed.
-  C URL/서비스 토큰 없으면 pending 유지. C 중복 키 user/notice/version으로 재전송 안전.
-  운영 서비스 토큰 notice:notify의 발급/갱신은 팀 설정. C 수신 시점의 재검증도 필요.
+  RecommendationNotificationPort를 통해 C의 NotificationService.createFromRecommendation을 직접 호출한다.
+  user_id/notice_id/content_version/notify_candidate/reason을 Java DTO로 전달하며,
+  C의 커밋된 CREATED/DUPLICATE + notificationId만 sent, 실패 최대 5회 후 failed.
+  C가 포트 구현 Bean을 등록하지 않은 독립 B 환경에서는 pending 유지. C 중복 키 재사용.
+  C 통합 어댑터는 backend/integration-examples/CRecommendationNotificationAdapter.java에 제공한다.
+  B 독립 빌드의 소스 세트 밖에 두었으며 C 코드와 합칠 때 적용한다.
+  별도 서버 HTTP 검증은 supabase,standalone-notification-http 프로필을 명시할 때만 가능하다.
+  그 경우에만 기존 C HTTP API와 notice:notify JWT를 사용한다. 통합의 필수 요건이 아니다.
+  C 수신 시점의 소유권·최신 상태 재검증은 여전히 필요하다.
 - C의 기존 notifications-changed SSE는 새 알림 생성 시에만 발생한다.
   추천 목록에도 재조회가 필요하고, 삭제/마감/중복 알림의 경우 별도 목록 새로고침이 필요하다.
   기존 C NoticeService mock 교체와 SSE 화면 구독은 C 팀 연동 작업.
@@ -106,7 +115,9 @@ PostgreSQL profile은 ddl-auto=validate, 기존 schema 자동 수정 없음.
 - B_RECOMMENDATION_POLICY_REVISION=2026-11-27-v1 (프롬프트/정책 변경 시 갱신)
 - B_RECOMMENDATION_LOOKBACK_DAYS=90 / B_RECOMMENDATION_DAILY_LIMIT=30
 - B_RECOMMENDATION_DEFER_LEXICAL_MISSES=false (누락 평가 후 실험)
-- B_C_NOTIFICATION_URL / B_C_NOTIFICATION_TOKEN (C의 scoped JWT, 발송 테스트 승인 후 설정)
+- 통합: C의 RecommendationNotificationPort Bean 등록. B_C_NOTIFICATION_URL/TOKEN 불필요.
+- 선택적 별도 프로세스 검증에만 SPRING_PROFILES_ACTIVE=supabase,standalone-notification-http 및
+  B_C_NOTIFICATION_URL / B_C_NOTIFICATION_TOKEN(C scoped JWT)을 사용한다. 통합에서는 해당 프로필 금지.
 Core: HAKSAPICK_RECOMMENDATION_ENABLED=1, ANTHROPIC_API_KEY,
 HAKSAPICK_LOCAL_MAX_CALLS, HAKSAPICK_LOCAL_BUDGET_USD를 명시.
 실제 유료 실험은 기존 로컬 예산/검증 정책을 준수한다.
@@ -120,5 +131,5 @@ B 11개 RLS, 브라우저 SELECT 차단, history writer UPDATE/DELETE 불가, NO
 SQL 검증은 실제 Spring 실행이나 모델 추론 성능 검증을 대신하지 않는다.
 Java 및 Python 테스트 작성(실행 대기). 원격 저장소 clone 네트워크/DNS와 빌드 의존성 제약으로
 현재 작업 환경에서 실행 불가. 해당 브랜치 CI run 없음. 사용자 로컬 테스트 후 PR/CI.
-실제 A 사용자 매핑/서버 read 권한·JDBC 비밀값, Core 유료 테스트, C 서비스 토큰 및 상대팀
-호출/화면 연결이 남아 있다. 채팅의 실시간 공지 검색과 사용자별 주기 설정 UI는 이번 범위 외.
+실제 A 사용자 매핑/서버 read 권한·JDBC 비밀값, Core 유료 테스트, C 내부 포트 Bean 적용 및
+상대팀 이벤트/화면 연결이 남아 있다. 통합 B→C 서비스 토큰 발급은 필요하지 않다. 채팅의 실시간 공지 검색과 사용자별 주기 설정 UI는 이번 범위 외.

@@ -17,6 +17,8 @@
 
 ## Architecture guardrails
 
+- **통합을 전제로 개발하고, 검증은 독립적으로 수행한다.** Final B and C run in one common Spring Boot application. Expose internal Java service/port contracts; do not require inter-module HTTP, separate B/C deployments, or B→C service JWT in the integrated path. Standalone HTTP adapters must be explicitly opt-in and must not be a production prerequisite. Preserve external JWT/ownership checks and Backend→Core internal authentication. A crawler remains a separate source boundary where applicable.
+
 - Frontend → Spring Boot Backend (/api) → Python FastAPI Core → Claude Haiku.
 - Backend handles identity, authorization, approved DB writes, optimistic version checking.
 - Core handles context selection, LLM invocation, output validation, notice relevance analysis.
