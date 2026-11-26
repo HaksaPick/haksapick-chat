@@ -196,6 +196,16 @@ try {
       await send('그중 대전만 보여줘');
       await expect("document.querySelectorAll('.hpc-search-results').length===2 && [...document.querySelectorAll('.hpc-search-results')].at(-1).querySelectorAll('.hpc-source-card').length===2",'browser follow-up narrows prior sources');
       await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'browser search leaves approved conditions unchanged');
+      await evaluate("([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button')).click()");
+      await expect("document.querySelectorAll('.hpc-search-results').length===3 && [...document.querySelectorAll('.hpc-search-results')].at(-1).querySelectorAll('.hpc-source-card').length===1",'detail button retrieves one referenced notice card');
+      await send('최근 장학금 공지도 찾아줘');
+      await expect("document.querySelectorAll('.hpc-message-assistant').length===4 && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-message-hint')",'broad scholarship lookup does not demand clarification');
+      await send('인턴 모집을 포함해줘');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary')",'new pending proposal visible');
+      await send('앞으로도 이런 공지를 받고 싶어');
+      await expect("document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'existing approval controls move to latest reply without automatic approval');
+      await click('.hpc-proposal .hpc-btn-primary');
+      await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2') && [...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인')",'latest approval action persists same pending proposal');
     }
   } else {
   const outcome = await retry(async () => {

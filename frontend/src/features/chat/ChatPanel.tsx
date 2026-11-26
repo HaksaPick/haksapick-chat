@@ -11,7 +11,7 @@ export interface ChatPanelProps {
 type ProposalStatus = 'pending' | 'approved' | 'cancelled' | 'superseded' | 'verification-needed';
 type Entry = {
   id: number; role: 'user' | 'assistant'; text: string;
-  answer?: ChatResponse; proposalStatus?: ProposalStatus;
+  answer?: ChatResponse; proposalStatus?: ProposalStatus; proposalDisplayAt?: number;
 };
 const PROMPTS = [
   'AI 인턴이랑 현장실습 공지를 받고 싶어', '최근 장학금 공지 찾아줘', '현장실습 모집 공지를 관심 조건에 추가해줘',
@@ -171,13 +171,21 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     setError('');
     setBusy(true);
     setWaitingForReply(true);
-    setEntries(prev => [...prev, { id: nextId.current++, role: 'user', text: clean }]);
+    const userId = nextId.current++;
+    setEntries(prev => [...prev, { id: userId, role: 'user', text: clean }]);
     try {
       const answer = await gateway.send(clean, history, controller.signal, context);
       if (controller.signal.aborted) return;
-      setEntries(prev => [...prev.map(entry=>answer.replaced_proposal_id && entry.answer?.proposal_id===answer.replaced_proposal_id
-          ? {...entry,proposalStatus:'superseded' as const}:entry), {
-        id: nextId.current++, role: 'assistant', text: answer.assistant_message, answer,
+      const assistantId = nextId.current++;
+      setEntries(prev => [...prev.map(entry=>{
+        if (answer.replaced_proposal_id && entry.answer?.proposal_id===answer.replaced_proposal_id)
+          return {...entry,proposalStatus:'superseded' as const};
+        // Keep one authoritative pending card, but move its controls to the latest reply.
+        if (answer.decision!=='propose' && entry.id===activeProposal?.id && entry.proposalStatus==='pending')
+          return {...entry,proposalDisplayAt:assistantId};
+        return entry;
+      }), {
+        id: assistantId, role: 'assistant', text: answer.assistant_message, answer,
         ...(answer.decision === 'propose' ? { proposalStatus: 'pending' as const } : {}),
       }]);
     } catch (err) {
@@ -261,14 +269,15 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
               <div className={'hpc-message-row hpc-message-' + entry.role} key={entry.id}>
                 {entry.role === 'assistant' && <span className="hpc-mini-avatar" aria-hidden="true"><Sparkles size={13}/></span>}
                 <div className="hpc-message-body">
-                  <div className="hpc-bubble">{entry.text}</div>
+                  <div className="hpc-bubble">{entry.role==='assistant' ? entry.text.replace(/\*\*([^*\n]+)\*\*/g,'$1') : entry.text}</div>
                   {entry.answer?.decision === 'ask' &&
                     <p className="hpc-message-hint"><CircleHelp size={15} aria-hidden="true"/> 추가 확인이 필요한 질문입니다. 아직 어떤 조건도 바꾸지 않았어요.</p>}
                   {entry.answer?.search_result && <SearchCards result={entry.answer.search_result} busy={busy}
                     onDetails={id=>void submit('공지 ID '+id+'의 원문을 자세히 보여줘.',[id])}/>}
-                  {entry.answer?.decision === 'propose' && entry.proposalStatus &&
-                    <ChangeCard answer={entry.answer} status={entry.proposalStatus} snapshot={snapshot} busy={busy}
-                      onApprove={id => void act(id, 'approve')} onCancel={id => void act(id, 'cancel')} onEdit={editProposal}/>}
+                  {entries.filter(proposal => proposal.answer?.decision==='propose' && proposal.proposalStatus
+                    && (proposal.proposalDisplayAt ?? proposal.id)===entry.id).map(proposal =>
+                    <ChangeCard key={proposal.answer!.proposal_id} answer={proposal.answer!} status={proposal.proposalStatus!} snapshot={snapshot} busy={busy}
+                      onApprove={id => void act(id, 'approve')} onCancel={id => void act(id, 'cancel')} onEdit={editProposal}/>)}
                 </div>
               </div>
             ))}

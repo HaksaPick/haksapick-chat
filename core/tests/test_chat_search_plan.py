@@ -70,3 +70,39 @@ def test_history_query_does_not_require_recent_references(runner):
         search_plan=SearchPlan(mode="history"))))
     response=r.run(DialogueRequest(message="과거 추천 기록 보여줘",preference_version=1,notice_search_enabled=True))
     assert response.search_plan.mode=="history"
+
+@pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
+@pytest.mark.parametrize(("message","ids","mode","groups","selected"), [
+    ("그중 대전만 보여줘", ["900004","900005"], "refine", [["대전"]], []),
+    ("그 중 서울 지역 공지만 보여줘", ["1","2"], "refine", [["서울"]], []),
+    ("공지 ID 900004의 원문을 자세히 보여줘.", ["900004","900005"], "details", [], ["900004"]),
+    ("이 공지 자세히 보기", ["900004"], "details", [], ["900004"]),
+    ("최근 장학금 공지도 찾아줘", [], "search", [["장학금"]], []),
+])
+def test_explicit_read_only_search_never_depends_on_provider(runner,message,ids,mode,groups,selected):
+    class UnexpectedProvider:
+        def interpret(self, request):
+            pytest.fail("explicit search should use the validated read-only route")
+    result = runner(UnexpectedProvider()).run(DialogueRequest(message=message,
+        preference_version=0,notice_search_enabled=True,recent_notice_ids=ids))
+    assert result.decision=="no_change" and not result.proposed_changes
+    assert result.search_plan.mode==mode
+    assert result.search_plan.groups==groups and result.search_plan.notice_ids==selected
+
+@pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
+def test_explicit_unknown_id_does_not_expand_scope(runner):
+    result=runner(Interpreter(None)).run(DialogueRequest(message="공지 ID 99의 원문을 자세히 보여줘.",
+        preference_version=0,notice_search_enabled=True,recent_notice_ids=["1"]))
+    assert result.decision=="ask" and result.search_plan is None
+
+def test_mixed_lookup_does_not_bypass_interpreter():
+    from app.dialogue.notice_intent import route_grounded_search
+    assert route_grounded_search(DialogueRequest(message="최근 장학금 공지도 찾아줘 그리고 앞으로도 받아볼래",
+        preference_version=0,notice_search_enabled=True)) is None
+
+@pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
+def test_pending_receive_ack_keeps_existing_proposal(runner):
+    result=runner(Interpreter(None)).run(DialogueRequest(message="앞으로도 이런 공지를 받고 싶어",
+        preference_version=0,notice_search_enabled=True,pending_proposal={"proposal_id":"pending",
+        "base_preference_version":0,"operations":[{"operation":"add","condition":{"polarity":"include","text":"AI 인턴"}}]}))
+    assert result.decision=="no_change" and not result.proposed_changes
