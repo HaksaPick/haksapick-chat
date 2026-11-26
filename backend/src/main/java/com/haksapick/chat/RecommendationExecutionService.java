@@ -2,6 +2,7 @@ package com.haksapick.chat;
 
 import com.haksapick.chat.RecommendationHandoff.*;
 import org.springframework.stereotype.Service;
+import java.util.UUID;
 
 /**
  * Backend-only orchestration. The future trusted A source adapter must provide the
@@ -28,7 +29,9 @@ public class RecommendationExecutionService {
         if (request.notices().isEmpty()) return new Execution("complete", 0, 0, 0);
         // Model work is outside the persistence transaction.
         var batch = RecommendationHandoff.validate(request, core.recommend(request));
-        store.save(owner, snapshot, batch);
-        return batch.execution();
+        String runId = UUID.randomUUID().toString();
+        store.save(owner, snapshot, batch, runId);
+        var result = batch.execution();
+        return new Execution(result.status(), result.inputCount(), result.succeeded(), result.failed(), runId);
     }
 }

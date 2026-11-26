@@ -3,6 +3,9 @@ package com.haksapick.chat;
 import com.haksapick.chat.ChatContract.Snapshot;
 import com.haksapick.chat.RecommendationHandoff.*;
 import java.time.Instant;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import org.springframework.data.domain.PageRequest;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,14 +17,21 @@ import org.springframework.web.server.ResponseStatusException;
 public class RecommendationResultStore {
     private final PreferenceService preferences;
     private final RecommendationRepository records;
+    private final RecommendationHistoryRepository history;
+    private final EntityManager entityManager;
+    private final ObjectMapper json;
 
-    RecommendationResultStore(PreferenceService preferences, RecommendationRepository records) {
+    RecommendationResultStore(PreferenceService preferences, RecommendationRepository records,
+                              RecommendationHistoryRepository history, EntityManager entityManager, ObjectMapper json) {
         this.preferences = preferences;
         this.records = records;
+        this.history = history;
+        this.entityManager = entityManager;
+        this.json = json;
     }
 
     @Transactional
-    void save(String owner, Snapshot snapshot, CheckedBatch batch) {
+    void save(String owner, Snapshot snapshot, CheckedBatch batch, String runId) {
         if (!preferences.read(owner).equals(snapshot))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "stale_recommendation_preferences");
         // Store only after the whole Core response was validated; failures remain explicit.
@@ -33,6 +43,8 @@ public class RecommendationResultStore {
                 existing.toItem(owner, snapshot.preference_version(), item.source());
                 existing.updateIfNewer(item);
             }
+            // Same transaction: a failed history insert rolls back the current result as well.
+            entityManager.persist(new RecommendationHistoryRecord(owner, runId, item, json));
         }
         records.flush();
     }
@@ -47,7 +59,17 @@ public class RecommendationResultStore {
         return out;
     }
 
-    /** Internal classification history view for the current authorized source and preference version. */
+    /** Historical judgments, including earlier setting/source versions; owner from authenticated server code. */
+    @Transactional(readOnly = true)
+    public List<HistoryResult> readHistory(String owner, int page, int size) {
+        requireOwner(owner);
+        if (page < 0 || page > 10000 || size < 1 || size > 100)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_history_page");
+        return history.findByOwnerIdOrderByEvaluatedAtDescIdDesc(owner, PageRequest.of(page, size))
+                .stream().map(row -> row.toView(json)).toList();
+    }
+
+    /** Current classification view for the current authorized source and preference version. */
     @Transactional(readOnly = true)
     public List<CurrentResult> readCurrent(String owner, AuthorizedNotices source) {
         requireOwner(owner);

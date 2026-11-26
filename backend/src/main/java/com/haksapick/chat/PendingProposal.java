@@ -14,8 +14,7 @@ public class PendingProposal {
     private String ownerId;
     @Column(nullable = false)
     private long baseVersion;
-    @Lob
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "text")
     private String operationsJson;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

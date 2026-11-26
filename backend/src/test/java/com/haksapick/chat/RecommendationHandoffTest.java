@@ -141,6 +141,7 @@ class RecommendationHandoffTest {
             assertEquals(502, assertThrows(ResponseStatusException.class,
                     () -> service.execute(user, source)).getStatusCode().value(), fault);
             assertTrue(store.readCurrent(user, source).isEmpty());
+            assertTrue(store.readHistory(user, 0, 10).isEmpty());
         }
     }
 
@@ -157,6 +158,7 @@ class RecommendationHandoffTest {
         assertEquals(409, assertThrows(ResponseStatusException.class,
                 () -> service.execute(user, source)).getStatusCode().value());
         assertTrue(store.readCurrent(user, source).isEmpty());
+        assertTrue(store.readHistory(user, 0, 10).isEmpty());
         clearInvocations(core);
         assertEquals(0, service.execute(user, new AuthorizedNotices(List.of(), List.of())).inputCount());
         verifyNoInteractions(core);
@@ -191,6 +193,41 @@ class RecommendationHandoffTest {
             assertEquals(422, assertThrows(ResponseStatusException.class,
                     () -> row(15, "board-a", url)).getStatusCode().value());
         }
+    }
+
+    @Test
+    void repeatedJudgmentsAppendHistoryAndKeepOnlyLatestCurrentResult() {
+        String user = owner(), other = owner();
+        add(user, "현장실습");
+        var source = source(row());
+        when(core.recommend(any())).thenAnswer(call -> response(call.getArgument(0), false));
+        var first = service.execute(user, source);
+        when(core.recommend(any())).thenAnswer(call -> {
+            var batch = response(call.getArgument(0), true);
+            batch.put("evaluated_at", Instant.now().plusSeconds(1).toString());
+            return batch;
+        });
+        var second = service.execute(user, source);
+        assertNotEquals(first.runId(), second.runId());
+        var rows = store.readHistory(user, 0, 10);
+        assertEquals(2, rows.size());
+        assertEquals(second.runId(), rows.get(0).run_id());
+        assertEquals("analysis_error", rows.get(0).bucket());
+        assertNull(rows.get(0).details());
+        assertEquals(first.runId(), rows.get(1).run_id());
+        assertEquals("recommend", rows.get(1).bucket());
+        assertEquals("high", rows.get(1).details().relevance());
+        assertEquals("matched", rows.get(1).details().condition_matches().get(0).match());
+        assertEquals(rows.get(0).result_id(), rows.get(1).result_id());
+        assertNotEquals(rows.get(0).id(), rows.get(1).id());
+        assertEquals("analysis_error", store.readCurrent(user, source).get(0).bucket());
+        assertTrue(store.forC(user, source).notices().isEmpty());
+        assertTrue(store.readHistory(other, 0, 10).isEmpty());
+        assertEquals(1, store.readHistory(user, 1, 1).size());
+        add(user, "장학금");
+        assertTrue(store.readCurrent(user, source).isEmpty());
+        assertEquals(2, store.readHistory(user, 0, 10).size());
+        assertThrows(ResponseStatusException.class, () -> store.readHistory(user, 0, 101));
     }
 
     private Set<String> fieldNames(com.fasterxml.jackson.databind.JsonNode node) {

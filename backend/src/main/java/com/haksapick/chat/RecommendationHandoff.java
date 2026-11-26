@@ -68,11 +68,30 @@ public final class RecommendationHandoff {
     public record NotificationCandidate(String user_id, String notice_id, String content_version,
                                         boolean notify_candidate, String reason) {}
     public record Presentation(List<NoticeLink> notices, List<NotificationCandidate> notificationCandidates) {}
-    public record Execution(String status, int inputCount, int succeeded, int failed) {}
+    public record Execution(String status, int inputCount, int succeeded, int failed, String runId) {
+        Execution(String status, int inputCount, int succeeded, int failed) {
+            this(status, inputCount, succeeded, failed, null);
+        }
+    }
+    public record ConditionMatch(String condition_id, String match) {}
+    public record DecisionDetails(String relevance, String eligibility, String deadline_status,
+                                  List<ConditionMatch> condition_matches) {}
+    public record HistoryResult(String id, String run_id, String result_id, String notice_id,
+                                String notice_version, String title, String source_url, String site_id,
+                                String posted_at, long preference_version, Instant evaluated_at,
+                                String bucket, String reason, List<String> reason_codes,
+                                String deadline_kind, String deadline_date, String deadline_time,
+                                DecisionDetails details, String origin) {}
 
     record Item(NoticeRow source, long preferenceVersion, Instant evaluatedAt, String bucket,
                 String reason, List<String> reasonCodes, String deadlineKind, String deadlineDate,
-                String deadlineTime) {
+                String deadlineTime, DecisionDetails details) {
+        Item(NoticeRow source, long preferenceVersion, Instant evaluatedAt, String bucket,
+             String reason, List<String> reasonCodes, String deadlineKind, String deadlineDate,
+             String deadlineTime) {
+            this(source, preferenceVersion, evaluatedAt, bucket, reason, reasonCodes,
+                    deadlineKind, deadlineDate, deadlineTime, null);
+        }
         boolean visibleAt(Instant now) {
             return "recommend".equals(bucket)
                     && Set.of("open", "not_applicable").contains(
@@ -162,11 +181,13 @@ public final class RecommendationHandoff {
         boolean hardExclude = false, softExclude = false, requiredInclude = false, ambiguousExclude = false,
                 ambiguousInclude = false, includePossible = false, excludePossible = false;
         String matchedText = null;
+        List<ConditionMatch> matches = new ArrayList<>();
         for (JsonNode a : array(judgment, "conditions", 100)) {
             Condition condition = conditions.remove(value(a, "condition_id", 128));
             require(condition != null);
             String match = value(a, "match", 16);
             require(Set.of("matched", "not_matched", "unknown").contains(match));
+            matches.add(new ConditionMatch(condition.condition_id(), match));
             value(a, "reason", 300);
             evidence(a, "evidence", 3, !"unknown".equals(match), row);
             boolean include = "include".equals(condition.polarity());
@@ -250,7 +271,8 @@ public final class RecommendationHandoff {
             default -> "확정 관심 조건과 관련성이 낮습니다.";
         };
         return new Item(row, request.preference_version(), evaluatedAt, bucket, reason,
-                List.copyOf(codes), kind, date, time);
+                List.copyOf(codes), kind, date, time,
+                new DecisionDetails(relevance, eligibility, deadlineState, List.copyOf(matches)));
     }
 
     static String deadlineStatus(String kind, String date, String time, Instant now) {
