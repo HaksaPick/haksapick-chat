@@ -12,7 +12,9 @@ const test=process.argv.includes('--test');
 const claude=process.argv.includes('--claude');
 const searchFixture=process.argv.includes('--search-fixture');
 const supabase=process.argv.includes('--supabase-search');
-if(supabase&&(searchFixture||claude||!test||process.env.CI||process.env.B_RUN_REAL_SEARCH_TEST!=='1'))throw Error('Real search test requires explicit local opt-in, mock Core and no fixture');
+if(supabase&&(searchFixture||process.env.CI||
+  (test?(claude||process.env.B_RUN_REAL_SEARCH_TEST!=='1'):(!claude||process.env.B_RUN_REAL_CLAUDE_DEV!=='1'))))
+  throw Error('Real Supabase mode requires explicit local opt-in: mock test or manual Claude dev, no fixture');
 const dbEnv={};
 if(supabase){for(const key of ['B_JDBC_URL','B_DB_USER','B_DB_PASSWORD']){if(!process.env[key]?.trim())throw Error('Missing '+key);dbEnv[key]=process.env[key];}
 if(!/^jdbc:postgresql:\/\//.test(dbEnv.B_JDBC_URL)||!/[?&]sslmode=(require|verify-ca|verify-full)(&|$)/.test(dbEnv.B_JDBC_URL)||!/^haksapick_b(?:\.[a-z0-9]+)?$/.test(dbEnv.B_DB_USER))throw Error('Approved limited TLS JDBC role required');}
@@ -158,8 +160,8 @@ try{
   check((await fetch(origin+api+'/preferences',{headers:{Origin:'https://outside.invalid'}})).status===403,'local proxy rejects cross-origin request');
   check((await fetch(origin+api+'/chat',{method:'POST',body:'{}'})).status===403,'local proxy rejects POST without same-origin origin');
   check((await fetch(origin+'/api/other')).status===404,'local proxy denies non-chat API');
-  console.log('Local connected chat: '+origin+'/tools/haksapick/ ('+(claude?'Claude Haiku 4.5, paid session budget':'Mock Core')+(supabase?', real Supabase read-only search test':', temporary database')+(searchFixture?', SYNTHETIC NOTICE FIXTURE':'')+')');
-  if(supabase){
+  console.log('Local connected chat: '+origin+'/tools/haksapick/ ('+(claude?'Claude Haiku 4.5, paid session budget':'Mock Core')+(supabase?(test?', real Supabase read-only search test':', real Supabase DEVELOPMENT owner; preferences can persist; worker disabled'):', temporary database')+(searchFixture?', SYNTHETIC NOTICE FIXTURE':'')+')');
+  if(supabase&&test){
     const send=async(message,extra={},owner=subject)=>{
       const r=await fetch(backendUrl+api+'/chat',{method:'POST',headers:{Authorization:'Bearer '+jwt(owner),'Content-Type':'application/json'},body:JSON.stringify({message,...extra})});
       check(r.ok,'real search HTTP '+r.status);

@@ -16,7 +16,8 @@
     "dev:search": "node scripts/connected-dev.mjs --search-fixture",
     "dev:claude:search": "node scripts/connected-dev.mjs --claude --search-fixture",
     "test:search": "node scripts/connected-dev.mjs --test --search-fixture",
-    "test:supabase:search": "node scripts/connected-dev.mjs --test --supabase-search"
+    "test:supabase:search": "node scripts/connected-dev.mjs --test --supabase-search",
+    "dev:claude:supabase": "node scripts/connected-dev.mjs --claude --supabase-search"
   },
   "dependencies": {
     "react": "^18.2.0",

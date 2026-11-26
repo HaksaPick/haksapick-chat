@@ -44,3 +44,9 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 - 사용자 승인 후 기존 A 사용자 1명과 `b-dev-supabase-20261127`을 연결. A 사용자/선택 게시판 데이터는 수정하지 않음. A user_id UNIQUE이므로 통합 시 실제 subject로 이관해야 하며 개발 subject를 운영 인증에 사용하지 않는다.
 - 제한된 role에서 활성 선택 게시판 1개(체육진흥원), 적격 공지 15건, 선택 외 공지 접근 차단 확인. 장학금 및 현장실습 문자열 일치 0건. 필라테스 공지 존재. 실제 JDBC scope 테스트와 Spring 서버 테스트는 로컬 실행 필요.
 - `B_PREFLIGHT_OWNER=b-dev-supabase-20261127` 지정 후 기존 preflight 실행. Frontend의 `npm run test:supabase:search`는 `B_RUN_REAL_SEARCH_TEST=1`에만 실행, 기존 환경변수 이용. Loopback 임시 JWKS/Mock Core(실제 BM25 rank endpoint), PostgreSQL profile, DDL validate, worker 및 유료 호출 OFF. 실검색/원문 링크/상세/미선택 공지/미연결 subject/설정 불변 테스트. 검색용 mock 계획은 생산 LLM 평가가 아님. 실제 DB 데이터 변경 및 추천 실행 금지. CI 사용 금지.
+
+## 실검색 통합 검증 통과 (2026-11-27 04:56 KST)
+코드 d2336e7, 사용자 제공 로컬 로그. owner preflight Gradle BUILD SUCCESSFUL 8s(5 tasks); Spring supabase profile 기동 5.83s, Hikari PostgreSQL 접속 및 Hibernate validate 성공. Mock Core readiness, 실제 /rank HTTP 200. 실제 필라테스 검색 317ms(Backend 처리), 상세 252ms, 장학금 empty 246ms, 미매핑 subject not_linked 154ms; 모두 HTTP 200, synthetic=false, no_change, 실제 제목/HTTP URL 형식, 상세 ID 일치, 설정 snapshot 불변. JWT 누락/잘못된 audience 및 proxy cross-origin 차단 PASS. 원문 URL 실제 외부 도달성, 브라우저 실제 공지 렌더링, Claude 검색 계획 품질은 미검증. 유료 호출 0회. Java toolchain 경고, Gradle deprecated 및 Node DEP0190은 비차단.
+
+## 실제 Claude + Supabase 수동 검증 모드
+`npm run dev:claude:supabase`는 `B_RUN_REAL_CLAUDE_DEV=1`일 때만 실행(로컬 loopback, CI 금지, 고정 개발 owner). 기존 B_JDBC_URL/B_DB_USER/B_DB_PASSWORD 및 ANTHROPIC_API_KEY 로컬 환경변수, 명시적인 HAKSAPICK_LOCAL_MAX_CALLS/HAKSAPICK_LOCAL_BUDGET_USD 필요. Supabase profile, schema validate, worker 및 recommendation Core 호출 비활성, 기존 검색 rank endpoint 활성. 기존 Mock/test 및 H2 모드는 유지. 개발 사용자 관심 조건 승인 시 실제 B 테이블에 저장됨. 다른 사용자나 A 데이터 수정 금지. 실행 시 기존 설정을 초기화하지 않는다. 예: 필라테스 무료 강좌 관련 자연어 검색 → 상세 버튼 → 장학금 검색(없음) → 필라테스 강좌 관심 조건 제안 및 사용자 승인 → 서버 재시작 후 설정 복원 확인. 검색 계획 품질/실제 카드/승인 저장은 사용자 수동 실행 후 검증.
