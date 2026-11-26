@@ -202,6 +202,11 @@ try {
       await expect("document.querySelectorAll('.hpc-message-assistant').length===4 && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-message-hint')",'broad scholarship lookup does not demand clarification');
       await send('인턴 모집을 포함해줘');
       await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary')",'new pending proposal visible');
+      await send('최근 장학금 공지도 찾아줘');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !!document.querySelector('.hpc-review-pending')",'pending card stays in original reply during unrelated search');
+      await expect("!([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button'))?.disabled",'latest detail action ready');
+      await evaluate("([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button')).click()");
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1",'pending card stays in place during detail lookup');
       await send('앞으로도 이런 공지를 받고 싶어');
       await expect("document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'existing approval controls move to latest reply without automatic approval');
       // The card can render before submit() clears its busy state. Do not

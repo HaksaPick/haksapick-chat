@@ -3,6 +3,7 @@ import { ArrowRight, Check, CheckCircle2, CircleHelp, Info, LoaderCircle, Messag
 import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot, SearchResult } from './chatApi.ts';
 import { CobaltSprite, ComposerLight } from './ChatMotion.tsx';
 import { attachBoundaryWheel } from './scrollBoundary.ts';
+import { shouldResurfacePendingProposal } from './proposalPresentation.ts';
 
 export interface ChatPanelProps {
   gateway: ChatGateway;
@@ -180,8 +181,9 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
       setEntries(prev => [...prev.map(entry=>{
         if (answer.replaced_proposal_id && entry.answer?.proposal_id===answer.replaced_proposal_id)
           return {...entry,proposalStatus:'superseded' as const};
-        // Keep one authoritative pending card, but move its controls to the latest reply.
-        if (answer.decision!=='propose' && entry.id===activeProposal?.id && entry.proposalStatus==='pending')
+        // Retain the original card during unrelated search/detail/ordinary replies.
+        if (entry.id===activeProposal?.id && entry.proposalStatus==='pending'
+          && shouldResurfacePendingProposal(clean, answer, (entry.proposalDisplayAt ?? entry.id)===latestAssistant?.id))
           return {...entry,proposalDisplayAt:assistantId};
         return entry;
       }), {
@@ -236,6 +238,14 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     }
   }
   const available = Boolean(snapshot) && !busy && !loading;
+  const pendingReview = snapshot && [...entries].reverse().find(entry => entry.proposalStatus==='pending'
+    && entry.answer?.base_preference_version===snapshot.preference_version);
+  const lastReply = [...entries].reverse().find(entry => entry.role==='assistant');
+  function reviewPending() {
+    if (!pendingReview || !lastReply || busy) return;
+    setEntries(prev => prev.map(entry => entry.id===pendingReview.id && entry.proposalStatus==='pending'
+      ? {...entry,proposalDisplayAt:lastReply.id} : entry));
+  }
 
   return (
     <section className="hpc-root" aria-label="HaksaPick 채팅">
@@ -339,6 +349,9 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
           <div className="hpc-side-tip">
             <div><Info size={16} aria-hidden="true"/><strong>알아두세요</strong></div>
             <p>채팅에서 “응”, “좋아”라고 답해도 조건이 자동 저장되지 않습니다. 변경안을 확인하고 <b>승인하고 적용</b>을 눌러야 합니다.</p>
+            {pendingReview && (pendingReview.proposalDisplayAt ?? pendingReview.id)!==lastReply?.id &&
+              <button type="button" className="hpc-btn hpc-review-pending" disabled={busy || loading}
+                onClick={reviewPending}>검토 중인 변경안 보기 <ArrowRight size={14} aria-hidden="true"/></button>}
           </div>
         </aside>
       </div>

@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ChatPanel, ChangeCard, SearchCards } from './ChatPanel.tsx';
 import { createPreviewGateway } from './previewGateway.ts';
+import { shouldResurfacePendingProposal } from './proposalPresentation.ts';
 import { boundaryWheelDelta, canScrollInDirection } from './scrollBoundary.ts';
 
 /* Rendered initial page has proper labels. Gateway tests exercise state transitions. */
@@ -141,4 +142,21 @@ test('boundary wheel respects delta units and ignores zoom or horizontal gesture
   assert.equal(boundaryWheelDelta(0,180,0,20,400,771,771,false,true),0);
   assert.equal(boundaryWheelDelta(200,180,0,20,400,771,771,false,false),0);
   assert.equal(canScrollInDirection(0,0,180),false);
+});
+
+test('pending proposal stays in place for search, detail and unrelated conversation', () => {
+  const reply = {decision:'no_change',assistant_message:'공지 원문을 확인했어요.'} as const;
+  const search = {status:'found',limited:false,items:[]} as const;
+  assert.equal(shouldResurfacePendingProposal('그중 대전만 보여줘', {...reply,search_result:{...search,items:[]}},true),false);
+  assert.equal(shouldResurfacePendingProposal('공지 ID 900001의 원문을 자세히 보여줘.', {...reply,search_result:{...search,items:[]}},true),false);
+  assert.equal(shouldResurfacePendingProposal('고마워',reply,true),false);
+  assert.equal(shouldResurfacePendingProposal('앞으로도 이런 공지를 받고 싶어',{...reply,decision:'ask'},false),false);
+});
+test('explicit review or immediate acknowledgement reopens existing proposal only when relevant', () => {
+  const reply = {decision:'no_change',assistant_message:'기존 변경안을 반영하려면 승인하고 적용(검색 제안은 앞으로도 받아보기) 버튼을 눌러 주세요.'} as const;
+  assert.equal(shouldResurfacePendingProposal('앞으로도 이런 공지를 받고 싶어',reply,false),true);
+  assert.equal(shouldResurfacePendingProposal('좋아',reply,true),true);
+  assert.equal(shouldResurfacePendingProposal('좋아',reply,false),false);
+  assert.equal(shouldResurfacePendingProposal('기존 변경안 다시 보여줘',reply,false),true);
+  assert.equal(shouldResurfacePendingProposal('국가장학금 제외해줘',{...reply,decision:'propose'},true),false);
 });
