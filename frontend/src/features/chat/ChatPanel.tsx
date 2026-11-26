@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ArrowRight, Check, CheckCircle2, CircleHelp, Info, LoaderCircle, MessageSquareText, Pencil, RotateCcw, Send, ShieldCheck, Sparkles, X } from './icons.tsx';
 import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot, SearchResult } from './chatApi.ts';
 import { CobaltSprite, ComposerLight } from './ChatMotion.tsx';
+import { attachBoundaryWheel } from './scrollBoundary.ts';
 
 export interface ChatPanelProps {
   gateway: ChatGateway;
@@ -133,6 +134,11 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
   }, [entries, busy]);
+
+  useEffect(() => {
+    const viewport = chatScroll.current;
+    if (viewport) return attachBoundaryWheel(viewport);
+  }, []);
 
   async function refresh() {
     setLoading(true);

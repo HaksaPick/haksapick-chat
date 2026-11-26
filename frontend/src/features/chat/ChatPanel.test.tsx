@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ChatPanel, ChangeCard, SearchCards } from './ChatPanel.tsx';
 import { createPreviewGateway } from './previewGateway.ts';
+import { boundaryWheelDelta, canScrollInDirection } from './scrollBoundary.ts';
 
 /* Rendered initial page has proper labels. Gateway tests exercise state transitions. */
 test('has an accessible chat header, suggestions, explicit approval notice and mock disclaimer', () => {
@@ -121,4 +122,23 @@ test('explicitly replaced preview proposal cannot be approved',async()=>{
   assert.equal(next.replaced_proposal_id,old.proposal_id);
   await assert.rejects(gateway.approve(old.proposal_id!),/만료/);
   assert.equal((await gateway.getPreferences()).preference_version,0);
+});
+
+test('boundary wheel forwards only outward vertical movement', () => {
+  const d = (y:number, top:number, max=771) => boundaryWheelDelta(0,y,0,20,400,top,max,false,false);
+  assert.equal(d(80,40),0);
+  assert.equal(d(180,771),180);
+  assert.equal(d(-180,0),-180);
+  assert.equal(d(-180,771),0);
+  assert.equal(d(180,0),0);
+  assert.equal(d(80,0,0),80);
+  assert.equal(d(180,770.5),180);
+});
+test('boundary wheel respects delta units and ignores zoom or horizontal gestures', () => {
+  assert.equal(boundaryWheelDelta(0,3,1,20,400,771,771,false,false),60);
+  assert.equal(boundaryWheelDelta(0,-1,2,20,400,0,771,false,false),-400);
+  assert.equal(boundaryWheelDelta(0,180,0,20,400,771,771,true,false),0);
+  assert.equal(boundaryWheelDelta(0,180,0,20,400,771,771,false,true),0);
+  assert.equal(boundaryWheelDelta(200,180,0,20,400,771,771,false,false),0);
+  assert.equal(canScrollInDirection(0,0,180),false);
 });
