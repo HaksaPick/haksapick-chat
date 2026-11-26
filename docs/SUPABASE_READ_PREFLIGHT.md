@@ -1,0 +1,29 @@
+# Supabase 실데이터 읽기 전용 사전검증 (2026-11-27)
+
+## 관리 연결에서 확인한 사실
+
+- 실제 A notices 3,774건, 활성 사이트 178개(직전 조회), 활성 사이트 소속 공지 2,322건.
+- 활성 사이트, 제목 1~500자, 본문 1~30000자, URL 길이 <=2000 및 HTTP(S) 형태, A SHA256(title + newline + body) 일치 조건을 만족한 공지 2,285건. 최근 90일 게시/갱신 조건까지 만족한 건수도 2,285건. SQL 기준이며 Java DTO/실제 검색 결과 품질은 별도.
+- 장학금 문자열 후보 269건(활성 게시판 전체, 제목/본문 길이 및 해시 조건; 사용자 선택 범위나 날짜/URL 형식 검증을 모두 적용한 검색 결과가 아님).
+- B 테이블 11개, RLS 활성. 추천 결과 및 이력 각 1건은 기존 demo, 연결 owner 및 job 0건.
+- b_recommendation_writer는 B 테이블 SELECT 허용, A notices/sites/user_sites SELECT 미부여. 직접 로그인 가능한 그룹 회원은 조회 시 postgres(관리 권한, RLS 우회)뿐. 앱용 제한된 로그인 역할의 실제 사용은 확인되지 않았다.
+
+관리 연결로 SQL을 읽은 결과이며 앱의 JDBC 권한과 실제 사용자의 검색 성공을 입증하지 않는다. 공유 DB의 스키마, 데이터, 권한을 변경하지 않았으며 paid 호출 0회.
+
+## 팀 연동 선행 조건
+
+1. A/공통 Backend 담당자와 기존 사용자 JWT subject ↔ A bigint user_id 매핑 및 해당 사용자 선택 게시판을 확인한다. 회원가입/로그인 UI를 추가하지 않는다. 실제 사용자에 대한 임의 매핑 금지.
+2. 승인된 제한된 서버 JDBC 역할(관리 계정 금지)에 B 그룹 역할과 필요한 A 읽기 권한/RLS 정책을 마련한다. A 게시글은 읽기 전용. 브라우저/anon/authenticated에 직접 권한을 주지 않는다. 기존 공유 DB 변경은 팀 합의 후 수행한다.
+3. 승인된 JDBC URL(SSL), 사용자명, 비밀번호를 로컬 B_JDBC_URL, B_DB_USER, B_DB_PASSWORD 환경변수에 설정한다. 값은 채팅/로그/저장소에 넣지 않는다.
+4. 아래 읽기 전용 테스트를 실행한다. 연결 준비 확인이며 아직 전체 Spring/LLM 검증은 아니다.
+
+```powershell
+# backend 디렉터리
+$env:B_RUN_SUPABASE_PREFLIGHT = "1"
+.\gradlew.bat test --tests com.haksapick.chat.SupabaseReadPreflightTest --rerun-tasks --console=plain
+Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
+```
+
+선택적으로 팀에서 확인된 테스트 JWT subject를 로컬 B_PREFLIGHT_OWNER에 지정하면 선택 게시판과 실제 조회 가능한 공지 수를 확인한다. ID 자체는 출력하지 않는다. 지정하지 않으면 사용자 범위는 미검증으로 표시. JDBC 연결은 PostgreSQL read-only 트랜잭션, 명시적인 SSL 모드(verify-full 권장), 관리자/RLS 우회 역할 거절, 15초 query timeout. SQL은 SELECT만 실행하고 rollback한다. 사용자/게시판/권한 생성 없음.
+
+이후 실제 Spring JDBC + Core rank + 실제 공지 카드/URL을 먼저 확인하고, 그다음 제한된 유료 추천 및 결과 저장, C 내부 계약을 검증한다. 첨부파일 분석과 별도 회원가입/로그인/로그아웃은 범위 제외.
