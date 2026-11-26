@@ -147,3 +147,52 @@ reason은 검증된 분류 및 사용자 승인 조건에 기반한 문장으로
 .\gradlew.bat test --tests com.haksapick.chat.RecommendationHandoffTest
 ```
 H2 + Mock Core 기반 신규 테스트를 추가했으나 현재 실행 및 CI 검증 대기.
+
+
+## 9. 공통 Supabase 시연용 추천 결과 1건 (2026-11-27 KST)
+
+공통 Supabase 프로젝트에 migration `b_recommendation_result_development`를 적용하여
+`public.b_recommendation_result` 및 `idx_b_rec_owner_version`을 생성했다.
+A의 기존 테이블 및 사용자 계정은 수정하지 않았다. RLS를 활성화하고 PUBLIC/anon/
+authenticated/service_role의 기존 테이블 권한을 회수한 뒤 service_role에는 SELECT만 부여했다.
+실제 B JDBC 쓰기 역할과 운영 권한은 별도 확정이 필요하다.
+
+시연용 수동 fixture: owner_id=demo-user, preference_version=0, notice_id=3760,
+bucket=recommend, deadline_kind=not_applicable. 실제 A 공지 제목은
+"[안내] 2026년 11, 12월 인재개발원 진로·취업 프로그램 안내"이며, 시연용 추천 이유에는
+실제 AI 판단이 아니라는 문구를 명시했다. 837번 현장실습 공지는 지원 자격 검토가 필요한
+예시이므로 현재 C의 추천 전용 목록을 검증하기 위해 대신 3760번 정보성 공지를 선택했다.
+가상의 소유자는 실제 로그인 계정이나 A 사용자 ID가 아니다.
+설정 버전 0은 테스트 전용이며 실제 사용자 설정 테이블은 아직 Supabase에 생성하지 않았다.
+삽입 시 A의 content_hash를 재계산했고 B의 스냅샷 ID 및 digest를 코드와 동일한
+compact JSON 배열 기반 SHA256으로 구성했다. 별도 JOIN 조회에서 1건과 digest_matches=true를 확인했다.
+평가시각 DB 반환값은 2026-11-26 15:36:39.386691 UTC(11-27 00:36:39 KST).
+권한 조회 결과 RLS=true, anon SELECT=false, authenticated SELECT=false,
+service_role SELECT=true, INSERT=false. Security Advisor의 RLS enabled no policy
+INFO는 브라우저 직접 접근을 허용하지 않는 의도적인 상태이다.
+
+C의 개발용 DB JOIN 검증 예시(SQL Editor 또는 권한 있는 서버에서만 실행):
+```sql
+SELECT r.notice_id AS id, n.title, s.category,
+       s.name AS department, n.posted_at AS "publishedAt",
+       n.url AS "sourceUrl", r.reason
+FROM public.b_recommendation_result r
+JOIN public.notices n ON n.notice_id::text = r.notice_id
+ AND n.content_hash = r.notice_version
+ AND n.site_id = r.site_id
+ AND n.posted_at::text = r.posted_at
+JOIN public.sites s ON s.site_id = n.site_id
+WHERE r.owner_id = 'demo-user'
+  AND r.preference_version = 0
+  AND r.bucket = 'recommend';
+```
+위 쿼리로 실제 공지와 추천 이유가 결합되는 것을 확인했다. C의 NoticeResponse에 맞추려면
+tags는 빈 배열(미확인 정보), 날짜는 ISO 형식 문자열로 변환한다.
+department에는 별도 학과 필드가 아니라 sites.name을 출처명으로 사용한다.
+
+이 SQL은 개발용 fixture 조회이며 운영 쿼리로 그대로 배포하면 안 된다.
+운영은 인증 주체, 현재 설정 버전, 권한 있는 게시판 범위, 원문 digest 및 현재 마감 상태를
+검증해야 한다. demo-user를 일반 사용자의 JWT 주체로 대체하거나 실제 알림을 발송하지 않는다.
+C main은 현재 mock NoticeService를 사용하므로 실제 연결 코드는 C 담당자가 개발해야 한다.
+C 저장소 변경이나 알림 생성은 수행하지 않았다. B Java의 Supabase JDBC 연결 및 실제 AI
+추천 저장 E2E 역시 아직 미검증이다.
