@@ -1,5 +1,7 @@
 # HaksaPick B 파트 API 계약 v0.1
 
+> 최신 통합 전제(2026-11-27): 동일 Spring 내부 B/C 서비스 호출이 기본이다. 이전 B→C HTTP 계약은 선택적 독립 검증용이며, 문서 마지막의 통합 Backend 내부 서비스 절과 [C 연동 가이드](C_RECOMMENDATION_INTEGRATION.md)를 우선한다.
+
 > 문서 상태: **합의된 동작 원칙 + 제안 API 형태** (2026-11-18)
 > 기준: [PRD](PRD.md) · [데이터 구조](DATA_MODEL.md) · [개발 프로세스](DEVELOPMENT_PROCESS.md)
 >

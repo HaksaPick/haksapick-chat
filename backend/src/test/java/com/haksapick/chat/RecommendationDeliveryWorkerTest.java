@@ -5,6 +5,7 @@ import com.haksapick.chat.RecommendationHandoff.*;
 import java.util.*;
 import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
@@ -47,6 +48,13 @@ class RecommendationDeliveryWorkerTest {
     }
     @Test void missingCAdapterDoesNotConsumeOutbox() {
         when(ports.getIfAvailable()).thenReturn(null);
+        worker.tick();
+        verifyNoInteractions(jobs);
+    }
+
+    @Test void ambiguousAdaptersDoNotConsumeOutbox() {
+        when(ports.getIfAvailable()).thenThrow(new org.springframework.beans.factory.NoUniqueBeanDefinitionException(
+                RecommendationNotificationPort.class,2,"ambiguous adapters"));
         worker.tick();
         verifyNoInteractions(jobs);
     }

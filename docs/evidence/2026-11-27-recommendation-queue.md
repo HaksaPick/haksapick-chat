@@ -36,3 +36,5 @@ RecommendationIntegrationService 및 RecommendationNotificationPort, C 어댑터
 포트 미등록/비활성 시 미소비, 직접 전달 성공/중복 승인, SKIPPED/ID 누락 실패,
 인증 owner/페이지 제한 테스트 작성. 실제 테스트 실행 및 C Bean 연결은 대기.
 별도 HTTP 프로필은 선택적 검증 전용. 통합 서비스 JWT 필요 없음.
+
+추가 코드 검토: Java assertion import 보완, 다중 포트 등록 시 미소비 및 HTTP 어댑터 프로필 분리 테스트 추가. 실행 대기.
