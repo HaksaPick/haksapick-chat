@@ -86,3 +86,6 @@ A/C 저장소 변경 없음. 신규 테스트 미실행.
 ```powershell
 poetry run pytest tests/test_recommendation_api.py tests/test_api.py tests/test_security.py tests/test_crawler_adapter.py -q
 ```
+
+사용자 로컬 실행 (f38fb670b43f1fcac2f8dda9ea7fcc894aa95b71): 62 passed in 1.40s.
+원본 터미널 로그는 미확보. 전체 통합 CI 및 실데이터 연동은 별도 확인한다.

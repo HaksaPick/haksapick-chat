@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="210" viewBox="0 0 860 210" role="img">
+<title>Dialogue: development p95 latency</title>
+<desc>Small sample, one run per version; not an SLA.</desc>
+<rect width="860" height="210" rx="12" fill="#fff"/>
+<g font-family="Arial, sans-serif" fill="#172033">
+<text x="24" y="32" font-size="22" font-weight="bold">Dialogue: development p95 latency</text>
+<text x="24" y="55" font-size="12" fill="#526174">Small sample, one run per version; not an SLA.</text>
+<text x="24" y="95" font-size="14">Claude V1</text>
+<rect x="218" y="78" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="78" width="379.46" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="95" font-size="14" font-weight="bold">9219 ms</text>
+<text x="24" y="135" font-size="14">Claude V2</text>
+<rect x="218" y="118" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="118" width="259.81" height="24" rx="4" fill="#176e61"/>
+<text x="654" y="135" font-size="14" font-weight="bold">6312 ms</text>
+<text x="24" y="194" font-size="11" fill="#526174">Source: committed evaluation summary | automatic metrics, scope as stated</text>
+</g>
+</svg>

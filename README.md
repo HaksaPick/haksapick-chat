@@ -52,3 +52,10 @@ GitHub Actions의 `Quality Gate`는 현재 Core·Frontend·Backend 실제 테스
 - 통합 시 허용 파일 목록 검사기(`scripts/verify_integration_scope.py`)를 사용하고, 공통 `App.tsx`·`PreferencesPage.tsx` 수정은 별도 리뷰합니다. 상세: [INTEGRATION.md](INTEGRATION.md).
 
 **주의:** `.gitignore`는 이미 추적되는 파일의 이관을 막지 않습니다. 실제 통합 PR의 변경 경로를 검사하고 검증해야 합니다. 비밀키·토큰·사용자 개인정보는 저장소에 커밋하지 않습니다.
+
+## 개발 증거 및 기술 회고
+
+- [사용자 흐름 기술 회고](docs/technical-review/README.md)
+- [실험 데이터 및 재현](docs/experiments/README.md)
+- [성능 그래프 및 아키텍처](docs/figures/README.md)
+- [테스트·CI 실행 기록](docs/evidence/README.md)

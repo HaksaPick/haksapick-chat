@@ -1,0 +1,367 @@
+{
+  "schema_version": 1,
+  "source_revision": "f38fb670b43f1fcac2f8dda9ea7fcc894aa95b71",
+  "provenance": "Transcribed from committed evaluation summaries; not raw reports. No new model runs.",
+  "charts": [
+    {
+      "id": "dialogue-development",
+      "title": "Dialogue: development strict match",
+      "note": "16 synthetic cases; V1/V2 are system revisions, not a framework-only comparison.",
+      "unit": "%",
+      "source": "../B_DIALOGUE_EVALUATION_RESULT.md",
+      "series": [
+        [
+          "Baseline",
+          15,
+          16
+        ],
+        [
+          "Claude V1",
+          14,
+          16
+        ],
+        [
+          "Claude V2",
+          16,
+          16
+        ]
+      ]
+    },
+    {
+      "id": "dialogue-holdout",
+      "title": "Dialogue: holdout strict match",
+      "note": "8 synthetic cases; V1 holdout not executed.",
+      "unit": "%",
+      "source": "../B_DIALOGUE_EVALUATION_RESULT.md",
+      "series": [
+        [
+          "Baseline",
+          5,
+          8
+        ],
+        [
+          "Claude V2",
+          8,
+          8
+        ]
+      ]
+    },
+    {
+      "id": "notice-analysis",
+      "title": "Notice analysis: development strict match",
+      "note": "10 synthetic cases; human semantic review pending. V2-V6 use same gold.",
+      "unit": "%",
+      "source": "../B_NOTICE_BODY_EVALUATION.md",
+      "series": [
+        [
+          "Baseline",
+          8,
+          10
+        ],
+        [
+          "Claude V2",
+          6,
+          10
+        ],
+        [
+          "Claude V3",
+          5,
+          10
+        ],
+        [
+          "Claude V4",
+          5,
+          10
+        ],
+        [
+          "Claude V5",
+          9,
+          10
+        ],
+        [
+          "Claude V6",
+          9,
+          10
+        ]
+      ]
+    },
+    {
+      "id": "notice-anchors",
+      "title": "Notice analysis: development anchor recall",
+      "note": "Automatic anchor coverage; not proof of semantic correctness.",
+      "unit": "%",
+      "source": "../B_NOTICE_BODY_EVALUATION.md",
+      "series": [
+        [
+          "Claude V2",
+          24,
+          27
+        ],
+        [
+          "Claude V3",
+          17,
+          27
+        ],
+        [
+          "Claude V4",
+          11,
+          27
+        ],
+        [
+          "Claude V5",
+          25,
+          27
+        ],
+        [
+          "Claude V6",
+          27,
+          27
+        ]
+      ]
+    },
+    {
+      "id": "recommendation-development",
+      "title": "Recommendation: development strict match",
+      "note": "12 synthetic cases; fixed common-analysis fixture, not end-to-end.",
+      "unit": "%",
+      "source": "../B_RECOMMENDATION_EVALUATION.md",
+      "series": [
+        [
+          "Baseline",
+          6,
+          12
+        ],
+        [
+          "Claude V1",
+          4,
+          12
+        ],
+        [
+          "Claude V2",
+          5,
+          12
+        ],
+        [
+          "Claude V3",
+          8,
+          12
+        ],
+        [
+          "Claude V4",
+          8,
+          12
+        ],
+        [
+          "Claude V5",
+          11,
+          12
+        ]
+      ]
+    },
+    {
+      "id": "recommendation-holdout",
+      "title": "Recommendation: holdout strict match",
+      "note": "6 synthetic cases; only 1 recommend gold; semantic review pending.",
+      "unit": "%",
+      "source": "../B_RECOMMENDATION_EVALUATION.md",
+      "series": [
+        [
+          "Baseline",
+          2,
+          6
+        ],
+        [
+          "Claude V5",
+          6,
+          6
+        ]
+      ]
+    },
+    {
+      "id": "retrieval-recall",
+      "title": "Retrieval: positive-score candidate recall",
+      "note": "Dev + holdout, 29 gold pairs on same 21 notice excerpts; offline only.",
+      "unit": "%",
+      "source": "../B_RETRIEVAL_EXPERIMENTS.md",
+      "series": [
+        [
+          "Keyword",
+          6,
+          29
+        ],
+        [
+          "BM25 word",
+          19,
+          29
+        ],
+        [
+          "BM25 bigram",
+          27,
+          29
+        ],
+        [
+          "Dictionary word",
+          25,
+          29
+        ],
+        [
+          "Dictionary bigram",
+          28,
+          29
+        ],
+        [
+          "TF-IDF word",
+          19,
+          29
+        ],
+        [
+          "TF-IDF bigram",
+          27,
+          29
+        ],
+        [
+          "Claude word",
+          26,
+          29
+        ],
+        [
+          "Claude bigram",
+          28,
+          29
+        ],
+        [
+          "All candidates",
+          29,
+          29
+        ]
+      ]
+    },
+    {
+      "id": "retrieval-precision",
+      "title": "Retrieval: positive-score candidate precision",
+      "note": "Dev + holdout; candidate reduction is not enabled in runtime.",
+      "unit": "%",
+      "source": "../B_RETRIEVAL_EXPERIMENTS.md",
+      "series": [
+        [
+          "Keyword",
+          6,
+          6
+        ],
+        [
+          "BM25 word",
+          19,
+          41
+        ],
+        [
+          "BM25 bigram",
+          27,
+          95
+        ],
+        [
+          "Dictionary word",
+          25,
+          51
+        ],
+        [
+          "Dictionary bigram",
+          28,
+          115
+        ],
+        [
+          "TF-IDF word",
+          19,
+          41
+        ],
+        [
+          "TF-IDF bigram",
+          27,
+          95
+        ],
+        [
+          "Claude word",
+          26,
+          86
+        ],
+        [
+          "Claude bigram",
+          28,
+          158
+        ],
+        [
+          "All candidates",
+          29,
+          315
+        ]
+      ]
+    },
+    {
+      "id": "dialogue-cost",
+      "title": "Dialogue: estimated development cost",
+      "note": "USD, not billed amount; one execution per version.",
+      "unit": "USD",
+      "source": "../B_DIALOGUE_EVALUATION_RESULT.md",
+      "series": [
+        [
+          "Claude V1",
+          0.044703
+        ],
+        [
+          "Claude V2",
+          0.047918
+        ]
+      ]
+    },
+    {
+      "id": "dialogue-p95",
+      "title": "Dialogue: development p95 latency",
+      "note": "Small sample, one run per version; not an SLA.",
+      "unit": "ms",
+      "source": "../B_DIALOGUE_EVALUATION_RESULT.md",
+      "series": [
+        [
+          "Claude V1",
+          9219
+        ],
+        [
+          "Claude V2",
+          6312
+        ]
+      ]
+    },
+    {
+      "id": "cache-latency",
+      "title": "Common analysis cache: r13 latency",
+      "note": "One cold/warm pair in local synthetic E2E; API cache currently disabled.",
+      "unit": "ms",
+      "source": "../B_RECOMMENDATION_PIPELINE.md",
+      "series": [
+        [
+          "Cold (2 calls)",
+          12281
+        ],
+        [
+          "Warm (1 call)",
+          4875
+        ]
+      ]
+    },
+    {
+      "id": "cache-cost",
+      "title": "Common analysis cache: r13 estimated cost",
+      "note": "One cold/warm pair; not a production average.",
+      "unit": "USD",
+      "source": "../B_RECOMMENDATION_PIPELINE.md",
+      "series": [
+        [
+          "Cold (2 calls)",
+          0.010008
+        ],
+        [
+          "Warm (1 call)",
+          0.005135
+        ]
+      ]
+    }
+  ]
+}

@@ -67,3 +67,8 @@
 ## Working notes
 
 If the next step is unclear, identify the smallest PRD requirement not yet implemented, its input/output contract, acceptance test, and current blocker. Prefer a small code change and test to a broad redesign.
+
+## Engineering evidence maintenance
+
+- For each evaluated feature, update the corresponding existing evaluation document and `docs/evidence/` with actual commands, commit, results, and limits. Preserve failure history; distinguish mock, paid, and CI evidence.
+- Maintain reviewed aggregate metrics in `docs/experiments/` and reproducible SVGs in `docs/figures/`; update `docs/technical-review/` for confirmed user-flow decisions. Never commit raw private logs, keys, conversation data, or unreviewed reports. See `docs/evidence/README.md`.
