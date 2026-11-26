@@ -11,6 +11,7 @@ from app.schemas.dialogue import (
     ConfirmedCondition,
     DialogueInterpretation,
     DialogueRequest,
+    SearchPlan,
 )
 
 
@@ -44,6 +45,11 @@ class LocalDemoInterpreter:
                 decision="no_change",
                 assistant_message="개발용 예시입니다. 채팅 답변만으로 설정은 승인되지 않습니다.",
             )
+
+        if request.notice_search_enabled:
+            result = self._fixture_search(request)
+            if result is not None:
+                return result
 
         if "삭제" in message or "지워" in message:
             target = self._choose_target(request)
@@ -136,3 +142,38 @@ class LocalDemoInterpreter:
             ),
             proposed_changes=operations,
         )
+
+    @staticmethod
+    def _fixture_search(request):
+        """Finite synthetic QA path; production uses the structured Claude planner."""
+        import re
+        from datetime import timedelta
+        message = request.message
+        ids = request.recent_notice_ids
+        if "그중" in message and ids and "대전" in message:
+            return DialogueInterpretation(decision="no_change", assistant_message="가상 검색을 좁혀 볼게요.",
+                search_plan=SearchPlan(mode="refine",groups=[["대전"]]))
+        match = re.search(r"공지 ID ([0-9]+)",message)
+        if match and match.group(1) in ids:
+            return DialogueInterpretation(decision="no_change",assistant_message="가상 원문을 확인할게요.",
+                search_plan=SearchPlan(mode="details",notice_ids=[match.group(1)]))
+        if "왜 추천" in message and ids:
+            return DialogueInterpretation(decision="no_change",assistant_message="가상 기록을 확인할게요.",
+                search_plan=SearchPlan(mode="reason",notice_ids=ids[:1]))
+        if "이번 주" in message and request.today_kst:
+            start=request.today_kst-timedelta(days=request.today_kst.weekday())
+            return DialogueInterpretation(decision="no_change",assistant_message="가상 게시일을 확인할게요.",
+                search_plan=SearchPlan(mode="search",posted_from=start,posted_to=request.today_kst))
+        if "AI 인턴" in message and "현장실습" in message and "받고 싶" in message:
+            return DialogueInterpretation(decision="propose",assistant_message="가상 공지를 조회하고 조건을 제안할게요.",
+                search_plan=SearchPlan(mode="search",groups=[["AI","인턴"],["현장실습"]]),
+                proposed_changes=[ChangeOperation(operation="add",condition=ConditionDraft(polarity="include",text=t))
+                                  for t in ("AI 인턴 모집","현장실습 모집")])
+        if any(x in message for x in ("찾아줘","찾아 줘","보여줘","알려줘")) and not any(x in message for x in ("추가","설정","앞으로","제외")):
+            groups=[["AI","인턴"]] if "AI 인턴" in message else []
+            if "현장실습" in message: groups.append(["현장실습"])
+            if "장학금" in message: groups.append(["장학금"])
+            if groups:
+                return DialogueInterpretation(decision="no_change",assistant_message="가상 공지를 조회할게요.",
+                    search_plan=SearchPlan(mode="search",groups=groups))
+        return None

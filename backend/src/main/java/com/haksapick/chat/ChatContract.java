@@ -34,8 +34,9 @@ public final class ChatContract {
         public SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids) {this(mode,groups,notice_ids,null,null);}
     }
     public record NoticeHit(String notice_id,String title,String site_id,String posted_at,String source_url,String excerpt) {}
-    public record SearchResult(String status,List<NoticeHit> items,boolean limited,String kind) {
-        public SearchResult(String status,List<NoticeHit> items,boolean limited) {this(status,items,limited,"search");}
+    public record SearchResult(String status,List<NoticeHit> items,boolean limited,String kind,boolean synthetic) {
+        public SearchResult(String status,List<NoticeHit> items,boolean limited) {this(status,items,limited,"search",false);}
+        public SearchResult(String status,List<NoticeHit> items,boolean limited,String kind) {this(status,items,limited,kind,false);}
     }
     public record ProposalContext(String proposal_id, long base_preference_version, List<Operation> operations) {}
     public record CoreRequest(

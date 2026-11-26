@@ -10,6 +10,7 @@ const root=fileURLToPath(new URL('../../',import.meta.url));
 const frontend=resolve(root,'frontend'), backend=resolve(root,'backend'), core=resolve(root,'core');
 const test=process.argv.includes('--test');
 const claude=process.argv.includes('--claude');
+const searchFixture=process.argv.includes('--search-fixture');
 const model='claude-haiku-4-5-20251001';
 if(claude&&(test||process.env.CI))throw Error('Paid Claude mode is not allowed in CI/test');
 if(claude&&!process.env.ANTHROPIC_API_KEY?.trim())throw Error('Set ANTHROPIC_API_KEY in this terminal before starting Claude mode');
@@ -94,7 +95,8 @@ try{
   const bp=child('java',['-jar','build/libs/haksapick-b-chat-backend-0.1.0.jar','--server.address=127.0.0.1','--server.port='+backPort,
     '--spring.datasource.url=jdbc:h2:mem:local-'+randomUUID()+';DB_CLOSE_DELAY=-1',
     '--spring.datasource.username=sa','--spring.datasource.password=','--spring.jpa.hibernate.ddl-auto=create-drop',
-    '--spring.profiles.active=local','--haksapick.jwt.issuer='+issuer,'--haksapick.jwt.audience=haksapick',
+    '--spring.profiles.active='+(searchFixture?'local,chat-search-fixture':'local'),
+    '--haksapick.chat.fixture-enabled='+searchFixture,'--haksapick.jwt.issuer='+issuer,'--haksapick.jwt.audience=haksapick',
     '--haksapick.jwt.jwks-uri=http://127.0.0.1:'+jwksPort+'/jwks','--haksapick.core.url='+coreUrl],
     backend,{HAKSAPICK_CORE_INTERNAL_TOKEN:token});
   const backendUrl='http://127.0.0.1:'+backPort;
@@ -130,7 +132,7 @@ try{
         const body=Buffer.concat(chunks);
         const upstream=await fetch(backendUrl+path,{
           method:req.method,headers:{Authorization:'Bearer '+jwt(),...(body.length?{'Content-Type':'application/json'}:{})},
-          ...(body.length?{body}:{}),redirect:'error',signal:AbortSignal.timeout(30000),
+          ...(body.length?{body}:{}),redirect:'error',signal:AbortSignal.timeout(50000),
         });
         const trace=upstream.headers.get('x-haksapick-trace-id');
         // Only forward the server-generated UUID, never a client-supplied trace or other headers.
@@ -150,8 +152,22 @@ try{
   check((await fetch(origin+api+'/preferences',{headers:{Origin:'https://outside.invalid'}})).status===403,'local proxy rejects cross-origin request');
   check((await fetch(origin+api+'/chat',{method:'POST',body:'{}'})).status===403,'local proxy rejects POST without same-origin origin');
   check((await fetch(origin+'/api/other')).status===404,'local proxy denies non-chat API');
-  console.log('Local connected chat: '+origin+'/tools/haksapick/ ('+(claude?'Claude Haiku 4.5, paid session budget':'Mock Core')+', temporary database)');
+  console.log('Local connected chat: '+origin+'/tools/haksapick/ ('+(claude?'Claude Haiku 4.5, paid session budget':'Mock Core')+', temporary database'+(searchFixture?', SYNTHETIC NOTICE FIXTURE':'')+')');
   if(test){
+    if(searchFixture){
+      const send=async(message,extra={})=>{
+        const r=await fetch(origin+api+'/chat',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({message,...extra})});
+        check(r.ok,'synthetic search HTTP '+r.status);
+        return r.json();
+      };
+      const first=await send('AI 인턴이랑 현장실습 공지를 받고 싶어');
+      check(first.decision==='propose' && first.search_result?.synthetic===true && first.search_result.items.length===3,'mixed search and optional proposal');
+      const narrowed=await send('그중 대전만 보여줘',{active_proposal_id:first.proposal_id,recent_notice_ids:first.search_result.items.map(i=>i.notice_id)});
+      check(narrowed.decision==='no_change' && narrowed.search_result.items.length===2,'follow-up scope');
+      check((await (await fetch(origin+api+'/preferences')).json()).preference_version===0,'search did not approve preferences');
+      const cancel=await fetch(origin+api+'/proposals/'+first.proposal_id+'/cancel',{method:'POST',headers:{Origin:origin}});
+      check(cancel.ok,'optional search subscription cancelled');
+    }
     // Keep the event loop available to the JWKS server and Vite proxy while Chromium runs.
     const browser=child(process.execPath,['scripts/browser-smoke.mjs'],frontend,{B_CONNECTED_TEST_URL:origin});
     await new Promise((ok,bad)=>{

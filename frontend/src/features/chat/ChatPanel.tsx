@@ -59,9 +59,9 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
       </ul>
       {status === 'pending' ? (
         <div className="hpc-proposal-actions">
-          <button type="button" className="hpc-btn hpc-btn-primary" disabled={busy} onClick={() => onApprove(proposalId)}><Check size={15} aria-hidden="true"/> 승인하고 적용</button>
+          <button type="button" className="hpc-btn hpc-btn-primary" disabled={busy} onClick={() => onApprove(proposalId)}><Check size={15} aria-hidden="true"/> {answer.search_result ? '앞으로도 받아보기' : '승인하고 적용'}</button>
           <button type="button" className="hpc-btn" disabled={busy} onClick={onEdit}><Pencil size={14} aria-hidden="true"/> 수정 요청</button>
-          <button type="button" className="hpc-btn hpc-btn-subtle" disabled={busy} onClick={() => onCancel(proposalId)}><X size={15} aria-hidden="true"/> 취소</button>
+          <button type="button" className="hpc-btn hpc-btn-subtle" disabled={busy} onClick={() => onCancel(proposalId)}><X size={15} aria-hidden="true"/> {answer.search_result ? '이번에만 보기' : '취소'}</button>
         </div>
       ) : <p className="hpc-proposal-ended">
         {status === 'approved' ? '서버에서 확정 조건을 다시 조회해 반영했습니다.'
@@ -76,13 +76,13 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
 export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:boolean;onDetails:(id:string)=>void}) {
   if(result.status!=='found') return null;
   return <section className="hpc-search-results" aria-label="공지 검색 결과">
-    <div className="hpc-search-heading"><strong>{result.kind==='current'?'맞춤 공지':result.kind==='history'?'과거 추천':result.kind==='reason'?'추천 판단 기록':'찾은 공지'} {result.items.length}건</strong><span>{result.limited ? '일부 검색 결과' : '검색 범위 내 결과'}</span></div>
+    <div className="hpc-search-heading"><strong>{result.synthetic?'가상 공지 · ':''}{result.kind==='current'?'맞춤 공지':result.kind==='history'?'과거 추천':result.kind==='reason'?'추천 판단 기록':'찾은 공지'} {result.items.length}건</strong><span>{result.limited ? '일부 검색 결과' : '검색 범위 내 결과'}</span></div>
     {result.items.map(item => <article className="hpc-source-card" key={item.notice_id}>
       <div className="hpc-source-meta">{item.site_id} · 게시일 {item.posted_at}</div>
-      <a className="hpc-source-title" href={item.source_url} target="_blank" rel="noopener noreferrer">{item.title}</a>
+      {result.synthetic ? <strong className="hpc-source-title">{item.title}</strong> : <a className="hpc-source-title" href={item.source_url} target="_blank" rel="noopener noreferrer">{item.title}</a>}
       <p className="hpc-source-excerpt">{item.excerpt}</p>
       <div className="hpc-source-actions">
-        <a href={item.source_url} target="_blank" rel="noopener noreferrer">공지 원문 <ArrowRight size={14}/></a>
+        {result.synthetic ? <span>가상 원문 · 실제 링크 없음</span> : <a href={item.source_url} target="_blank" rel="noopener noreferrer">공지 원문 <ArrowRight size={14}/></a>}
         <button type="button" disabled={busy} onClick={()=>onDetails(item.notice_id)}>이 공지 자세히 보기</button>
       </div>
     </article>)}
