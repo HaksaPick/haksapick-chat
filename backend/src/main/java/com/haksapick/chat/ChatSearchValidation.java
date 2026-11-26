@@ -23,7 +23,7 @@ final class ChatSearchValidation {
     }
     static void plan(SearchPlan p, boolean enabled,List<String> recent) {
         if (p==null) return;
-        if (!enabled || p.mode()==null || !Set.of("search","refine","details").contains(p.mode())
+        if (!enabled || p.mode()==null || !Set.of("search","refine","details","current","history","reason").contains(p.mode())
                 || p.groups()==null || p.groups().size()>4 || !idsValid(p.notice_ids()))
             throw invalid();
         for (List<String> group:p.groups()) {
@@ -31,11 +31,22 @@ final class ChatSearchValidation {
             for (String t:group) if (t==null || t.isBlank() || t.length()>80
                     || t.chars().anyMatch(Character::isISOControl)) throw invalid();
         }
+        boolean dates=p.posted_from()!=null || p.posted_to()!=null;
+        try {
+            var from=p.posted_from()==null?null:java.time.LocalDate.parse(p.posted_from());
+            var to=p.posted_to()==null?null:java.time.LocalDate.parse(p.posted_to());
+            if ((from!=null && !from.toString().equals(p.posted_from())) || (to!=null && !to.toString().equals(p.posted_to()))
+                    || (from!=null && to!=null && from.isAfter(to))) throw invalid();
+        } catch (java.time.DateTimeException ex) { throw invalid(); }
+        if (Set.of("current","history").contains(p.mode())) {
+            if (!p.groups().isEmpty() || !p.notice_ids().isEmpty() || dates) throw invalid();
+            return;
+        }
         if ("search".equals(p.mode())) {
-            if (p.groups().isEmpty() || !p.notice_ids().isEmpty()) throw invalid();
+            if ((p.groups().isEmpty() && !dates) || !p.notice_ids().isEmpty()) throw invalid();
         } else if (recent.isEmpty() || !recent.containsAll(p.notice_ids())
-                || ("refine".equals(p.mode()) && p.groups().isEmpty())
-                || ("details".equals(p.mode()) && p.notice_ids().isEmpty())) throw invalid();
+                || ("refine".equals(p.mode()) && p.groups().isEmpty() && !dates)
+                || (Set.of("details","reason").contains(p.mode()) && (p.notice_ids().isEmpty() || dates))) throw invalid();
     }
     static List<String> referenceIds(SearchPlan plan,List<String> recent) {
         return "search".equals(plan.mode()) ? List.of() :

@@ -5,6 +5,7 @@ import com.haksapick.chat.ChatContract.*;
 import com.haksapick.chat.RecommendationHandoff.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -20,25 +21,30 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
     private final RecommendationCoreClient core;
     private final ObjectMapper json;
     private final int days;
+    private final RecommendationResultStore results;
+    private final ObjectProvider<RecommendationIntegrationService> integration;
     PostgresChatNoticeSearch(NamedParameterJdbcTemplate db,RecommendationCoreClient core,ObjectMapper json,
+            RecommendationResultStore results,ObjectProvider<RecommendationIntegrationService> integration,
             @Value("${haksapick.chat.search-lookback-days:90}") int days) {
         if (days<7 || days>365) throw new IllegalArgumentException("invalid_chat_search_window");
-        this.db=db; this.core=core; this.json=json; this.days=days;
+        this.db=db; this.core=core; this.json=json; this.days=days; this.results=results; this.integration=integration;
     }
 
     @Override public SearchResult search(String owner,SearchPlan plan,List<String> recentIds) {
         RecommendationIntegrationService.requireOwner(owner);
         ChatSearchValidation.plan(plan,true,recentIds);
+        if ("history".equals(plan.mode())) return savedHistory(owner);
         var args=new HashMap<String,Object>();
         args.put("owner",owner); args.put("days",days);
         Boolean linked=db.queryForObject("SELECT EXISTS(SELECT 1 FROM public.b_recommendation_owner_link WHERE owner_id=:owner)",args,Boolean.class);
-        if (!Boolean.TRUE.equals(linked)) return new SearchResult("not_linked",List.of(),false);
+        if (!Boolean.TRUE.equals(linked)) return new SearchResult("not_linked",List.of(),false,plan.mode());
         Boolean sites=db.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM public.b_recommendation_owner_link l
               JOIN public.user_sites u ON u.user_id=l.a_user_id
               JOIN public.sites s ON s.site_id=u.site_id AND s.is_active WHERE l.owner_id=:owner)
             """,args,Boolean.class);
-        if (!Boolean.TRUE.equals(sites)) return new SearchResult("no_sites",List.of(),false);
+        if (!Boolean.TRUE.equals(sites)) return new SearchResult("no_sites",List.of(),false,plan.mode());
+        if ("current".equals(plan.mode())) return savedCurrent(owner);
         StringBuilder sql=new StringBuilder("""
             SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
             FROM public.b_recommendation_owner_link l
@@ -50,12 +56,21 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
               AND n.content_hash=encode(sha256(convert_to(n.title||chr(10)||n.body,'UTF8')),'hex')
             """);
         if ("search".equals(plan.mode())) {
-            sql.append(" AND (n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date-:days OR n.updated_at >= now()-(:days * interval '1 day'))");
+            if (plan.posted_from()==null && plan.posted_to()==null)
+                sql.append(" AND (n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date - :days OR n.updated_at >= now()-(:days * interval '1 day'))");
+            // Explicit posting-date filters override the default lookback; never substitute deadline dates.
+            // Reject unbounded historical scans: the DB scope is still the user's selected boards.
+            if (plan.posted_from()==null && plan.posted_to()!=null) {
+                args.put("postedFrom",java.sql.Date.valueOf(java.time.LocalDate.parse(plan.posted_to()).minusDays(365)));
+                sql.append(" AND n.posted_at >= :postedFrom");
+            }
         } else {
             args.put("ids",ChatSearchValidation.referenceIds(plan,recentIds).stream().map(Long::parseLong).toList());
             sql.append(" AND n.notice_id IN (:ids)");
         }
-        if (!"details".equals(plan.mode())) {
+        if (plan.posted_from()!=null) {args.put("fromDate",java.sql.Date.valueOf(plan.posted_from()));sql.append(" AND n.posted_at >= :fromDate");}
+        if (plan.posted_to()!=null) {args.put("toDate",java.sql.Date.valueOf(plan.posted_to()));sql.append(" AND n.posted_at <= :toDate");}
+        if (Set.of("search","refine").contains(plan.mode()) && !plan.groups().isEmpty()) {
             List<String> groups=new ArrayList<>();
             int index=0;
             for (List<String> group:plan.groups()) {
@@ -77,10 +92,12 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
                         rs.getString(5),rs.getString(6),rs.getString(7));
             } catch (ResponseStatusException ex) { return null; }
         });
-        boolean limited=rows.size()>30 || rows.stream().anyMatch(Objects::isNull);
+        boolean limited=rows.size()>30 || rows.stream().anyMatch(Objects::isNull)
+                || ("search".equals(plan.mode()) && plan.posted_from()==null && plan.posted_to()!=null);
         rows=rows.stream().filter(Objects::nonNull).limit(30).toList();
-        if (rows.isEmpty()) return new SearchResult("empty",List.of(),limited);
-        if (!"details".equals(plan.mode())) {
+        if (rows.isEmpty()) return new SearchResult("empty",List.of(),limited,plan.mode());
+        if ("reason".equals(plan.mode())) return savedReasons(owner,rows,limited);
+        if (Set.of("search","refine").contains(plan.mode()) && !plan.groups().isEmpty()) {
             // The literal AND/OR gate preserves qualifiers; the existing BM25+related-word
             // rank orders matching candidates, never widens scope. No paid ranking call.
             var conditions=new ArrayList<Condition>();
@@ -104,14 +121,44 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
             if (!page.isEmpty()) {
                 RankRequest rank=request(prefs,page);
                 rows=RecommendationHandoff.ranked(rank,core.rank(rank));
-            } else return new SearchResult("empty",List.of(),true);
+            } else return new SearchResult("empty",List.of(),true,plan.mode());
         }
         int cap="details".equals(plan.mode())?3:5;
         limited=limited || rows.size()>cap;
         List<String> focus=plan.groups().stream().flatMap(Collection::stream).toList();
         List<NoticeHit> hits=rows.stream().limit(cap).map(r->new NoticeHit(r.id(),r.title(),r.site_id(),
                 r.posted_at(),r.url(),excerpt(r.body(),focus,"details".equals(plan.mode())?900:240))).toList();
-        return new SearchResult("found",hits,limited);
+        return new SearchResult("found",hits,limited,plan.mode());
+    }
+    private SearchResult savedCurrent(String owner) {
+        RecommendationIntegrationService service=integration.getIfAvailable();
+        if (service==null) return new SearchResult("unavailable",List.of(),false,"current");
+        var page=service.current(owner,0,5);
+        var hits=page.items().stream().map(r->new NoticeHit(r.id(),r.title(),r.department(),r.publishedAt(),
+                r.sourceUrl(),r.reason())).toList();
+        return new SearchResult(hits.isEmpty()?"empty":"found",hits,page.hasMore(),"current");
+    }
+    private SearchResult savedHistory(String owner) {
+        var records=results.readHistory(owner,0,100);
+        Map<String,NoticeHit> unique=new LinkedHashMap<>();
+        for (HistoryResult row:records) {
+            if (!"recommend".equals(row.bucket())) continue;
+            unique.putIfAbsent(row.notice_id(),new NoticeHit(row.notice_id(),row.title(),row.site_id(),
+                    row.posted_at(),row.source_url(),"추천 당시 판단: "+row.reason()));
+        }
+        var hits=unique.values().stream().limit(5).toList();
+        return new SearchResult(hits.isEmpty()?"empty":"found",hits,records.size()==100 || unique.size()>5,"history");
+    }
+    private SearchResult savedReasons(String owner,List<NoticeRow> rows,boolean limited) {
+        var authorized=new AuthorizedNotices(rows.stream().map(NoticeRow::site_id).distinct().toList(),rows);
+        Map<String,CurrentResult> byId=new HashMap<>();
+        for (CurrentResult r:results.readCurrent(owner,authorized)) byId.put(r.id(),r);
+        var hits=rows.stream().limit(5).map(row->{
+            CurrentResult r=byId.get(row.id());
+            String text=r==null?"현재 설정과 원문 버전에 해당하는 추천 판단 기록이 없어요. 검색 결과로 표시되었을 수 있어요.":r.reason();
+            return new NoticeHit(row.id(),row.title(),row.site_id(),row.posted_at(),row.url(),text);
+        }).toList();
+        return new SearchResult("found",hits,limited || rows.size()>5,"reason");
     }
     private RankRequest request(Confirmed prefs,List<NoticeRow> page) {
         return new RankRequest(prefs,page.stream().map(NoticeRow::site_id).distinct().toList(),List.copyOf(page));

@@ -30,16 +30,20 @@ public final class ChatContract {
             this(message,recent_history,active_proposal_id,unresolved_question,null);
         }
     }
-    public record SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids) {}
+    public record SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids,String posted_from,String posted_to) {
+        public SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids) {this(mode,groups,notice_ids,null,null);}
+    }
     public record NoticeHit(String notice_id,String title,String site_id,String posted_at,String source_url,String excerpt) {}
-    public record SearchResult(String status,List<NoticeHit> items,boolean limited) {}
+    public record SearchResult(String status,List<NoticeHit> items,boolean limited,String kind) {
+        public SearchResult(String status,List<NoticeHit> items,boolean limited) {this(status,items,limited,"search");}
+    }
     public record ProposalContext(String proposal_id, long base_preference_version, List<Operation> operations) {}
     public record CoreRequest(
         String message, long preference_version, Confirmed confirmed_preferences,
         List<Turn> recent_history, Object pending_proposal,
-        String unresolved_question, String trace_id, boolean notice_search_enabled,List<String> recent_notice_ids) {
+        String unresolved_question, String trace_id, boolean notice_search_enabled,List<String> recent_notice_ids,String today_kst) {
         public CoreRequest(String message,long preference_version,Confirmed confirmed_preferences,List<Turn> recent_history,Object pending_proposal,String unresolved_question,String trace_id) {
-            this(message,preference_version,confirmed_preferences,recent_history,pending_proposal,unresolved_question,trace_id,false,List.of());
+            this(message,preference_version,confirmed_preferences,recent_history,pending_proposal,unresolved_question,trace_id,false,List.of(),java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString());
         }
     }
     public record CoreReply(

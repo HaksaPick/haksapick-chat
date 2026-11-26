@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Literal
+from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
 
@@ -54,9 +55,11 @@ class PendingProposal(StrictModel):
 
 class SearchPlan(StrictModel):
     """Untrusted read-only plan, never SQL or an authorization grant."""
-    mode: Literal["search", "refine", "details"]
+    mode: Literal["search", "refine", "details", "current", "history", "reason"]
     groups: list[list[str]] = Field(default_factory=list, max_length=4)
     notice_ids: list[str] = Field(default_factory=list, max_length=8)
+    posted_from: date | None = None
+    posted_to: date | None = None
 
     @field_validator("groups")
     @classmethod
@@ -79,12 +82,18 @@ class SearchPlan(StrictModel):
 
     @model_validator(mode="after")
     def shape(self):
-        if self.mode == "search" and (not self.groups or self.notice_ids):
+        if self.mode == "search" and ((not self.groups and not self.posted_from and not self.posted_to) or self.notice_ids):
             raise ValueError("search_requires_terms")
-        if self.mode == "refine" and not self.groups:
+        if self.mode == "refine" and not self.groups and not self.posted_from and not self.posted_to:
             raise ValueError("refine_requires_terms")
-        if self.mode == "details" and not self.notice_ids:
+        if self.mode in {"details", "reason"} and not self.notice_ids:
             raise ValueError("details_requires_references")
+        if self.mode in {"current", "history"} and (self.groups or self.notice_ids or self.posted_from or self.posted_to):
+            raise ValueError("invalid_saved_result_query")
+        if self.mode in {"details", "reason"} and (self.posted_from or self.posted_to):
+            raise ValueError("invalid_reference_date_filter")
+        if self.posted_from and self.posted_to and self.posted_from > self.posted_to:
+            raise ValueError("invalid_search_date_range")
         return self
 
 
@@ -98,6 +107,7 @@ class DialogueRequest(StrictModel):
     trace_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
     notice_search_enabled: bool = False
     recent_notice_ids: list[str] = Field(default_factory=list, max_length=8)
+    today_kst: date | None = None
 
 
 class DialogueInterpretation(StrictModel):

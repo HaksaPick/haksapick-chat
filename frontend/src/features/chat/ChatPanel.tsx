@@ -76,7 +76,7 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
 export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:boolean;onDetails:(id:string)=>void}) {
   if(result.status!=='found') return null;
   return <section className="hpc-search-results" aria-label="공지 검색 결과">
-    <div className="hpc-search-heading"><strong>찾은 공지 {result.items.length}건</strong><span>{result.limited ? '일부 검색 결과' : '검색 범위 내 결과'}</span></div>
+    <div className="hpc-search-heading"><strong>{result.kind==='current'?'맞춤 공지':result.kind==='history'?'과거 추천':result.kind==='reason'?'추천 판단 기록':'찾은 공지'} {result.items.length}건</strong><span>{result.limited ? '일부 검색 결과' : '검색 범위 내 결과'}</span></div>
     {result.items.map(item => <article className="hpc-source-card" key={item.notice_id}>
       <div className="hpc-source-meta">{item.site_id} · 게시일 {item.posted_at}</div>
       <a className="hpc-source-title" href={item.source_url} target="_blank" rel="noopener noreferrer">{item.title}</a>
@@ -86,7 +86,7 @@ export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:b
         <button type="button" disabled={busy} onClick={()=>onDetails(item.notice_id)}>이 공지 자세히 보기</button>
       </div>
     </article>)}
-    <p className="hpc-search-note">수집된 공지의 원문 일부입니다. 모집 중 여부와 지원 자격은 원문을 확인해 주세요.</p>
+    <p className="hpc-search-note">{['current','history','reason'].includes(result.kind??'') ? '저장된 추천 판단입니다. 신청 가능 여부는 최신 원문을 확인해 주세요.' : '수집된 공지의 원문 일부입니다. 모집 중 여부와 지원 자격은 원문을 확인해 주세요.'}</p>
   </section>;
 }
 export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {

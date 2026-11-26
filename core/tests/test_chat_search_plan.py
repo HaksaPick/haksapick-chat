@@ -53,3 +53,20 @@ def test_forged_reference_and_disabled_search_never_execute(runner):
 def test_invalid_plan(args):
     with pytest.raises(ValidationError):
         SearchPlan(**args)
+
+def test_date_only_and_saved_recommendation_routes():
+    assert SearchPlan(mode="search",posted_from="2026-11-23",posted_to="2026-11-27").posted_from.isoformat()=="2026-11-23"
+    assert SearchPlan(mode="current").groups==[]
+    assert SearchPlan(mode="history").notice_ids==[]
+    with pytest.raises(ValidationError):
+        SearchPlan(mode="history",notice_ids=["1"])
+    with pytest.raises(ValidationError):
+        SearchPlan(mode="search",posted_from="2026-11-27",posted_to="2026-11-23")
+
+
+@pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
+def test_history_query_does_not_require_recent_references(runner):
+    r=runner(Interpreter(DialogueInterpretation(decision="no_change",assistant_message="기록을 조회할게요.",
+        search_plan=SearchPlan(mode="history"))))
+    response=r.run(DialogueRequest(message="과거 추천 기록 보여줘",preference_version=1,notice_search_enabled=True))
+    assert response.search_plan.mode=="history"

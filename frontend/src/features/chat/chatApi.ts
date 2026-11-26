@@ -16,7 +16,7 @@ export type ChatTurn = { role: 'user' | 'assistant'; content: string };
 /** Optional UI context hints. Backend independently verifies proposal ownership, state and version. */
 export type DialogueContext = { active_proposal_id?: string; unresolved_question?: string; recent_notice_ids?: string[] };
 export type NoticeHit = {notice_id:string;title:string;site_id:string;posted_at:string;source_url:string;excerpt:string};
-export type SearchResult = {status:'found'|'empty'|'not_linked'|'no_sites';items:NoticeHit[];limited:boolean};
+export type SearchResult = {status:'found'|'empty'|'not_linked'|'no_sites'|'unavailable';items:NoticeHit[];limited:boolean;kind?:'search'|'refine'|'details'|'current'|'history'|'reason'};
 export type ChatResponse = {
   decision: 'ask' | 'propose' | 'no_change';
   assistant_message: string;
@@ -82,12 +82,13 @@ function noticeHit(value: unknown): value is NoticeHit {
 }
 function parseSearch(value: unknown): SearchResult | undefined {
   if (value == null) return undefined;
-  if (!record(value) || !['found','empty','not_linked','no_sites'].includes(String(value.status))
+  if (!record(value) || !['found','empty','not_linked','no_sites','unavailable'].includes(String(value.status))
+      || (value.kind != null && !['search','refine','details','current','history','reason'].includes(String(value.kind)))
       || typeof value.limited !== 'boolean' || !Array.isArray(value.items) || value.items.length > 5
       || !value.items.every(noticeHit) || (value.status === 'found') !== (value.items.length > 0)
       || new Set(value.items.map(i=>i.notice_id)).size !== value.items.length)
     throw Error('공지 검색 응답 형식이 올바르지 않습니다.');
-  return { status: value.status as SearchResult['status'], items:value.items, limited:value.limited };
+  return { status: value.status as SearchResult['status'], items:value.items, limited:value.limited, ...(value.kind ? {kind:value.kind as SearchResult['kind']} : {}) };
 }
 export function parseChatResponse(value: unknown): ChatResponse {
   if (!record(value) || !['ask', 'propose', 'no_change'].includes(String(value.decision))
