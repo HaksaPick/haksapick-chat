@@ -1,74 +1,147 @@
 # C 파트 추천 결과 연동 가이드
 
-기준: B feat/team-integration, 2026-11-27. C main은 수정하지 않음.
+기준: B feat/team-integration (6121992), C main (8253075), 2026-11-27 KST.
+B의 개발 계약이며 A/C 저장소는 수정하지 않았다. 최신 API 및 DB 구조를 아래에 정리한다.
+실제 Java/Python 실행, 운영 JDBC/서비스 인증, A/C 통합 테스트는 아직 미검증이다.
+[상세 운영 가이드](RECOMMENDATION_RUNTIME.md) · [DB SQL 검증 기록](evidence/2026-11-27-recommendation-queue.md)
 
-## DB 조회 계약
+## 1. C의 작업 항목
 
-- public.b_recommendation_result: 최신 스냅샷(사용자/설정/원본 버전 단위).
-- public.b_recommendation_history: 실행별 판단 기록, 덮어쓰지 않음.
-- history.id: 기록 ID, run_id: 실행 ID, result_id: 최신 스냅샷 연결 키.
-- owner_id: 서버가 인증한 JWT subject. A bigint ID와 동일하다고 가정하지 않음.
-- notice_id: A notices.notice_id의 문자열 표현.
-- notice_version: A content_hash, content_sha256: B 원문+URL digest.
-- preference_version: 판단 당시 설정 버전, evaluated_at: UTC timestamp.
-- bucket: recommend/review/ineligible/past/excluded/not_relevant/analysis_error.
-- reason: 사용자용 이유, reason_codes: 쉼표 구분 코드.
-- deadline_kind/date/time: 마감 정보. history의 title/source_url은 당시 원본 메타데이터.
-- decision_details_json: relevance, eligibility, deadline_status, condition_matches (ID와 match).
-  실패 및 demo는 null 가능. 원문 전문/모델 자유응답/학적 프로필은 저장하지 않음.
-- origin: core 또는 demo. demo는 실제 사용자에게 전달하지 않음.
+| 작업 | 연결 방법 |
+|---|---|
+| 로그인 완료 | 기존 추천 목록 먼저 조회, refresh API로 비동기 작업 등록 |
+| 사용자 수동 추천 갱신 | refresh API 호출, 202는 대기 등록 성공이지 추천 완료가 아님 |
+| 맞춤 공지 목록 | 기존 NoticeService.getNotices()의 예시 공지 2건을 B current 조회로 교체 |
+| 추천 기록 화면이 필요할 때 | B history 조회 (추천 외 판단도 반환, 추천 기록만 보일 때 bucket=recommend 기준) |
+| 추천 도착 신호 | C 기존 notifications API 유지; notifications-changed 수신 시 맞춤 공지와 알림을 재조회 |
+| 목록 갱신 보완 | 추천 취소·마감·중복 알림·알림 미생성 시에는 SSE가 보장되지 않아 별도 재조회 정책 협의 |
+| 사용자 연결·서비스 인증 | JWT sub ↔ A bigint 매핑 및 B→C notice:notify 서비스 JWT 설정 협의 |
 
-## C 개발용 조회
+C main의 NoticeController는 /api/tools/haksapick/me/notices에서 items/totalCount/nextCursor를
+반환한다. B current는 items/page/size/hasMore이므로 페이지 계약을 변환하거나 합의한다.
+기존 C 공개 /me/notices 경로와 C 화면의 NoticeResponse 필드를 유지하는 통합을 권장한다.
+C의 NotificationController에서도 NoticeService를 호출하므로 사용자별 조회로 전환할 때
+알림에 포함하는 공지 정보도 사용자 소유권에 맞게 처리한다.
 
-SQL Editor 또는 승인된 서버 역할에서만 실행. 실제 fixture 1건:
+C frontend의 App.tsx는 startNotificationEvents(actions.refresh, ...)를 연결하고,
+noticeActions.ts의 refresh()는 refreshAlerts(true)만 호출한다.
+따라서 현재 맞춤 공지 목록은 SSE로 갱신되지 않는다.
+기존 SSE 구독을 재사용하되 공지 목록도 GET하여 반영한다.
+연결/재연결 및 읽음 이벤트 때문에 매번 AI 추천 refresh POST를 재호출하지 말 것.
+로그인/명시적 수동 추천 요청과 단순 조회·알림 갱신을 구분한다.
 
+## 2. C → B 요청 계약
+
+공통 prefix: /api/tools/haksapick. 모두 인증 사용자 JWT Bearer 사용.
+사용자 ID를 body/query로 넘기지 않고 JWT subject에서 결정한다.
+B 독립 Backend의 경로이며 공통 Spring 통합 시 동일한 서비스를 내부 호출하도록 조정할 수 있다.
+
+| Method / path | 응답 |
+|---|---|
+| POST /me/recommendations/refresh (body 없음) | 202 {"queued":true}; 미연결 owner 409 |
+| GET /me/recommendations/current?page=0&size=30 | items/page/size/hasMore |
+| GET /me/recommendations/history?page=0&size=30 | items/page/size |
+
+page 0부터, size 1~100 (기본 30). current는 최신 사용자 설정·게시판·공지 버전·digest·
+정책 revision·마감 상태가 일치하는 recommend만 조회한다.
+실제 사용자 연결 및 worker 활성화 전에는 개발 예시 SQL만 사용한다.
+
+### current 응답 예시 (형식 설명용, 실제 API 응답 아님)
+
+```json
+{
+  "items": [{
+    "id": "3760",
+    "title": "[안내] 2026년 11, 12월 인재개발원 진로·취업 프로그램 안내",
+    "category": "학과(부)",
+    "department": "무역학과 공지사항",
+    "publishedAt": "2026-11-26",
+    "sourceUrl": "https://trade.cnu.ac.kr/trade/community/notice.do?mode=view&articleNo=604371",
+    "reason": "진로·취업 관련 관심 조건에 해당합니다.",
+    "tags": [],
+    "notice_version": "1808533276311829265d3e1fafc81cb4fff837e66b7bd9694925f9ca6661d243",
+    "evaluated_at": "2026-11-26T15:36:39Z"
+  }],
+  "page": 0,
+  "size": 30,
+  "hasMore": false
+}
+```
+
+title/category/department/publishedAt/sourceUrl은 A 데이터에서 결합한다.
+category는 사이트 분류, department는 사이트 이름(실제 소속 학과가 항상 보장되지는 않음),
+publishedAt은 A의 날짜 문자열로 게시 시각은 제공하지 않는다. tags는 현재 빈 배열이다.
+
+## 3. B → C 추천 알림
+
+B는 검증된 recommend 결과를 DB에 저장하고 커밋된 outbox를 별도 worker로 처리한다.
+C의 기존 수신 API:
+```http
+POST /api/tools/haksapick/internal/recommendations/notifications
+Authorization: Bearer <notice:notify scope service JWT>
+Content-Type: application/json
+```
+예시 body (실제 발송 아님):
+```json
+{
+  "user_id": "<authenticated-user-sub>",
+  "notice_id": "3760",
+  "content_version": "1808533276311829265d3e1fafc81cb4fff837e66b7bd9694925f9ca6661d243",
+  "notify_candidate": true,
+  "reason": "진로·취업 관련 관심 조건에 해당합니다."
+}
+```
+C의 CREATED 또는 DUPLICATE 및 유효한 notificationId(UUID)를 발송 성공으로 인정한다.
+C는 user_id/notice_id/content_version 중복을 방지하고 저장 커밋 뒤 notifications-changed
+SSE를 보낸다. B는 최대 5회 재시도하고 미설정 시 pending을 유지한다.
+공지 목록에는 notice_version, 알림 요청에는 content_version으로 동일 A content_hash를 사용한다.
+실제 전달 직전에 B가 설정·원본·추천 여부를 재확인하지만, C 수신 시점의 재검증도 협의한다.
+
+## 4. DB 계약과 시연 데이터
+
+| 테이블 | 용도 |
+|---|---|
+| public.b_recommendation_result | 사용자/설정/원본 단위 최신 판단 |
+| public.b_recommendation_history | 실행별 누적 판단, 덮어쓰지 않음 |
+
+공통: owner_id(JWT sub), notice_id(A bigint를 문자열로 표현), notice_version(A content_hash),
+content_sha256(B 원문+URL digest), site_id, posted_at, preference_version, evaluated_at(UTC),
+bucket, reason, reason_codes(쉼표 구분), deadline_kind/date/time, policy_revision, origin.
+이력 추가: id, run_id, result_id, title, source_url, decision_details_json
+(relevance, eligibility, deadline_status, condition_matches; 실패 및 demo는 null 가능).
+JSON API는 reason_codes를 배열, decision_details_json을 details 객체로 반환한다.
+bucket: recommend/review/ineligible/past/excluded/not_relevant/analysis_error.
+현재 목록은 recommend만, history는 전체 실제 판단을 반환한다.
+이력 보존과 화면 표시 정책은 별개이며 history를 현재 추천 목록으로 사용하지 않는다.
+
+SQL Editor 또는 승인된 서버 역할에서 개발용 조회:
 ```sql
+SELECT r.notice_id, n.title, s.category, s.name AS department,
+       n.posted_at, n.url AS source_url, r.reason, r.notice_version,
+       r.evaluated_at, r.origin
+FROM public.b_recommendation_result r
+JOIN public.notices n ON n.notice_id::text = r.notice_id
+                     AND n.content_hash = r.notice_version
+JOIN public.sites s ON s.site_id = n.site_id
+WHERE r.owner_id = 'demo-user' AND r.origin = 'demo';
+
 SELECT notice_id, title, source_url, bucket, reason, evaluated_at, run_id, origin
 FROM public.b_recommendation_history
-WHERE owner_id='demo-user' AND origin='demo'
-ORDER BY evaluated_at DESC,id DESC;
+WHERE owner_id = 'demo-user' AND origin = 'demo'
+ORDER BY evaluated_at DESC, id DESC;
 ```
+실제 Supabase에 demo-user / 공지 3760의 결과 1건과 이력 1건이 존재한다.
+실제 AI 판단이 아닌 연동 시연 데이터다. demo-user는 운영 API에서 차단하며 실제 추천/알림
+대상에 포함하지 않는다. 위 SQL은 개발용이며 운영 필터를 모두 포함한 쿼리가 아니다.
+브라우저에서 Supabase 직접 조회하지 말 것. 실제 목록은 B current/API 또는 동일한 검증
+서비스를 사용한다.
 
-현재 화면은 기존 B_TEAM_INTEGRATION.md 9절 JOIN으로 테스트 가능.
-운영에서는 인증 subject로 바인딩하고 history는 origin='core'를 조회.
-최신 목록은 RecommendationResultStore.forC(owner, authorizedNotices) 사용을 권장.
-원본 digest/게시판/현재 설정/마감 검증을 건너뛰지 말 것.
-C NoticeResponse의 title/category/department/publishedAt/sourceUrl은 A 원본에서 결합,
-tags는 미확인 시 빈 배열. 알림은 별도 C 계약 content_version 사용.
+## 5. 통합 전 확인
 
-## 자동 저장 호출
-
-RecommendationExecutionService.execute(owner, authorizedNotices) 호출 시
-검증된 Core 배치 결과와 history를 동일 트랜잭션에 저장한다.
-실행별 UUID를 반환하며 history에서 같은 run_id로 묶을 수 있다.
-readHistory(owner,page,size)는 과거 설정 버전까지 포함하며 최대 100건/페이지.
-별도 공개 API나 로그인/수집 자동 실행 트리거는 아직 없음.
-Core transport 실패/검증 거부는 판단 결과가 아니므로 history를 생성하지 않는다.
-실행 전체 감사 로그/비용/공통 의미 분석 영속 캐시는 이번 범위 외.
-
-## DB 설정 및 검증
-
-Supabase profile: SPRING_PROFILES_ACTIVE=supabase, B_JDBC_URL,
-B_DB_USER, B_DB_PASSWORD, 기존 JWT/Core 설정 및 B_CORE_RECOMMEND_URL.
-PostgreSQL JDBC SSL 설정 및 승인된 서버 DB 역할 필요. ddl-auto=validate.
-현재 service_role은 추천 두 테이블 SELECT만 허용; 브라우저 직접 접근 금지.
-JDBC 쓰기 역할은 아직 배정/검증하지 않았으며 비밀값을 저장소에 넣지 않는다.
-기존 H2 파일의 LOB -> text 전환은 별도 검증/백업 필요.
-Supabase 4개 테이블 및 RLS 확인, demo history 1건과 result_id 연결 확인.
-Java 테스트 작성, 실행/CI/실제 Claude→JDBC E2E 미검증.
-
-```powershell
-cd backend
-.\gradlew.bat test --tests com.haksapick.chat.RecommendationHandoffTest
-```
-
-
-## 최신 구현 추가 (2026-11-27)
-
-이전 절은 이력 저장 도입 시점 기록. 현재는 [추천 실행·연동 운영 가이드](RECOMMENDATION_RUNTIME.md)가 우선한다.
-C 로그인/수동 요청: POST /api/tools/haksapick/me/recommendations/refresh (사용자 JWT, 202).
-현재 목록: GET /api/tools/haksapick/me/recommendations/current (C NoticeResponse 호환 필드).
-과거 기록: GET /api/tools/haksapick/me/recommendations/history.
-C 알림 전달: 기존 notifications API의 content_version 계약 유지, outbox를 거친 재전송.
-예시 데이터 origin=demo는 SQL Editor에서 확인 가능; 실제 사용자 연결 전 운영 API는 빈 목록.
-A/C 호출 연결, JDBC/서비스 토큰, 로컬 테스트는 아직 검증 필요.
+- 공유 Supabase B 11개 테이블 생성 및 SQL 검증 완료. B 전용 JDBC 로그인/권한 및
+  A source SELECT/RLS 권한은 별도 연결 필요, 현재 verified owner mapping 0명.
+- B worker 기본 비활성. 실제 유료 모델/알림 발송은 하지 않았다.
+- A가 변경된 공지를 알려주는 이벤트는 별도 담당자 연동.
+- B current/history DTO는 현재 코드 계약이며 C 공개 API 변경은 별도 협의.
+- C 기존 mock 교체, 로그인/수동 POST, SSE 맞춤 공지 조회 및 인증 통합은 미구현.
+- Java/Python 신규 테스트와 전체 실제 E2E 실행 전이며 완료/운영 검증으로 표시하지 않는다.

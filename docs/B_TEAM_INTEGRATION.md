@@ -208,3 +208,13 @@ A/C API 수신부, B 승인 트리거, 큐, 캐시, 비용 상한, 선택적 보
 공유 Supabase B 전용 11개 테이블과 NOLOGIN B 역할 생성, SQL 검증 완료.
 실제 JDBC/사용자 매핑/A 읽기 권한/C 인증·호출/화면 및 Java·Core 테스트는 미검증.
 A/C 저장소 및 A 기존 DB 테이블 변경 없음.
+
+
+## 12. 개발 회고 및 C 전달용 최신 계약 (2026-11-27)
+
+- [05 추천 실행 및 저장](technical-review/05_RECOMMENDATION_RUNTIME.md): 무엇/왜/어떻게, 대안, 코드 경로, 실제 검증과 한계.
+- [C 추천 결과 연동 가이드](C_RECOMMENDATION_INTEGRATION.md): 현재 API/DB, C main mock 및 기존 SSE 갱신 변경 지점, 개발용 SQL.
+- [추천 운영 가이드](RECOMMENDATION_RUNTIME.md): 전체 실행·비용·권한·테스트 설정.
+
+C main 8253075의 기존 SSE가 알림만 갱신하는 것을 확인하여 맞춤 공지 재조회 필요성을 명시했다.
+기존 A/C 소스는 수정하지 않았으며 실제 통합과 신규 테스트 실행은 대기 상태다.

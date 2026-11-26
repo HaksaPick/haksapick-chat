@@ -11,7 +11,7 @@
 | 승인·저장 | [설계 문서](../B_DIALOGUE_APPROVAL_DESIGN.md) — 상세 회고 추가 예정 |
 | 공지 검색 | [04 검색](04_RETRIEVAL.md) |
 | 공통 의미 분석·추천 | [본문 평가](../B_NOTICE_BODY_EVALUATION.md) / [추천 평가](../B_RECOMMENDATION_EVALUATION.md) — 상세 회고 추가 예정 |
-| 통합 | [팀 연동](../B_TEAM_INTEGRATION.md) — 실제 연동 미완료 |
+| 추천 실행·저장·통합 | [05 추천 실행 및 저장](05_RECOMMENDATION_RUNTIME.md) / [팀 연동](../B_TEAM_INTEGRATION.md) — 실제 연동 미검증 |
 
 각 항목: 문제 → 대안 → 선택 → 코드 흐름 → 측정 결과 → 한계.
 자료: [평가 그림](../figures/README.md), [실행 기록](../evidence/README.md).
