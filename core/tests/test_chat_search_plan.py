@@ -106,3 +106,26 @@ def test_pending_receive_ack_keeps_existing_proposal(runner):
         preference_version=0,notice_search_enabled=True,pending_proposal={"proposal_id":"pending",
         "base_preference_version":0,"operations":[{"operation":"add","condition":{"polarity":"include","text":"AI 인턴"}}]}))
     assert result.decision=="no_change" and not result.proposed_changes
+
+
+@pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
+@pytest.mark.parametrize(("message","groups"), [
+    ("무료로 참여할 수 있는 필라테스 강좌가 있을까?", [["필라테스","무료"]]),
+    ("테니스장 예약은 어떻게 하지?", [["테니스장","예약"]]),
+    ("학교에서 할 수 있는 단기 아르바이트 있나?", [["근로"],["아르바이트"],["시간제","채용"]]),
+])
+def test_provider_campus_notice_plans_survive_guard(runner,message,groups):
+    from app.schemas.model_dialogue import ModelInterpretation
+    answer=ModelInterpretation(topic="academic",decision="no_change",assistant_message="공지 원문을 확인해 볼게요.",
+        search_plan=SearchPlan(mode="search",groups=groups))
+    result=runner(Interpreter(answer)).run(DialogueRequest(message=message,preference_version=0,notice_search_enabled=True))
+    assert result.search_plan == answer.search_plan
+    assert result.decision=="no_change" and not result.proposed_changes
+
+@pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
+def test_broader_scope_does_not_allow_unrelated_provider_output(runner):
+    from app.schemas.model_dialogue import ModelInterpretation
+    from app.guardrails.output import SAFE_MESSAGE
+    answer=ModelInterpretation(topic="out_of_scope",decision="no_change",assistant_message="운동 자세를 설명할게요.")
+    result=runner(Interpreter(answer)).run(DialogueRequest(message="필라테스 자세를 가르쳐 줘",preference_version=0,notice_search_enabled=True))
+    assert result.assistant_message==SAFE_MESSAGE and result.search_plan is None

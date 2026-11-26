@@ -50,3 +50,6 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 
 ## 실제 Claude + Supabase 수동 검증 모드
 `npm run dev:claude:supabase`는 `B_RUN_REAL_CLAUDE_DEV=1`일 때만 실행(로컬 loopback, CI 금지, 고정 개발 owner). 기존 B_JDBC_URL/B_DB_USER/B_DB_PASSWORD 및 ANTHROPIC_API_KEY 로컬 환경변수, 명시적인 HAKSAPICK_LOCAL_MAX_CALLS/HAKSAPICK_LOCAL_BUDGET_USD 필요. Supabase profile, schema validate, worker 및 recommendation Core 호출 비활성, 기존 검색 rank endpoint 활성. 기존 Mock/test 및 H2 모드는 유지. 개발 사용자 관심 조건 승인 시 실제 B 테이블에 저장됨. 다른 사용자나 A 데이터 수정 금지. 실행 시 기존 설정을 초기화하지 않는다. 예: 필라테스 무료 강좌 관련 자연어 검색 → 상세 버튼 → 장학금 검색(없음) → 필라테스 강좌 관심 조건 제안 및 사용자 승인 → 서버 재시작 후 설정 복원 확인. 검색 계획 품질/실제 카드/승인 저장은 사용자 수동 실행 후 검증.
+
+## 실제 Claude 수동 검증에서 발견한 의도 분류 문제 (2026-11-27)
+첫 질문 "무료로 참여할 수 있는 필라테스 강좌가 있을까?"에서 공지 카드 없이 SAFE_MESSAGE와 동일한 범위 안내가 표시됨(사용자 스크린샷). 모델 topic out_of_scope 또는 다른 guard 차단 가능성; 해당 trace 로그 미제공으로 정확한 reason 미확정. Mock 검색 성공과 실제 언어 이해 실패를 구분. SYSTEM_PROMPT/ModelInterpretation topic 설명을 대학 게시판 전체(체육, 문화, 시설, 복지 등)로 명확히 하고 공지 명시 없이 존재/이용 가능 여부를 묻는 검색 의도, 일회성 조회 vs 구독, 비관련 요청 예시 추가. 출력 guard와 권한 검증은 완화하지 않음. 모의 provider 결과를 통한 guard 회귀 테스트 추가(실제 모델 정확도 검증 아님). 재실행 시 첫 질문, 테니스장 예약, 장학금 공지(결과 없음), 관련 없는 운동 자세 질문, 미래 구독 제안 검증; 실제 provider trace 및 사용자 확인 필요. 이전 사용자 조건/DB 데이터 미변경. 

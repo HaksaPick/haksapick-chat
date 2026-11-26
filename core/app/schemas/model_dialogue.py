@@ -18,5 +18,5 @@ class ModelChangeOperation(ChangeOperation):
 
 class ModelInterpretation(DialogueInterpretation):
     """Never serialize this internal schema to Backend."""
-    topic: Literal["academic", "out_of_scope", "uncertain"]
+    topic: Literal["academic", "out_of_scope", "uncertain"] = Field(description="academic means all university-board notice interests or lookups, including campus events, recreation, facilities and services; out_of_scope means unrelated tasks; uncertain means material intent ambiguity.")
     proposed_changes: list[ModelChangeOperation] = Field(default_factory=list, max_length=8)
