@@ -47,6 +47,19 @@ class ChatSearchHttpTest {
         mvc.perform(get(ROOT+"/preferences").with(jwt().jwt(t->t.subject(user))))
             .andExpect(jsonPath("$.preference_version").value(0));
     }
+    @Test void emptySearchExplainsSelectedBoardScopeWithoutChangingPreferences()throws Exception{
+        String user=owner();
+        var scholarship=new SearchPlan("search",List.of(List.of("장학금")),List.of());
+        when(core.interpret(any())).thenReturn(new CoreReply("no_change","조회",List.of(),null,"trace",scholarship));
+        when(search.search(user,scholarship,List.of())).thenReturn(new SearchResult("empty",List.of(),false));
+        mvc.perform(send(user,Map.of("message","최근 장학금 공지 찾아줘"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.search_result.status").value("empty"))
+            .andExpect(jsonPath("$.assistant_message").value(org.hamcrest.Matchers.containsString("선택한 게시판")))
+            .andExpect(jsonPath("$.proposal_id").isEmpty());
+        verify(search).search(user,scholarship,List.of());
+        mvc.perform(get(ROOT+"/preferences").with(jwt().jwt(t->t.subject(user))))
+            .andExpect(jsonPath("$.preference_version").value(0));
+    }
     @Test void mixedSearchOffersAndOnlyExplicitApprovalCommits()throws Exception{
         String user=owner();
         when(core.interpret(any())).thenReturn(new CoreReply("propose","검토",List.of(add("AI 인턴")),null,"trace",plan()));

@@ -119,7 +119,7 @@ public class ChatService {
         if ("no_sites".equals(result.status())) return "선택된 공지 게시판이 없어요. 게시판을 먼저 선택해 주세요.";
         if ("unavailable".equals(result.status())) return "현재 추천 기록 조회 기능이 연결되지 않았어요. 검색은 계속 이용할 수 있어요.";
         if ("empty".equals(result.status())) return Set.of("current","history").contains(result.kind())
-                ? "조회한 범위에 저장된 추천 공지가 아직 없어요." : "현재 검색 범위에서 일치하는 공지를 찾지 못했어요."+ (result.limited()?" 검색 범위가 제한되었어요.":"")+" 다른 검색어로 다시 찾아볼 수 있어요.";
+                ? "조회한 범위에 저장된 추천 공지가 아직 없어요." : "선택한 게시판의 검색 범위에서 일치하는 공지를 찾지 못했어요."+ (result.limited()?" 일부 후보만 확인했을 수 있어요.":"")+" 다른 검색어로 다시 찾아보거나 게시판 선택을 확인해 주세요.";
         if ("current".equals(result.kind())) return "현재 조건과 원문 버전에 맞는 저장된 맞춤 공지예요.";
         if ("history".equals(result.kind())) return "과거 추천 기록이에요. 현재도 추천 대상이거나 신청 가능한지는 보장하지 않아요.";
         if ("reason".equals(result.kind())) return "현재 설정과 공지 버전에 해당하는 추천 판단 기록을 조회했어요. 기록이 없는 경우도 표시합니다.";

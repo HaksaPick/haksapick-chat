@@ -9,7 +9,7 @@ class ModelConditionDraft(StrictModel):
     polarity: Literal["include", "exclude"]
     strength_intent: Literal["preferred", "required", "unspecified"] = Field(
         description="Strength explicitly requested for THIS condition; unspecified when not expressed.")
-    text: str = Field(min_length=1, max_length=300)
+    text: str = Field(min_length=1, max_length=300, description="Standalone notice relevance criterion preserving stated purpose and qualifiers, including shared purpose across alternatives. Do not invent restrictions or shorten to broad keywords.")
 
 
 class ModelChangeOperation(ChangeOperation):
