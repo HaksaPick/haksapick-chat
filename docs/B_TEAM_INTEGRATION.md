@@ -196,3 +196,7 @@ department에는 별도 학과 필드가 아니라 sites.name을 출처명으로
 C main은 현재 mock NoticeService를 사용하므로 실제 연결 코드는 C 담당자가 개발해야 한다.
 C 저장소 변경이나 알림 생성은 수행하지 않았다. B Java의 Supabase JDBC 연결 및 실제 AI
 추천 저장 E2E 역시 아직 미검증이다.
+
+## 10. 추천 기록 누적 저장 및 C 전달 (2026-11-27)
+
+[C 추천 결과 연동 가이드](C_RECOMMENDATION_INTEGRATION.md) 참조. Supabase 테이블 및 fixture 조회 검증 완료, Java/실제 JDBC 실행 검증 대기.
