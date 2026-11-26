@@ -1,14 +1,21 @@
 // Node 22 + preinstalled Chromium/Chrome; no new npm dependencies.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 
-const browser = process.env.CHROME_BIN || ['google-chrome', 'chromium', 'chromium-browser'].find(name =>
+const windowsChrome = process.platform === 'win32'
+  ? [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']]
+      .filter(Boolean).map(root => join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+      .find(existsSync)
+  : undefined;
+const browser = process.env.CHROME_BIN || windowsChrome || ['google-chrome', 'chromium', 'chromium-browser'].find(name =>
   spawnSync(name, ['--version'], { stdio: 'ignore' }).status === 0);
 if (!browser) throw Error('Chrome/Chromium required; set CHROME_BIN to its executable path');
 const connected = process.env.B_CONNECTED_TEST_URL;
+const searchFixture = process.env.B_CONNECTED_SEARCH_FIXTURE === '1';
 const profile = await mkdtemp(join(tmpdir(), 'haksapick-smoke-'));
 let server, proc, socket;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -172,6 +179,13 @@ try {
     await expect('performance.timeOrigin !== '+JSON.stringify(oldTimeOrigin)+" && document.readyState==='complete' && !!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'new document reloaded');
     await openChat();
     await expect("document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'fresh browser page reads persisted server conditions');
+    if (searchFixture) {
+      await send('AI 인턴이랑 현장실습 공지 찾아줘');
+      await expect("document.querySelectorAll('.hpc-search-results:last-of-type .hpc-source-card').length===3 && document.querySelector('.hpc-search-heading').textContent.includes('가상 공지')",'synthetic search cards visible');
+      await send('그중 대전만 보여줘');
+      await expect("document.querySelectorAll('.hpc-search-results').length===2 && [...document.querySelectorAll('.hpc-search-results')].at(-1).querySelectorAll('.hpc-source-card').length===2",'browser follow-up narrows prior sources');
+      await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'browser search leaves approved conditions unchanged');
+    }
   } else {
   const outcome = await retry(async () => {
     const response = await call('Runtime.evaluate', {

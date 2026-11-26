@@ -86,7 +86,7 @@ class RecommendationHandoffTest {
         add(user, "현장실습");
         add(other, "현장실습");
         var source = source(row());
-        when(core.recommend(any())).thenAnswer(call -> response(call.getArgument(0), false));
+        doAnswer(call -> response(call.getArgument(0), false)).when(core).recommend(any());
         assertEquals("complete", service.execute(user, source).status());
         assertEquals("recommend", store.readCurrent(user, source).get(0).bucket());
         var view = store.forC(user, source);
@@ -111,7 +111,7 @@ class RecommendationHandoffTest {
         String user = owner();
         add(user, "현장실습");
         var source = source(row());
-        when(core.recommend(any())).thenAnswer(call -> response(call.getArgument(0), true));
+        doAnswer(call -> response(call.getArgument(0), true)).when(core).recommend(any());
         assertEquals("failed", service.execute(user, source).status());
         assertEquals("analysis_error", store.readCurrent(user, source).get(0).bucket());
         assertTrue(store.forC(user, source).notices().isEmpty());
@@ -124,7 +124,7 @@ class RecommendationHandoffTest {
         add(user, "현장실습");
         var source = source(row());
         for (String fault : List.of("id", "version", "evidence", "duplicate", "bucket", "coverage")) {
-            when(core.recommend(any())).thenAnswer(call -> {
+            doAnswer(call -> {
                 ObjectNode batch = response(call.getArgument(0), false);
                 ObjectNode item = (ObjectNode) batch.path("results").get(0);
                 switch (fault) {
@@ -137,7 +137,7 @@ class RecommendationHandoffTest {
                     case "coverage" -> ((com.fasterxml.jackson.databind.node.ArrayNode)item.path("judgment").path("conditions")).removeAll();
                 }
                 return batch;
-            });
+            }).when(core).recommend(any());
             assertEquals(502, assertThrows(ResponseStatusException.class,
                     () -> service.execute(user, source)).getStatusCode().value(), fault);
             assertTrue(store.readCurrent(user, source).isEmpty());
@@ -150,11 +150,11 @@ class RecommendationHandoffTest {
         String user = owner();
         add(user, "현장실습");
         var source = source(row());
-        when(core.recommend(any())).thenAnswer(call -> {
+        doAnswer(call -> {
             ObjectNode batch = response(call.getArgument(0), false);
             add(user, "장학금");
             return batch;
-        });
+        }).when(core).recommend(any());
         assertEquals(409, assertThrows(ResponseStatusException.class,
                 () -> service.execute(user, source)).getStatusCode().value());
         assertTrue(store.readCurrent(user, source).isEmpty());
@@ -170,14 +170,14 @@ class RecommendationHandoffTest {
         String user = owner();
         add(user, "현장실습");
         var source = source(row());
-        when(core.recommend(any())).thenAnswer(call -> {
+        doAnswer(call -> {
             ObjectNode batch = response(call.getArgument(0), false);
             ObjectNode item = (ObjectNode) batch.path("results").get(0);
             item.put("primary_bucket", "review").put("eligibility", "unknown");
             ((ObjectNode) item.path("judgment")).put("eligibility", "unknown");
             item.putArray("reason_codes").add("eligibility_unknown");
             return batch;
-        });
+        }).when(core).recommend(any());
         service.execute(user, source);
         assertEquals("review", store.readCurrent(user, source).get(0).bucket());
         assertTrue(store.forC(user, source).notices().isEmpty());
@@ -200,13 +200,13 @@ class RecommendationHandoffTest {
         String user = owner(), other = owner();
         add(user, "현장실습");
         var source = source(row());
-        when(core.recommend(any())).thenAnswer(call -> response(call.getArgument(0), false));
+        doAnswer(call -> response(call.getArgument(0), false)).when(core).recommend(any());
         var first = service.execute(user, source);
-        when(core.recommend(any())).thenAnswer(call -> {
+        doAnswer(call -> {
             var batch = response(call.getArgument(0), true);
             batch.put("evaluated_at", Instant.now().plusSeconds(1).toString());
             return batch;
-        });
+        }).when(core).recommend(any());
         var second = service.execute(user, source);
         assertNotEquals(first.runId(), second.runId());
         var rows = store.readHistory(user, 0, 10);
@@ -236,7 +236,7 @@ class RecommendationHandoffTest {
         add(first,"현장실습");
         add(second,"현장실습");
         var src=source(row());
-        when(core.recommend(any())).thenAnswer(call -> {
+        doAnswer(call -> {
             RecommendationHandoff.CoreRequest req=call.getArgument(0);
             if (req.preference_version()!=1) throw new IllegalStateException("unexpected_version");
             var batch=response(req,false);
@@ -256,7 +256,7 @@ class RecommendationHandoffTest {
             deadline.putArray("evidence").addObject().put("field","content").put("quote","신청 자격 및 마감 없음");
             batch.put("cache_hits",req.cached_analyses().size());
             return batch;
-        });
+        }).when(core).recommend(any());
         service.execute(first,src);
         service.execute(second,src);
         var captured=org.mockito.ArgumentCaptor.forClass(RecommendationHandoff.CoreRequest.class);

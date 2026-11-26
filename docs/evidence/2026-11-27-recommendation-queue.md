@@ -38,3 +38,11 @@ RecommendationIntegrationService 및 RecommendationNotificationPort, C 어댑터
 별도 HTTP 프로필은 선택적 검증 전용. 통합 서비스 JWT 필요 없음.
 
 추가 코드 검토: Java assertion import 보완, 다중 포트 등록 시 미소비 및 HTTP 어댑터 프로필 분리 테스트 추가. 실행 대기.
+
+## 사용자 로컬 실행 결과 (2026-11-27 03:13 KST)
+
+Backend 65 tests completed, 60 passed, 2 failed, 3 skipped. 두 실패는 RecommendationHandoffTest의
+repeatedJudgmentsAppendHistoryAndKeepOnlyLatestCurrentResult / rejectsForgedIdentityEvidenceAndDuplicateResultsBeforeStore.
+두 테스트 모두 44행 NPE. Mockito Answer 재설정 시 null 인자 호출을 피하도록 doAnswer로 변경했다.
+Core 전체 결과 505 passed, 1 failed, 1 skipped. 상세는 [대화 검색 검증 기록](2026-11-27-chat-search.md).
+수정 후 재실행 대기. PostgreSQL worker 및 실제 연동 E2E 완료를 뜻하지 않는다.

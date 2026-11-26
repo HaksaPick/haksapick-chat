@@ -169,7 +169,7 @@ try{
       check(cancel.ok,'optional search subscription cancelled');
     }
     // Keep the event loop available to the JWKS server and Vite proxy while Chromium runs.
-    const browser=child(process.execPath,['scripts/browser-smoke.mjs'],frontend,{B_CONNECTED_TEST_URL:origin});
+    const browser=child(process.execPath,['scripts/browser-smoke.mjs'],frontend,{B_CONNECTED_TEST_URL:origin,B_CONNECTED_SEARCH_FIXTURE:searchFixture?'1':'0'});
     await new Promise((ok,bad)=>{
       const timer=setTimeout(()=>{browser.kill();bad(Error('Connected browser timed out'));},180000);
       browser.once('error',err=>{clearTimeout(timer);bad(err);});
