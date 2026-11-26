@@ -155,23 +155,34 @@ try {
     // A new gesture at a boundary must chain to the outer page.
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
     await expect("document.scrollingElement.scrollHeight>innerHeight+20 && document.querySelector('.hpc-chat-scroll').scrollHeight>document.querySelector('.hpc-chat-scroll').clientHeight+200",'inner and outer scroll ranges exist');
-    const wheel=async deltaY=>{
-      const point=await evaluate("(()=>{const r=document.querySelector('.hpc-chat-scroll').getBoundingClientRect();return {x:r.left+r.width/2,y:(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2}})()");
+    const wheel=async (deltaY, freshGesture=false)=>{
+      // CDP wheel events can be latched to a previous scroll target. Move the
+      // pointer away and allow the prior gesture to expire before a boundary test.
+      if(freshGesture){
+        await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+        await pause(1500);
+      }
+      const point=await evaluate("(()=>{const s=document.querySelector('.hpc-chat-scroll'),r=s.getBoundingClientRect(),x=(Math.max(0,r.left)+Math.min(innerWidth,r.right))/2,y=(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2;return s.contains(document.elementFromPoint(x,y))?{x,y}:null})()");
+      if(!point){await diagnose('wheel target not visible');throw Error('wheel target not visible');}
+      await call('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+      const scrollState=()=>evaluate("(()=>{const s=document.querySelector('.hpc-chat-scroll');return {outer:window.scrollY,outerMax:document.scrollingElement.scrollHeight-innerHeight,inner:s.scrollTop,innerMax:s.scrollHeight-s.clientHeight,overscroll:getComputedStyle(s).overscrollBehaviorY}})()");
+      console.log('WHEEL_BEFORE '+JSON.stringify({deltaY,point,state:await scrollState()}));
       await call('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY});
       await pause(350);
+      console.log('WHEEL_AFTER '+JSON.stringify({deltaY,state:await scrollState()}));
     };
     await evaluate("(()=>{window.scrollTo(0,0);document.querySelector('.hpc-chat-scroll').scrollTop=40})()");
     await expect("window.scrollY===0 && document.querySelector('.hpc-chat-scroll').scrollTop>=39",'inner scroll positioned away from boundary');
     await wheel(80);
     await expect("window.scrollY===0 && document.querySelector('.hpc-chat-scroll').scrollTop>40",'wheel scrolls chat first while content remains');
     await evaluate("(()=>{const s=document.querySelector('.hpc-chat-scroll');s.scrollTop=s.scrollHeight;window.scrollTo(0,0)})()");
-    await pause(400);
-    await wheel(180);
+    await expect("window.scrollY===0 && (()=>{const s=document.querySelector('.hpc-chat-scroll');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2})()",'chat bottom positioned before fresh wheel');
+    await wheel(180,true);
     await expect("window.scrollY>0 && Math.abs(document.querySelector('.hpc-chat-scroll').scrollHeight-document.querySelector('.hpc-chat-scroll').clientHeight-document.querySelector('.hpc-chat-scroll').scrollTop)<2",'wheel at chat bottom chains to outer page');
     await evaluate("(()=>{window.scrollTo(0,document.scrollingElement.scrollHeight);document.querySelector('.hpc-chat-scroll').scrollTop=0})()");
-    await pause(400);
+    await expect("window.scrollY>0 && document.querySelector('.hpc-chat-scroll').scrollTop<2",'chat top positioned before fresh wheel');
     const outerBottom=await evaluate('window.scrollY');
-    await wheel(-180);
+    await wheel(-180,true);
     await expect("window.scrollY<"+outerBottom+" && document.querySelector('.hpc-chat-scroll').scrollTop<2",'wheel at chat top chains to outer page');
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     const oldTimeOrigin=await evaluate('performance.timeOrigin');

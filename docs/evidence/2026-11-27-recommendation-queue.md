@@ -46,3 +46,8 @@ repeatedJudgmentsAppendHistoryAndKeepOnlyLatestCurrentResult / rejectsForgedIden
 두 테스트 모두 44행 NPE. Mockito Answer 재설정 시 null 인자 호출을 피하도록 doAnswer로 변경했다.
 Core 전체 결과 505 passed, 1 failed, 1 skipped. 상세는 [대화 검색 검증 기록](2026-11-27-chat-search.md).
 수정 후 재실행 대기. PostgreSQL worker 및 실제 연동 E2E 완료를 뜻하지 않는다.
+
+## 사용자 로컬 회귀 재실행 (2026-11-27 03:37 KST)
+
+커밋 d6960f6에서 Core 508 passed, 1 skipped; Backend test --rerun-tasks BUILD SUCCESSFUL (25s, 5 executed).
+Backend 테스트 개수는 로그에 출력되지 않았다. 실제 PostgreSQL worker/JDBC/사용자 매핑/C Bean 통합 완료를 의미하지 않는다.

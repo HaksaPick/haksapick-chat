@@ -49,3 +49,16 @@ TypeScript/Vite build 성공(743ms). test:search는 가상 공지 혼합 검색,
 수정: 기존 응답 계약에 optional search_plan 명시 및 HTTP 추가 검사, Mockito doAnswer 재설정,
 Windows Node 테스트 실행기 및 Chrome 자동 탐색 보완, 브라우저 검색 결과/후속 질문 검증 추가.
 수정 후 로컬 재실행 및 CI는 대기. A/C 저장소/공유 DB 변경 없음.
+
+## 사용자 로컬 재검증 (2026-11-27 03:37~03:39 KST)
+
+커밋 d6960f6, frontend/package-lock.json 로컬 변경 및 core/poetry.lock 미추적 상태.
+Core 508 passed, 1 skipped (8.83s). Backend test --rerun-tasks 성공(25s, 5 executed;
+테스트 수는 콘솔 미출력). Frontend 40/40, build 성공(653ms).
+가상 공지 HTTP 검색/후속 범위/미승인 설정 유지/취소 및 JWT·프록시 검사 통과.
+Chrome 실행 및 브라우저 승인·H2 저장·취소·응답 스크롤·내부 휠 검사 통과.
+실패: browser-smoke.mjs:170, wheel at chat bottom chains to outer page; scrollY=0.
+이후 상단 경계, reload 및 브라우저 검색 카드/후속 질문 검사는 도달하지 못함.
+현재 CSS의 overscroll-behavior-y:auto 확인. 실제 UI 결함과 CDP 휠 래칭을 분리하기 위해
+새 제스처 대기, 실제 hit test, 전후 스크롤 값 진단을 보완하며 기존 합격 조건은 유지한다.
+제품 코드 수정 없음. 수정 후 브라우저 재실행 대기. 실제 Claude/Supabase 연동은 미검증.
