@@ -35,7 +35,9 @@ class RecommendationWorkStore {
              b_recommendation_job.generation=b_recommendation_job.completed_generation
              THEN b_recommendation_job.generation+1 ELSE b_recommendation_job.generation END,
           available_at=CASE WHEN b_recommendation_job.generation=b_recommendation_job.completed_generation
-             THEN now() ELSE b_recommendation_job.available_at END
+             THEN now() ELSE b_recommendation_job.available_at END,
+          attempts=CASE WHEN b_recommendation_job.generation=b_recommendation_job.completed_generation
+             THEN 0 ELSE b_recommendation_job.attempts END
         """;
 
     @Transactional
@@ -74,7 +76,12 @@ class RecommendationWorkStore {
     }
 
     @Transactional
-    Optional<Claim> claim() {
+    Optional<Claim> claim(int dailyLimit) {
+        Integer used=db.queryForObject("""
+            SELECT coalesce((SELECT attempts FROM public.b_recommendation_daily_budget
+                WHERE day=(now() AT TIME ZONE 'Asia/Seoul')::date),0)
+            """,Integer.class);
+        if (used!=null && used>=dailyLimit) return Optional.empty();
         String token = UUID.randomUUID().toString();
         if (db.update("""
             UPDATE public.b_recommendation_worker_gate SET lease_token=?, lease_until=now()+interval '5 minutes'
@@ -161,6 +168,33 @@ class RecommendationWorkStore {
             },owner,noticeId).stream().filter(Objects::nonNull).findFirst();
     }
 
+    @Transactional(readOnly=true)
+    List<RecommendationCard> cards(String owner,String revision,int limit,int offset) {
+        return db.query("""
+            SELECT r.notice_id,n.title,s.category,s.name,n.posted_at::text,n.url,r.reason,
+                   r.notice_version,r.evaluated_at
+            FROM public.b_recommendation_result r
+            JOIN public.b_user_preference p ON p.owner_id=r.owner_id AND p.state_version=r.preference_version
+            JOIN public.b_recommendation_owner_link l ON l.owner_id=r.owner_id
+            JOIN public.user_sites u ON u.user_id=l.a_user_id AND u.site_id=r.site_id
+            JOIN public.sites s ON s.site_id=u.site_id AND s.is_active
+            JOIN public.notices n ON n.notice_id::text=r.notice_id AND n.site_id=r.site_id
+               AND n.content_hash=r.notice_version AND n.posted_at::text=r.posted_at
+            WHERE r.owner_id=? AND r.origin='core' AND r.policy_revision=? AND r.bucket='recommend'
+             AND r.content_sha256=encode(sha256(convert_to(
+                 array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
+             AND (r.deadline_kind IN ('open_ended','not_applicable')
+               OR (r.deadline_kind='specified' AND (
+                    r.deadline_date>to_char(now() AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD')
+                 OR (r.deadline_date=to_char(now() AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD')
+                     AND r.deadline_time IS NOT NULL
+                     AND r.deadline_time>=to_char(now() AT TIME ZONE 'Asia/Seoul','HH24:MI')))))
+            ORDER BY n.posted_at DESC,n.notice_id DESC LIMIT ? OFFSET ?
+            """,(rs,i)->new RecommendationCard(rs.getString(1),rs.getString(2),rs.getString(3),
+                rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),List.of(),
+                rs.getString(8),rs.getTimestamp(9).toInstant()),owner,revision,limit,offset);
+    }
+
     private void assertLease(Claim claim) {
         List<Integer> gate=db.query("""
             SELECT id FROM public.b_recommendation_worker_gate
@@ -176,12 +210,13 @@ class RecommendationWorkStore {
     /** Runs inside result/history/outbox transaction. Do not hold a DB transaction during LLM call. */
     @Transactional
     void checkClaim(Claim claim, Snapshot snapshot,List<NoticeRow> rows) {
-        assertLease(claim);
         // Serialize with a preference approval, not with the remote model call.
+        // Lock preference before queue rows: approval takes these locks in the same order.
         List<Long> version=db.query("SELECT state_version FROM public.b_user_preference WHERE owner_id=? FOR SHARE",
                 (rs,i)->rs.getLong(1),claim.owner());
         if (version.size()!=1 || version.get(0)!=snapshot.preference_version())
             throw new ResponseStatusException(HttpStatus.CONFLICT,"recommendation_preferences_changed");
+        assertLease(claim);
         for (NoticeRow row:rows) if (!current(claim.owner(),row.notice_id()).filter(row::equals).isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT,"recommendation_source_changed");
     }

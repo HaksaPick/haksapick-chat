@@ -156,3 +156,12 @@ def test_cache_preserved_when_personal_analysis_fails(setup):
     second = client.post(RECOMMEND_PATH, json=p, headers=HEADERS).json()
     assert second["status"] == "complete" and second["cache_hits"] == 1
     assert common.calls == ["1"]
+
+
+def test_malformed_cached_analysis_is_miss(setup):
+    client, common, _, _ = setup
+    p = payload()
+    p["cached_analyses"] = [{"analysis_revision": "mock", "analysis": {"notice_id": "1"}}]
+    response = client.post(RECOMMEND_PATH, json=p, headers=HEADERS)
+    assert response.status_code == 200
+    assert response.json()["cache_hits"] == 0 and common.calls == ["1"]

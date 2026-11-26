@@ -43,13 +43,13 @@ class RecommendationWorker {
         this.json=json; this.revision=revision; this.lookbackDays=lookbackDays; this.dailyLimit=dailyLimit;
     }
 
-    @Scheduled(fixedDelayString="${haksapick.recommendation.worker-delay-ms:2000}")
+    @Scheduled(fixedDelayString="${haksapick.recommendation.worker-delay-ms:5000}",scheduler="bRecommendationScheduler")
     void tick() {
-        try { jobs.claim().ifPresent(this::process); }
+        try { jobs.claim(dailyLimit).ifPresent(this::process); }
         catch (RuntimeException ex) { LOG.warn("recommendation_queue_tick_failed type={}",ex.getClass().getSimpleName()); }
     }
 
-    @Scheduled(fixedDelayString="${haksapick.recommendation.recovery-delay-ms:300000}")
+    @Scheduled(fixedDelayString="${haksapick.recommendation.recovery-delay-ms:300000}",scheduler="bRecommendationScheduler")
     void recovery() {
         try { jobs.recover(); }
         catch (RuntimeException ex) { LOG.warn("recommendation_recovery_failed type={}",ex.getClass().getSimpleName()); }
@@ -84,7 +84,7 @@ class RecommendationWorker {
         } catch (RuntimeException ex) {
             LOG.warn("recommendation_job_failed type={}",ex.getClass().getSimpleName());
             long delay=Math.min(3600,30L * (1L << Math.min(7,claim.attempts())));
-            jobs.finish(claim,true,"execution_failed",delay);
+            jobs.finish(claim,claim.attempts()<4,"execution_failed",delay);
         }
     }
 

@@ -72,6 +72,9 @@ public final class RecommendationHandoff {
                                 String bucket, String reason, String deadline,
                                 List<String> reason_codes, Instant evaluated_at) {}
     public record NoticeLink(String id, String notice_version, String reason) {}
+    public record RecommendationCard(String id, String title, String category, String department,
+                                     String publishedAt, String sourceUrl, String reason, List<String> tags,
+                                     String notice_version, Instant evaluated_at) {}
     // C main 8253075 uses content_version on the notification request.
     public record NotificationCandidate(String user_id, String notice_id, String content_version,
                                         boolean notify_candidate, String reason) {}
@@ -89,7 +92,7 @@ public final class RecommendationHandoff {
                                 String posted_at, long preference_version, Instant evaluated_at,
                                 String bucket, String reason, List<String> reason_codes,
                                 String deadline_kind, String deadline_date, String deadline_time,
-                                DecisionDetails details, String origin) {}
+                                DecisionDetails details, String origin, String policy_revision) {}
 
     record Item(NoticeRow source, long preferenceVersion, Instant evaluatedAt, String bucket,
                 String reason, List<String> reasonCodes, String deadlineKind, String deadlineDate,

@@ -73,7 +73,7 @@ class RecommendationHistoryRecord {
             var details = decisionDetailsJson == null ? null : json.readValue(decisionDetailsJson, DecisionDetails.class);
             return new HistoryResult(id, runId, resultId, noticeId, noticeVersion, title, sourceUrl, siteId,
                     postedAt, preferenceVersion, evaluatedAt, bucket, reason, List.of(reasonCodes.split(",")),
-                    deadlineKind, deadlineDate, deadlineTime, details, origin);
+                    deadlineKind, deadlineDate, deadlineTime, details, origin, policyRevision);
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("recommendation_history_decode_failed");
         }

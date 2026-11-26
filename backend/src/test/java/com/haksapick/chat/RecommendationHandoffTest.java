@@ -230,6 +230,46 @@ class RecommendationHandoffTest {
         assertThrows(ResponseStatusException.class, () -> store.readHistory(user, 0, 101));
     }
 
+    @Test
+    void validatedCommonAnalysisIsPersistedAndSuppliedToDifferentOwner() {
+        String first=owner(),second=owner();
+        add(first,"현장실습");
+        add(second,"현장실습");
+        var src=source(row());
+        when(core.recommend(any())).thenAnswer(call -> {
+            RecommendationHandoff.CoreRequest req=call.getArgument(0);
+            if (req.preference_version()!=1) throw new IllegalStateException("unexpected_version");
+            var batch=response(req,false);
+            NoticeRow row=req.notices().get(0);
+            var entry=batch.putArray("common_analyses").addObject().put("analysis_revision","mock-v1");
+            var a=entry.putObject("analysis").put("notice_id",row.id())
+                .put("notice_version",row.content_hash()).put("content_sha256",row.digest())
+                .put("source_url",row.url()).put("published_at",row.posted_at());
+            var interpretation=a.putObject("interpretation").put("notice_id",row.id())
+                .put("kind","informational").put("eligibility_kind","not_applicable");
+            interpretation.putArray("kind_evidence").addObject().put("field","title").put("quote",row.title());
+            interpretation.putArray("topics");
+            interpretation.putArray("requirements");
+            interpretation.putArray("actions");
+            var deadline=interpretation.putObject("deadline").put("kind","not_applicable")
+                .putNull("date").putNull("local_time").putNull("raw_text");
+            deadline.putArray("evidence").addObject().put("field","content").put("quote","신청 자격 및 마감 없음");
+            batch.put("cache_hits",req.cached_analyses().size());
+            return batch;
+        });
+        service.execute(first,src);
+        service.execute(second,src);
+        var captured=org.mockito.ArgumentCaptor.forClass(RecommendationHandoff.CoreRequest.class);
+        verify(core,times(2)).recommend(captured.capture());
+        assertTrue(captured.getAllValues().get(0).cached_analyses().isEmpty());
+        var cached=captured.getAllValues().get(1).cached_analyses();
+        assertEquals(1,cached.size());
+        assertEquals("mock-v1",cached.get(0).path("analysis_revision").asText());
+        assertFalse(cached.get(0).toString().contains(first));
+        assertEquals(1,store.readHistory(first,0,10).size());
+        assertEquals(1,store.readHistory(second,0,10).size());
+    }
+
     private Set<String> fieldNames(com.fasterxml.jackson.databind.JsonNode node) {
         Set<String> names = new HashSet<>();
         node.fieldNames().forEachRemaining(names::add);

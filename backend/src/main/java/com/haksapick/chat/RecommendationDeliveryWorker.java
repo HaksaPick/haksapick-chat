@@ -22,7 +22,7 @@ class RecommendationDeliveryWorker {
                                  RecommendationResultStore results, RecommendationNotificationClient client) {
         this.jobs=jobs; this.preferences=preferences; this.results=results; this.client=client;
     }
-    @Scheduled(fixedDelayString="${haksapick.recommendation.delivery-delay-ms:2000}")
+    @Scheduled(fixedDelayString="${haksapick.recommendation.delivery-delay-ms:3000}",scheduler="bRecommendationScheduler")
     void tick() {
         if (!client.configured()) return;
         try { jobs.claimDelivery().ifPresent(this::process); }

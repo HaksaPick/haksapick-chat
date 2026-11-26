@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, model_validator, field_validator, ValidationError
 
 from app.notice.crawler_adapter import CrawlerNoticeProjection, adapt_crawler_notice
 from app.notice.metadata import MetadataScope, filter_metadata
@@ -31,6 +31,20 @@ class RecommendationBatchRequest(NoticeModel):
     selected_site_ids: tuple[str, ...] = Field(max_length=100)
     notices: tuple[CrawlerNoticeProjection, ...] = Field(max_length=MAX_REQUEST_NOTICES)
     cached_analyses: tuple[CachedAnalysis, ...] = Field(default_factory=tuple, max_length=MAX_REQUEST_NOTICES)
+
+    @field_validator("cached_analyses", mode="before")
+    @classmethod
+    def discard_malformed_cache(cls, value):
+        if not isinstance(value, (list, tuple)) or len(value) > MAX_REQUEST_NOTICES:
+            raise ValueError("invalid_cached_analysis_batch")
+        valid = []
+        for entry in value:
+            try:
+                valid.append(CachedAnalysis.model_validate(entry))
+            except ValidationError:
+                # Corruption is a cache miss, not a recommendation result.
+                continue
+        return tuple(valid)
 
     @model_validator(mode="after")
     def check_batch(self):
