@@ -31,7 +31,7 @@ public final class RecommendationHandoff {
             try {
                 LocalDate.parse(posted_at);
                 URI uri = URI.create(url);
-                if (!Set.of("http", "https").contains(uri.getScheme()) || uri.getHost() == null
+                if (uri.getScheme() == null || !Set.of("http", "https").contains(uri.getScheme()) || uri.getHost() == null
                         || uri.getUserInfo() != null) throw invalidSource();
             } catch (IllegalArgumentException | DateTimeException ex) {
                 throw invalidSource();

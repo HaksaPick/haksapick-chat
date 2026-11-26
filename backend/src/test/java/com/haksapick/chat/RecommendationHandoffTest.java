@@ -185,6 +185,14 @@ class RecommendationHandoffTest {
                 "2026-11-26", "12:00", Instant.parse("2026-11-26T03:01:00Z")));
     }
 
+    @Test
+    void relativeAndCredentialBearingSourceUrlsAreRejected() {
+        for (String url : List.of("/relative/path", "https://user:password@example.edu/15")) {
+            assertEquals(422, assertThrows(ResponseStatusException.class,
+                    () -> row(15, "board-a", url)).getStatusCode().value());
+        }
+    }
+
     private Set<String> fieldNames(com.fasterxml.jackson.databind.JsonNode node) {
         Set<String> names = new HashSet<>();
         node.fieldNames().forEachRemaining(names::add);
