@@ -11,6 +11,11 @@ const frontend=resolve(root,'frontend'), backend=resolve(root,'backend'), core=r
 const test=process.argv.includes('--test');
 const claude=process.argv.includes('--claude');
 const searchFixture=process.argv.includes('--search-fixture');
+const supabase=process.argv.includes('--supabase-search');
+if(supabase&&(searchFixture||claude||!test||process.env.CI||process.env.B_RUN_REAL_SEARCH_TEST!=='1'))throw Error('Real search test requires explicit local opt-in, mock Core and no fixture');
+const dbEnv={};
+if(supabase){for(const key of ['B_JDBC_URL','B_DB_USER','B_DB_PASSWORD']){if(!process.env[key]?.trim())throw Error('Missing '+key);dbEnv[key]=process.env[key];}
+if(!/^jdbc:postgresql:\/\//.test(dbEnv.B_JDBC_URL)||!/[?&]sslmode=(require|verify-ca|verify-full)(&|$)/.test(dbEnv.B_JDBC_URL)||!/^haksapick_b(?:\.[a-z0-9]+)?$/.test(dbEnv.B_DB_USER))throw Error('Approved limited TLS JDBC role required');}
 const model='claude-haiku-4-5-20251001';
 if(claude&&(test||process.env.CI))throw Error('Paid Claude mode is not allowed in CI/test');
 if(claude&&!process.env.ANTHROPIC_API_KEY?.trim())throw Error('Set ANTHROPIC_API_KEY in this terminal before starting Claude mode');
@@ -20,6 +25,8 @@ let vite,keys;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const env={...process.env};
 delete env.ANTHROPIC_API_KEY;
+if(supabase)for(const key of Object.keys(dbEnv))delete env[key];
+if(supabase)env.HAKSAPICK_RECOMMENDATION_ENABLED='0';
 delete env.HAKSAPICK_CLAUDE_MODEL;
 for(const name of Object.keys(env))if(/^(LANGSMITH_|LANGCHAIN_|ANTHROPIC_)/.test(name))delete env[name];
 env.LANGSMITH_TRACING='false';
@@ -55,7 +62,7 @@ async function waitFor(fn,p,label,timeout=90000){
 function check(value,label){if(!value)throw Error(label);console.log('PASS: '+label);}
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
 const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
-const kid=randomUUID(),issuer='urn:haksapick:local:'+randomUUID(),subject='local-dev-'+randomUUID();
+const kid=randomUUID(),issuer='urn:haksapick:local:'+randomUUID(),subject=supabase?'b-dev-supabase-20261127':'local-dev-'+randomUUID();
 const jwk={...publicKey.export({format:'jwk'}),kid,use:'sig',alg:'RS256'};
 function jwt(owner=subject,aud='haksapick'){
   const now=Math.floor(Date.now()/1000);
@@ -93,16 +100,14 @@ try{
     return r.ok&&(await r.json()).decision==='no_change';
   },cp,'FastAPI');
   const bp=child('java',['-jar','build/libs/haksapick-b-chat-backend-0.1.0.jar','--server.address=127.0.0.1','--server.port='+backPort,
-    '--spring.datasource.url=jdbc:h2:mem:local-'+randomUUID()+';DB_CLOSE_DELAY=-1',
-    '--spring.datasource.username=sa','--spring.datasource.password=','--spring.jpa.hibernate.ddl-auto=create-drop',
-    '--spring.profiles.active='+(searchFixture?'local,chat-search-fixture':'local'),
+    ...(supabase?['--spring.profiles.active=supabase','--spring.jpa.hibernate.ddl-auto=validate','--spring.sql.init.mode=never','--spring.datasource.hikari.maximum-pool-size=4','--haksapick.chat.notice-search-enabled=true','--haksapick.recommendation.worker-enabled=false','--haksapick.core.rank-url=http://127.0.0.1:'+corePort+'/internal/haksapick/rank']:['--spring.datasource.url=jdbc:h2:mem:local-'+randomUUID()+';DB_CLOSE_DELAY=-1','--spring.datasource.username=sa','--spring.datasource.password=','--spring.jpa.hibernate.ddl-auto=create-drop','--spring.profiles.active='+(searchFixture?'local,chat-search-fixture':'local')]),
     '--haksapick.chat.fixture-enabled='+searchFixture,'--haksapick.jwt.issuer='+issuer,'--haksapick.jwt.audience=haksapick',
     '--haksapick.jwt.jwks-uri=http://127.0.0.1:'+jwksPort+'/jwks','--haksapick.core.url='+coreUrl],
-    backend,{HAKSAPICK_CORE_INTERNAL_TOKEN:token});
+    backend,{...dbEnv,HAKSAPICK_CORE_INTERNAL_TOKEN:token});
   const backendUrl='http://127.0.0.1:'+backPort;
   await waitFor(async()=>{
     const r=await fetch(backendUrl+api+'/preferences',{headers:{Authorization:'Bearer '+jwt()},signal:AbortSignal.timeout(2000)});
-    return r.ok&&(await r.json()).preference_version===0;
+    return r.ok&&Number.isInteger((await r.json()).preference_version);
   },bp,'Spring');
   check((await fetch(backendUrl+api+'/preferences')).status===401,'Spring rejects missing JWT');
   check((await fetch(backendUrl+api+'/preferences',{headers:{Authorization:'Bearer '+jwt(subject,'wrong-audience')}})).status===401,'Spring rejects wrong audience');
@@ -148,12 +153,32 @@ try{
   await vite.listen();
   // Ensure the same public proxy path used by the browser can read the real initial snapshot.
   const proxySnapshot=await fetch(origin+api+'/preferences');
-  check(proxySnapshot.ok&&(await proxySnapshot.json()).preference_version===0,'local proxy returns initial Spring snapshot');
+  const before=await proxySnapshot.json();
+  check(proxySnapshot.ok&&Number.isInteger(before.preference_version)&&(!supabase?before.preference_version===0:true),'local proxy returns initial Spring snapshot');
   check((await fetch(origin+api+'/preferences',{headers:{Origin:'https://outside.invalid'}})).status===403,'local proxy rejects cross-origin request');
   check((await fetch(origin+api+'/chat',{method:'POST',body:'{}'})).status===403,'local proxy rejects POST without same-origin origin');
   check((await fetch(origin+'/api/other')).status===404,'local proxy denies non-chat API');
-  console.log('Local connected chat: '+origin+'/tools/haksapick/ ('+(claude?'Claude Haiku 4.5, paid session budget':'Mock Core')+', temporary database'+(searchFixture?', SYNTHETIC NOTICE FIXTURE':'')+')');
-  if(test){
+  console.log('Local connected chat: '+origin+'/tools/haksapick/ ('+(claude?'Claude Haiku 4.5, paid session budget':'Mock Core')+(supabase?', real Supabase read-only search test':', temporary database')+(searchFixture?', SYNTHETIC NOTICE FIXTURE':'')+')');
+  if(supabase){
+    const send=async(message,extra={},owner=subject)=>{
+      const r=await fetch(backendUrl+api+'/chat',{method:'POST',headers:{Authorization:'Bearer '+jwt(owner),'Content-Type':'application/json'},body:JSON.stringify({message,...extra})});
+      check(r.ok,'real search HTTP '+r.status);
+      const result=await r.json();
+      check(result.decision==='no_change'&&result.search_result?.synthetic===false,'real source and no proposal');
+      return result.search_result;
+    };
+    const hits=await send('최근 필라테스 공지 찾아줘');
+    check(hits.status==='found'&&hits.items.length>0&&hits.items.every(x=>/^https?:\/\//.test(x.url??x.source_url??'')&&x.title),'real notice titles and source links');
+    const ids=hits.items.map(x=>x.notice_id);
+    const detail=await send('공지 ID '+ids[0]+'의 내용을 자세히 보여줘',{recent_notice_ids:ids});
+    check(detail.status==='found'&&detail.items.length===1&&detail.items[0].notice_id===ids[0],'real notice detail preserves identity');
+    const miss=await send('최근 장학금 공지 찾아줘');
+    check(miss.status==='empty'&&miss.items.length===0,'unselected scholarship notices excluded');
+    const other=await send('최근 필라테스 공지 찾아줘',{},'other-'+randomUUID());
+    check(other.status==='not_linked'&&other.items.length===0,'unmapped JWT subject cannot read selected notices');
+    const after=await (await fetch(origin+api+'/preferences')).json();
+    check(JSON.stringify(after)===JSON.stringify(before),'read-only search preserves preference snapshot');
+  }else if(test){
     if(searchFixture){
       const send=async(message,extra={})=>{
         const r=await fetch(origin+api+'/chat',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({message,...extra})});

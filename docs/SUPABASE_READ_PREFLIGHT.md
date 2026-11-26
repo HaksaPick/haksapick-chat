@@ -39,3 +39,8 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 - 코드 f75e254에서 B_RUN_SUPABASE_PREFLIGHT=1, Gradle test --tests com.haksapick.chat.SupabaseReadPreflightTest --rerun-tasks --console=plain: BUILD SUCCESSFUL in 9s, 5 tasks executed. JUnit 상세 XML은 미제공. B_PREFLIGHT_OWNER 미설정이므로 owner 범위 검증 미완료. Spring 전체 기동/실검색/저장은 별도.
 - 관리 연결 재조회: 기존 A 사용자 1명, 게시판 선택 사용자 1명, 활성 선택 게시판 1건, 해당 선택 범위 내 적격 최근 공지 15건(기존 길이/URL/해시/90일 조건). owner link 0건. 임의 실제 사용자 매핑하지 않음.
 - 다음: 팀 승인된 기존 사용자와 개발용 subject의 명시적 매핑(회원가입/로그인 기능 추가 없음), owner preflight, 실제 검색, 추천/저장 검증. 로컬 환경변수는 현재 PowerShell 세션 한정이며 sslmode=require는 암호화만 검증; 운영은 인증서 및 verify-full 설정 별도 확인.
+
+## 승인된 개발용 매핑 및 실검색 (2026-11-27)
+- 사용자 승인 후 기존 A 사용자 1명과 `b-dev-supabase-20261127`을 연결. A 사용자/선택 게시판 데이터는 수정하지 않음. A user_id UNIQUE이므로 통합 시 실제 subject로 이관해야 하며 개발 subject를 운영 인증에 사용하지 않는다.
+- 제한된 role에서 활성 선택 게시판 1개(체육진흥원), 적격 공지 15건, 선택 외 공지 접근 차단 확인. 장학금 및 현장실습 문자열 일치 0건. 필라테스 공지 존재. 실제 JDBC scope 테스트와 Spring 서버 테스트는 로컬 실행 필요.
+- `B_PREFLIGHT_OWNER=b-dev-supabase-20261127` 지정 후 기존 preflight 실행. Frontend의 `npm run test:supabase:search`는 `B_RUN_REAL_SEARCH_TEST=1`에만 실행, 기존 환경변수 이용. Loopback 임시 JWKS/Mock Core(실제 BM25 rank endpoint), PostgreSQL profile, DDL validate, worker 및 유료 호출 OFF. 실검색/원문 링크/상세/미선택 공지/미연결 subject/설정 불변 테스트. 검색용 mock 계획은 생산 LLM 평가가 아님. 실제 DB 데이터 변경 및 추천 실행 금지. CI 사용 금지.

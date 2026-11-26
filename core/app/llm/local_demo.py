@@ -169,6 +169,9 @@ class LocalDemoInterpreter:
                 search_plan=SearchPlan(mode="search",groups=[["AI","인턴"],["현장실습"]]),
                 proposed_changes=[ChangeOperation(operation="add",condition=ConditionDraft(polarity="include",text=t))
                                   for t in ("AI 인턴 모집","현장실습 모집")])
+        if message == "최근 필라테스 공지 찾아줘":
+            return DialogueInterpretation(decision="no_change", assistant_message="개발용 검색 계획입니다.",
+                search_plan=SearchPlan(mode="search",groups=[["필라테스"]]))
         if any(x in message for x in ("찾아줘","찾아 줘","보여줘","알려줘")) and not any(x in message for x in ("추가","설정","앞으로","제외")):
             groups=[["AI","인턴"]] if "AI 인턴" in message else []
             if "현장실습" in message: groups.append(["현장실습"])
