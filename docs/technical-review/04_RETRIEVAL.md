@@ -1,6 +1,6 @@
 # 공지 검색 — 메타데이터, 관련어 확장, Bigram, BM25
-선택한 게시판 ID로 먼저 필터링하고 제목/본문을 검색한다. 현재 내부 추천 API는 게시판 ID 필터만 적용하며
-학교 및 날짜 필터는 지원 코드가 있지만 해당 API에 연결되지 않았다. 권한 검사를 대신하지 않는다.
+전체 활성 수집 공지에서 제목/본문을 검색한다. Backend가 전달한 배치의 출처 ID allowlist를 Core에서 재검증하며
+사용자 게시판 선택은 요구하지 않는다. 채팅 검색 기본 기간은 게시일 최근 90일, SQL title-group 직접 일치 우선 및 BM25 정렬. 메타데이터 필터는 사용자 소유권 검사를 대신하지 않는다.
 [query_expansion.py](../../core/app/notice/query_expansion.py): 학사 사전 13개 그룹, include 조건만 최대 8개 alias, 원본 유지.
 [bm25.py](../../core/app/notice/bm25.py): 문자 2-gram 토큰화, TF/IDF/문서 길이 기반 순위.
 원본 점수 및 각 alias 점수의 0.7배 중 최댓값, 여러 조건도 최대 점수. [retrieval.py](../../core/app/notice/retrieval.py) 기본값 bm25_dictionary_bigram.

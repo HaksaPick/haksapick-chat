@@ -148,11 +148,11 @@ JSON 필드명, 점수/라벨 방식, 한 번에 처리할 후보 수와 결과 
 POST /internal/haksapick/recommend, X-HaksaPick-Internal-Token (기존
 대화 API와 동일한 서버 간 인증). Backend만 호출하며 외부 공개 API가 아니다.
 요청: preference_version (strict nonnegative int), confirmed_preferences,
-academic_profile (optional), selected_site_ids (필수, 빈 배열은 전체 선택 아님),
+academic_profile (optional), selected_site_ids (필수, Backend가 전달한 실제 후보 출처 ID allowlist; 빈 배열은 전체 허용 아님),
 notices (A의 7개 projection 객체 배열, 개발용 최대 3건).
 Core 서버 시계 사용, 사용자 ID 및 실행 시각 입력 없음. Backend가 소유권과
 확정 스냅샷을 검증하고 조회한 데이터만 전달해야 한다. selected_site_ids는
-메타데이터 필터이며 인증/권한 자체가 아니다.
+내부 메타데이터 필터이며 사용자 게시판 선택이나 인증/권한 자체가 아니다. 검색 및 추천의 원천 후보는 전체 활성 수집 출처다.
 
 응답: preference_version, evaluated_at, status (complete/partial/failed),
 input_count, excluded_notice_ids, results (기존 RecommendationResult),

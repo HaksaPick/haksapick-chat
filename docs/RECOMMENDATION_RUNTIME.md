@@ -14,7 +14,7 @@ Frontend→Backend 사용자 JWT, Backend→Python Core 인증, 외부 A 수집 
 | 계기 | 호출 | 처리 |
 |---|---|---|
 | C 기존 사용자 서비스 진입(필요 시)/수동 추천 갱신 | RecommendationIntegrationService.enqueue(authenticatedOwner); 필요 시 기존 refresh HTTP 경로를 사용자 API로 사용 | 공통 Backend가 검증한 JWT sub로 한 사용자 작업 등록 |
-| A 신규/수정 수집 완료 | POST /api/tools/haksapick/internal/recommendations/notices-changed | 서비스 JWT scope recommendation:enqueue, 변경 ID 배열 최대 100개; 선택 게시판의 연결된 사용자만 등록 |
+| A 신규/수정 수집 완료 | POST /api/tools/haksapick/internal/recommendations/notices-changed | 서비스 JWT scope recommendation:enqueue, 변경 ID 배열 최대 100개; 활성 출처 변경이면 모든 검증된 연결 사용자 작업 등록 |
 | B 관심 조건 승인 | PreferenceService.approve | 설정 변경과 작업 등록 같은 DB 트랜잭션, 중복 승인에는 재등록 없음 |
 | 주기적 보충 | RecommendationWorker.recovery | 5분마다 최대 100명, 최근 확인 후 6시간 지난 완료 작업 및 신규 연결 사용자 |
 
@@ -27,12 +27,12 @@ A의 기존 API는 신규 ID를 반환하지만 수정 ID 전달/콜백은 아�
 
 - b_recommendation_job: 사용자당 한 행, generation으로 중복/실행 중 새 요청 병합.
 - DB 전역 worker gate lease 5분. 5초 간격으로 한 사용자·공지 한 건씩 실행.
-  외부 모델 호출은 DB 트랜잭션 밖에서 수행. 저장 전 lease, 사용자 설정, 원문/선택 게시판 재검증.
+  외부 모델 호출은 DB 트랜잭션 밖에서 수행. 저장 전 lease, 사용자 설정, 원문/활성 출처 재검증.
 - b_recommendation_daily_budget: KST 날짜별 개인화 공지 평가 시도 30건 기본, 1~100 설정 가능.
   paid 실행 전에 원자적으로 예약, 실패해도 환불하지 않는다.
   공통+개인 모델 최대 2회/건(캐시 히트면 1회). Core의 별도 기존 프로세스 예산도 유지.
   이 수치는 운영 SLA 또는 실제 비용 측정이 아니라 보수적인 개발 기본값이다.
-- 선택 게시판 중 게시/갱신 최근 90일(7~365일 설정). SQL에서 기존 정상 결과의
+- 전체 활성 수집 출처 중 게시/갱신 최근 90일(7~365일 설정). SQL에서 기존 정상 결과의
   사용자/설정/원본/게시판/날짜/digest/정책 버전 일치 시 제외한다.
   실패는 1시간 냉각 후 재대상, 배치 통신/검증 실패는 지수 backoff 5회 후 주기 복구.
 - 최대 30건/120KiB 후보를 무과금 Core rank API로 정렬하고 한 건만 개인화 평가.
@@ -56,7 +56,7 @@ A의 기존 API는 신규 ID를 반환하지만 수정 ID 전달/콜백은 아�
 - GET /api/tools/haksapick/me/recommendations/current?page=0&size=30
   items/page/size/hasMore. 기존 C NoticeResponse의 id/title/category/department/publishedAt/
   sourceUrl/reason/tags 및 notice_version/evaluated_at. tags는 확인된 데이터가 없어 빈 배열.
-  현재 사용자·설정·선택 게시판·원본 해시/digest·정책 revision·마감 상태 일치만 반환.
+  현재 사용자·설정·활성 출처·원본 해시/digest·정책 revision·마감 상태 일치만 반환.
 - GET /api/tools/haksapick/me/recommendations/history?page=0&size=30
   items/page/size. 과거 판단, 실행 ID와 당시 원본 제목/URL, 이유, 분류, 조건 일치 결과.
   최대 100건/페이지. origin=core만 조회; demo-user는 운영 API 사용 금지.
@@ -86,11 +86,11 @@ A의 기존 API는 신규 ID를 반환하지만 수정 ID 전달/콜백은 아�
   공유 DB에 재실행 금지. 역할과 테이블은 이미 생성했다.
 - 모든 B 테이블 RLS, anon/authenticated 접근 없음. service_role은 기존 추천 결과/이력 SELECT만.
   b_recommendation_writer는 NOLOGIN 서버 그룹, B 테이블 필요한 SELECT/INSERT/UPDATE만;
-  history INSERT/SELECT, UPDATE/DELETE 불가. 실제 로그인 역할 membership은 아직 부여하지 않았다.
-- A의 notices/sites/user_sites에 대한 제한된 서버 SELECT 및 RLS 접근은 A/DB 담당 승인 필요.
+  history INSERT/SELECT, UPDATE/DELETE 불가. 제한 로그인 역할 haksapick_b 연결 및 JDBC 접속 검증 완료.
+- B 제한 서버는 A의 활성 notices/sites만 SELECT 가능. user_sites는 B에서 읽지 않으며 기존 A 데이터와 정책은 유지.
   A의 기존 권한은 변경하지 않았다. 관리자 postgres 계정을 운영 앱에 그대로 쓰지 말 것.
 - b_recommendation_owner_link에는 인증 JWT subject와 A bigint user_id를 팀이 검증해 연결한다.
-  브라우저나 모델이 매핑을 생성할 수 없으며 현재 연결 사용자 0명. 임의 사용자 매핑 금지.
+  브라우저나 모델이 매핑을 생성할 수 없으며 개발 검증용 연결 1명(운영 subject 이관 필요). 임의 사용자 매핑 금지.
 - 보존/삭제 주기(캐시, 큐, 이력, 보류, outbox)와 실제 사용자 데이터 정책은 팀 승인 필요.
 
 ## 5. 로컬 및 통합 실행
@@ -137,6 +137,6 @@ Java 및 Python 테스트 작성(실행 대기). 원격 저장소 clone 네트�
 상대팀 이벤트/화면 연결이 남아 있다. 통합 B→C 서비스 토큰 발급은 필요하지 않다. 채팅의 실시간 공지 검색과 사용자별 주기 설정 UI는 이번 범위 외.
 
 ### 실제 DB 연결 준비 (2026-11-27)
-[실데이터 읽기 전용 사전검증](SUPABASE_READ_PREFLIGHT.md) 참조. 공유 DB 관리 연결에서 실제 공지 형식/해시/후보 수 및 접근 준비 상태를 조회했다. 제품의 JDBC 사용자 권한과 선택 게시판 사용자 매핑은 여전히 미검증이며, worker 활성화·유료 호출·실제 알림 전송은 보류한다.
+[실데이터 읽기 전용 사전검증](SUPABASE_READ_PREFLIGHT.md) 참조. 공유 DB 관리 연결에서 실제 공지 형식/해시/후보 수 및 접근 준비 상태를 조회했다. 제품의 JDBC 접속 및 이전 검색 smoke는 통과. 전체 활성 출처로 변경한 후 신규 Spring/worker SQL 회귀는 로컬 검증 필요하며, worker 활성화·유료 추천 호출·실제 알림 전송은 보류한다.
 
 2026-11-27 사용자 승인으로 제한 JDBC 계정 haksapick_b와 A 읽기 전용 RLS 정책을 실제 적용했다. 비밀번호는 미설정이며 실제 JDBC 로그인 및 사용자 매핑은 대기. 자세한 권한/검증은 SUPABASE_READ_PREFLIGHT.md 참조. 연결 제한 5에 맞춰 Hikari 최대 4로 설정한다.

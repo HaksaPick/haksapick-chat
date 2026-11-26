@@ -61,7 +61,7 @@ eligibility/deadline/bucket 전달 계약은 미확정. C 쪽 코드를 변경�
 | 담당 | 확인 |
 |---|---|
 | A/Backend | bigint users.user_id와 플랫폼 JWT sub 문자열의 안전한 매핑 및 F1~F3 소유권 검사. 현재 A 코드에 사용자별 JWT 인증 없음. |
-| A/Backend | 운영 read-only 접속 방식, 선택 게시판의 권한 확인, 새 공지·수정 공지·기존 공지 조회 범위/페이지 및 예시 JSON. 빈 사이트 선택은 전체 접근이 아님. |
+| A/Backend | 운영 read-only 접속 방식, 활성 공개 공지 출처의 범위, 새 공지·수정 공지·기존 공지 조회 범위/페이지 및 예시 JSON. 사용자 게시판 선택은 B 범위에서 제외. |
 | A | 날짜 추정 여부, 본문 없음 처리, URL 변경 버전 표시. 첨부 추출·변경 감지는 실제 서비스 확장 시 별도 협의. |
 | B/Backend | 승인 설정 스냅샷·버전으로 추천 실행, 실패 및 재처리, 결과 저장 책임 및 비용 상한. |
 | B/C | 알림 후보 결정(권고: 안전한 recommend만, review 별도 표시), 사용자 소유권·버전 재확인 및 결과 전달 주체. |
@@ -122,7 +122,7 @@ publishedAt/sourceUrl/reason/tags를 사용한다. 현재 main의 NoticeService�
 
 B 개발용 Backend에 RecommendationExecutionService, RecommendationHandoff,
 RecommendationResultStore 및 JPA b_recommendation_result를 추가했다.
-신뢰된 서버 코드가 소유자와 선택 게시판/공지 목록을 제공하고, Spring이 승인된 설정
+신뢰된 서버 코드가 소유자와 전체 활성 공지에서 검증한 후보 목록을 제공하고, Spring이 승인된 설정
 스냅샷을 읽은 뒤 Core 내부 API를 호출한다(최대 3건, 기본 URL 미설정, 재시도 없음).
 응답의 ID/버전/본문+URL digest/출처/설정 버전/처리 수/실패/조건 및 원문 근거를 검사하고
 결정 정책과 불일치하면 배치 전체를 거절한다. 저장 직전 설정 스냅샷을 재확인한다.
@@ -139,7 +139,7 @@ reason은 검증된 분류 및 사용자 승인 조건에 기반한 문장으로
   C는 공지 ID를 기준으로 A 원본의 제목·부서·게시일·링크 등을 결합한다.
 - category/tags는 현재 B 판단 DTO에 공통 분석 주제가 반환되지 않으므로 임의 생성하지 않는다.
 - 분석 결과 저장과 알림 전송은 구분한다. 알림 후보 DTO 반환은 전송 완료가 아니다.
-  실제 발송 직전 소유권/선택 범위/현재 버전을 다시 확인해야 하며 C의 중복 방지 계약을 재사용한다.
+  실제 발송 직전 소유권/활성 출처/현재 버전을 다시 확인해야 하며 C의 중복 방지 계약을 재사용한다.
   실행 트리거 및 데이터 공급 어댑터는 아직 연결되지 않았다.
 
 새 테이블은 기존 독립 개발용 H2에서 생성하는 개발 계약이며 Supabase에 SQL을 실행하지 않았다.
@@ -240,7 +240,7 @@ B-only 빌드에서는 C 포트가 없으면 outbox pending을 유지한다.
 [대화 탐색 계약](CHAT_CONVERSATIONAL_SEARCH.md). 공통 Spring의 기존 채팅 API를 확장한다.
 B ChatPanel 및 기존 인증 transport를 사용하며 C의 별도 B HTTP 호출/서비스 JWT는 필요하지 않다.
 C 화면 통합 시 search_result를 설정 변경안보다 먼저 표시하고 기존 승인/취소 계약 유지.
-A 데이터는 기존 선택 게시판 소유권 JOIN을 읽기 전용 사용한다. 스키마 변경 및 A/C 저장소 변경 없음.
+A 데이터는 전체 활성 sites/notices를 읽기 전용으로 사용하며 사용자별 owner link는 소유권 확인에만 유지한다. A/C 저장소 및 A 데이터 변경 없음. B 전용 RLS/grant 변경은 별도 기록.
 실제 사용자 연결/DB 권한/통합 E2E 미검증.
 
 ### 확정된 A/B 첨부 범위

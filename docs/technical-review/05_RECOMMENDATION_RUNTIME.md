@@ -32,11 +32,11 @@
 
 ## 어떻게 구현했는가
 
-1. C 로그인/수동 갱신, A 신규/수정 ID 이벤트, B 승인, 주기 보충을 사용자 작업으로 통합한다.
+1. C 서비스 진입/수동 갱신, A 신규/수정 ID 이벤트, B 승인, 주기 보충을 사용자 작업으로 통합한다.
    `RecommendationTriggerController`, `PreferenceService.approve`, `RecommendationWorker.recovery`.
    A와 C의 실제 발신 연결은 담당자 작업이다.
-2. `RecommendationWorkStore`: owner mapping과 A의 user_sites/sites/notices JOIN으로
-   승인된 게시판 원본만 가져온다. 현재 설정·공지 버전·digest·정책 revision에 해당하는
+2. `RecommendationWorkStore`: owner mapping과 A의 활성 sites/notices JOIN으로
+   사용자 게시판 선택 없이 전체 활성 공개 수집 공지를 가져온다. 현재 설정·공지 버전·digest·정책 revision에 해당하는
    기존 정상 결과는 새 모델 호출 대상에서 제외한다.
 3. PostgreSQL job/generation/lease 및 일일 예산 예약으로 작업 중복 및 처리량을 제한한다.
    현재 초기값: 전역 worker 1개, 최대 후보 30건, 평가 1건/turn, 30회 평가 시도/일,
