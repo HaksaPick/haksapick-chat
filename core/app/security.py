@@ -13,7 +13,8 @@ MAX_CONTEXT_BYTES = 128 * 1024
 MAX_CONCURRENT = 4
 PATH = "/internal/haksapick/interpret"
 RECOMMEND_PATH = "/internal/haksapick/recommend"
-PROTECTED_PATHS = frozenset({PATH, RECOMMEND_PATH})
+RANK_PATH = "/internal/haksapick/rank"
+PROTECTED_PATHS = frozenset({PATH, RECOMMEND_PATH, RANK_PATH})
 
 
 class ContextLimit(ValueError):

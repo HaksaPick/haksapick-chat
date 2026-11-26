@@ -124,3 +124,35 @@ def test_real_provider_disabled_by_default(monkeypatch):
     monkeypatch.delenv("HAKSAPICK_RECOMMENDATION_ENABLED", raising=False)
     r = TestClient(create_app()).post(RECOMMEND_PATH, json=payload(), headers=HEADERS)
     assert r.status_code == 503 and r.json()["detail"] == "recommendation_disabled"
+
+
+def test_persistent_cache_round_trip_and_revision_binding(setup):
+    client, common, personal, _ = setup
+    p = payload()
+    first = client.post(RECOMMEND_PATH, json=p, headers=HEADERS).json()
+    assert first["cache_hits"] == 0 and len(first["common_analyses"]) == 1
+    p["cached_analyses"] = first["common_analyses"]
+    p["preference_version"] = 4
+    second = client.post(RECOMMEND_PATH, json=p, headers=HEADERS).json()
+    assert second["cache_hits"] == 1 and common.calls == ["1"]
+    assert personal.calls == [("1", 3), ("1", 4)]
+    p["cached_analyses"][0]["analysis_revision"] = "old-revision"
+    third = client.post(RECOMMEND_PATH, json=p, headers=HEADERS).json()
+    assert third["cache_hits"] == 0 and common.calls == ["1", "1"]
+    p["cached_analyses"] = third["common_analyses"]
+    p["cached_analyses"][0]["analysis"]["content_sha256"] = "0" * 64
+    fourth = client.post(RECOMMEND_PATH, json=p, headers=HEADERS).json()
+    assert fourth["cache_hits"] == 0 and common.calls == ["1", "1", "1"]
+
+
+def test_cache_preserved_when_personal_analysis_fails(setup):
+    client, common, personal, _ = setup
+    personal.fail.add("1")
+    p = payload()
+    first = client.post(RECOMMEND_PATH, json=p, headers=HEADERS).json()
+    assert first["status"] == "failed" and len(first["common_analyses"]) == 1
+    personal.fail.clear()
+    p["cached_analyses"] = first["common_analyses"]
+    second = client.post(RECOMMEND_PATH, json=p, headers=HEADERS).json()
+    assert second["status"] == "complete" and second["cache_hits"] == 1
+    assert common.calls == ["1"]

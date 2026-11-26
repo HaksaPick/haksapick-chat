@@ -17,6 +17,7 @@ from app.dialogue.workflow import LangGraphDialogueRunner
 from app.llm.adapter import DialogueInterpreter, LangChainClaudeInterpreter
 from app.llm.budget import BudgetExceeded, LocalBudget
 from app.notice.pipeline import RecommendationPipeline, build_claude_pipeline
+from app.notice.rank_api import RankRequest, RankResponse, rank_page
 from app.notice.batch_api import (RecommendationBatchRequest, RecommendationBatchResponse,
                                   prepare_batch, execute_batch)
 from app.telemetry import record, traced_request
@@ -98,6 +99,16 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
             raise HTTPException(status_code=503, detail="llm_unavailable") from None
         finally:
             slots.release()
+
+    @app.post("/internal/haksapick/rank", response_model=RankResponse)
+    def rank(request: RankRequest) -> RankResponse:
+        try:
+            serialize_context(request)
+            return rank_page(request)
+        except ContextLimit:
+            raise HTTPException(status_code=413, detail="context_limit") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="invalid_notice_batch") from None
 
     @app.post("/internal/haksapick/recommend", response_model=RecommendationBatchResponse)
     def recommend(request: RecommendationBatchRequest) -> RecommendationBatchResponse:
