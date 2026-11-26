@@ -33,3 +33,9 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 
 ### 로컬 연결 준비
 비밀번호는 관리자 권한을 가진 팀원이 로컬 psql의 `\\password haksapick_b`로 설정하고 안전하게 보관한다. 채팅/저장소/명령줄 인자에 비밀번호를 넣지 않는다. Supabase Connect에서 Session pooler 호스트를 복사한다(지역으로 호스트 추측 금지). JDBC URL은 `jdbc:postgresql://<session-pooler-host>:5432/postgres?sslmode=verify-full`, 사용자명은 `haksapick_b.<project-ref>` (direct 연결은 haksapick_b). 로컬 인증서/네트워크 준비 후 실제 연결을 검증한다. 연결 제한 5에 맞춰 애플리케이션 실행 시 SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=4를 지정한다. Worker와 유료 호출은 초기 검증 중 비활성. 기존 사용자 매핑은 신뢰된 팀 확인 후 별도 등록한다.
+
+## 실제 로컬 접속 검증 (2026-11-27)
+- 사용자 로컬 psql 17.12에서 Session pooler / sslmode=require 접속 성공: current_user=haksapick_b, current_database=postgres. 관리자 비밀번호 변경 없이 B 비밀번호만 로컬 생성 및 설정. 비밀값 미수집.
+- 코드 f75e254에서 B_RUN_SUPABASE_PREFLIGHT=1, Gradle test --tests com.haksapick.chat.SupabaseReadPreflightTest --rerun-tasks --console=plain: BUILD SUCCESSFUL in 9s, 5 tasks executed. JUnit 상세 XML은 미제공. B_PREFLIGHT_OWNER 미설정이므로 owner 범위 검증 미완료. Spring 전체 기동/실검색/저장은 별도.
+- 관리 연결 재조회: 기존 A 사용자 1명, 게시판 선택 사용자 1명, 활성 선택 게시판 1건, 해당 선택 범위 내 적격 최근 공지 15건(기존 길이/URL/해시/90일 조건). owner link 0건. 임의 실제 사용자 매핑하지 않음.
+- 다음: 팀 승인된 기존 사용자와 개발용 subject의 명시적 매핑(회원가입/로그인 기능 추가 없음), owner preflight, 실제 검색, 추천/저장 검증. 로컬 환경변수는 현재 PowerShell 세션 한정이며 sslmode=require는 암호화만 검증; 운영은 인증서 및 verify-full 설정 별도 확인.
