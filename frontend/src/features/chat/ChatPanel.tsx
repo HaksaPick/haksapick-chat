@@ -13,7 +13,7 @@ type Entry = {
   answer?: ChatResponse; proposalStatus?: ProposalStatus;
 };
 const PROMPTS = [
-  '현장실습 모집 공지를 알려줘', '장학금 소식에 관심 있어', '인턴·취업 프로그램을 추천해줘',
+  '현장실습 모집 공지를 관심 조건에 추가해줘', '장학금 소식에 관심 있어', '인턴·취업 프로그램에 관심 있어',
 ];
 function strengthLabel(condition: { polarity: 'include' | 'exclude'; strength: 'preferred' | 'required' }): string {
   if (condition.polarity === 'include') return condition.strength === 'required' ? '꼭 알려주기' : '우선 추천';
@@ -257,7 +257,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
               <label className="hpc-sr-only" htmlFor="hpc-message-input">채팅 메시지</label>
               <textarea id="hpc-message-input" ref={textarea} value={draft} rows={2} maxLength={2000}
                 disabled={!snapshot || loading || busy} onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown}
-                placeholder={loading ? '조건을 확인하는 중입니다…' : !snapshot ? '연결을 확인해 주세요' : '필요한 공지나 제외할 조건을 입력하세요…'}/>
+                placeholder={loading ? '조건을 확인하는 중입니다…' : !snapshot ? '연결을 확인해 주세요' : '관심 조건 설정 또는 공지 조회 요청을 입력하세요…'}/>
               <button type="submit" aria-label="메시지 전송" title="메시지 전송" disabled={!available || !draft.trim()}><Send size={18} aria-hidden="true"/></button>
             </form>
             </ComposerLight>

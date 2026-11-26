@@ -13,12 +13,12 @@ test('has an accessible chat header, suggestions, explicit approval notice and m
   assert.match(html, /UI 시연 모드/);
   assert.match(html, /채팅/);
   assert.match(html, /승인/);
-  assert.match(html, /현장실습 모집 공지를 알려줘/);
+  assert.match(html, /현장실습 모집 공지를 관심 조건에 추가해줘/);
   assert.match(html, /확정된 설정만 표시합니다/);
 });
 test('a proposed change alone never modifies confirmed preferences', async () => {
   const gateway = createPreviewGateway();
-  const proposal = await gateway.send('현장실습 모집 알려줘', []);
+  const proposal = await gateway.send('현장실습 모집 조건을 추가해줘', []);
   assert.equal(proposal.decision, 'propose');
   assert.equal((await gateway.getPreferences()).conditions.length, 0);
   await gateway.approve(proposal.proposal_id!);
@@ -48,7 +48,7 @@ test('ordinary chat and short assent never auto-approve', async () => {
 
 test('preview pending acknowledgement preserves the original proposal for explicit approval', async () => {
   const gateway = createPreviewGateway();
-  const proposal = await gateway.send('현장실습 모집 알려줘', []);
+  const proposal = await gateway.send('현장실습 모집 조건을 추가해줘', []);
   const reply = await gateway.send('좋아.', [], undefined, { active_proposal_id: proposal.proposal_id });
   assert.equal(reply.decision, 'no_change');
   assert.equal((await gateway.getPreferences()).conditions.length, 0);
@@ -66,7 +66,7 @@ test('local HTTP mode labels the temporary database and Mock AI without claiming
 
 test('change card explanation follows its actual approval, cancellation and verification status', async () => {
   const gateway = createPreviewGateway();
-  const answer = await gateway.send('현장실습 모집 알려줘', []);
+  const answer = await gateway.send('현장실습 모집 조건을 추가해줘', []);
   const snapshot = await gateway.getPreferences();
   const common = { answer, snapshot, busy: false, onApprove: () => {}, onCancel: () => {}, onEdit: () => {} };
   const cases = [
@@ -86,4 +86,23 @@ test('change card explanation follows its actual approval, cancellation and veri
       assert.doesNotMatch(markup, /서버에서 확정 조건을 다시 조회해 반영했습니다/);
     }
   }
+});
+
+test('notice lookup never changes preferences and confirms actual data is unavailable in preview', async () => {
+  const gateway = createPreviewGateway();
+  for (const message of ['정보 가져와줘', '현장실습 모집 공지를 알려줘', '현장실습 공지 찾아줘']) {
+    const answer = await gateway.send(message, []);
+    assert.equal(answer.decision, 'no_change');
+    assert.match(answer.assistant_message, /실제 공지 데이터를 가져올 수 없어요/);
+    assert.equal(answer.proposal_id, undefined);
+  }
+  const first = await gateway.send('현장실습 모집을 추가해줘', []);
+  await gateway.approve(first.proposal_id!);
+  for (const message of ['현장실습 모집 공지를 알려줘', '현장실습 모집을 추가해줘']) {
+    const answer = await gateway.send(message, []);
+    assert.equal(answer.decision, 'no_change');
+    assert.equal(answer.proposal_id, undefined);
+  }
+  assert.equal((await gateway.getPreferences()).conditions.length, 1);
+  assert.equal((await gateway.getPreferences()).preference_version, 1);
 });

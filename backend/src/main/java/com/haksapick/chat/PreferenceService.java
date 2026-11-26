@@ -55,6 +55,7 @@ public class PreferenceService {
         Snapshot latest = read(owner);
         if (latest.preference_version() != baseVersion) throw conflict();
         ChatValidation.validateCore(new CoreReply("propose", "Proposal requires review", operations, null, null), latest);
+        if (ConditionIdentity.introducesDuplicate(latest, operations)) throw conflict();
         String id = UUID.randomUUID().toString();
         PendingProposal pending = new PendingProposal(id, owner, baseVersion, encode(operations),
                 clock.instant().plus(Duration.ofMinutes(15)));
@@ -74,6 +75,7 @@ public class PreferenceService {
         List<Operation> operations = decodeOperations(proposal.operationsJson());
         ChatValidation.validateCore(new CoreReply("propose", "Applying reviewed proposal", operations, null, null), before);
 
+        if (ConditionIdentity.introducesDuplicate(before, operations)) throw conflict();
         List<Condition> updated = new ArrayList<>(before.confirmed_preferences().conditions());
         for (Operation op : operations) {
             if ("add".equals(op.operation())) {

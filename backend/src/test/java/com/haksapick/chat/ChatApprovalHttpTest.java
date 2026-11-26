@@ -306,4 +306,33 @@ class ChatApprovalHttpTest {
                 .andExpect(jsonPath("$.confirmed_preferences.conditions", hasSize(0)))
                 .andExpect(jsonPath("$.preference_version").value(3));
     }
+
+    @Test
+    void repeatedConfirmedConditionNeverStagesOrIncrementsVersion() throws Exception {
+        String owner = newUser();
+        String id = staged(owner, "현장실습 모집");
+        mvc.perform(authenticated(post(ROOT + "/proposals/" + id + "/approve"), owner))
+                .andExpect(status().isOk());
+        long count = proposals.count();
+        when(core.interpret(any())).thenReturn(propose("  현장실습   모집 "));
+        mvc.perform(send(owner, "현장실습 모집 조건 추가")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("no_change"))
+                .andExpect(jsonPath("$.proposal_id").isEmpty());
+        org.junit.jupiter.api.Assertions.assertEquals(count, proposals.count());
+        mvc.perform(authenticated(get(ROOT + "/preferences"), owner))
+                .andExpect(jsonPath("$.preference_version").value(1))
+                .andExpect(jsonPath("$.confirmed_preferences.conditions", hasSize(1)));
+    }
+
+    @Test
+    void duplicateWithinSingleProposalIsNotStaged() throws Exception {
+        String owner = newUser();
+        Operation op = propose("장학금").proposed_changes().get(0);
+        when(core.interpret(any())).thenReturn(new CoreReply("propose", "검토", List.of(op, op), null, "trace"));
+        mvc.perform(send(owner, "장학금 추가")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("no_change"))
+                .andExpect(jsonPath("$.proposal_id").isEmpty());
+        mvc.perform(authenticated(get(ROOT + "/preferences"), owner))
+                .andExpect(jsonPath("$.preference_version").value(0));
+    }
 }

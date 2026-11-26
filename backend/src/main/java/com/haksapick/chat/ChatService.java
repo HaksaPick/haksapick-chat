@@ -93,6 +93,10 @@ public class ChatService {
             return new Reply("no_change", "같은 변경안이 검토 중이에요. 기존 변경안의 승인 또는 취소 버튼을 눌러 주세요.",
                     List.of(), null, null, null);
         }
+        if (ConditionIdentity.introducesDuplicate(before, result.proposed_changes())) {
+            log.info("[Backend] trace_id={} stage=confirmed_duplicate status=blocked", traceId);
+            return new Reply("no_change", ConditionIdentity.GUIDANCE, List.of(), null, null, null);
+        }
         String proposalId = preferences.stage(owner, before.preference_version(), result.proposed_changes());
         log.info("[Backend] trace_id={} stage=proposal_staged status=ok", traceId);
         return new Reply(result.decision(), result.assistant_message(),

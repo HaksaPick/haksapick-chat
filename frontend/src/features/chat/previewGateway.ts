@@ -1,6 +1,28 @@
 /** Explicitly local-only UI fixture. It never reaches a server, Core, or user DB. */
 import type { ChatGateway, ChangeOperation, ChatResponse, Condition, ConfirmedSnapshot } from './chatApi.ts';
 
+const lookupUnavailable = '공지를 조회하려는 요청으로 이해했어요. 현재는 UI 시연 모드라 실제 공지 데이터를 가져올 수 없어요. 관심 조건은 변경하지 않았어요.';
+const duplicateGuidance = '이미 같은 관심 조건이 있거나 변경안 안에 중복 조건이 있어요. 기존 조건은 유지됩니다.';
+const conditionKey = (c: Omit<Condition, 'condition_id'>) =>
+  JSON.stringify([c.scope, c.polarity, c.strength, c.text.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu, ' ')]);
+
+function introducesDuplicate(conditions: Condition[], changes: ChangeOperation[]): boolean {
+  const before = new Map<string, number>();
+  for (const c of conditions) before.set(conditionKey(c), (before.get(conditionKey(c)) ?? 0) + 1);
+  const after = new Map(before);
+  for (const change of changes) {
+    if (change.operation !== 'add') {
+      const c = conditions.find(item => item.condition_id === change.target_condition_id);
+      if (c) after.set(conditionKey(c), (after.get(conditionKey(c)) ?? 0) - 1);
+    }
+    if (change.operation !== 'remove') {
+      const key = conditionKey(change.condition);
+      after.set(key, (after.get(key) ?? 0) + 1);
+    }
+  }
+  return [...after].some(([key, count]) => count > Math.max(1, before.get(key) ?? 0));
+}
+
 export function createPreviewGateway(): ChatGateway {
   let conditions: Condition[] = [];
   let version = 0;
@@ -26,6 +48,12 @@ export function createPreviewGateway(): ChatGateway {
         decision: 'no_change', assistant_message: '네, 필요한 학교 소식이 떠오르면 언제든 이야기해 주세요.',
         clarification: null, proposed_changes: [],
       };
+      if (!context?.unresolved_question &&
+          !/추가|포함|제외|삭제|수정|변경|지워|빼줘|빼 줘|설정|조건|받고 싶|받고싶|앞으로|계속|알림|알려주면|알려 주면/u.test(short) &&
+          /공지|정보|소식|목록|현장실습|장학금|인턴|취업/u.test(short) &&
+          /(?:가져\s*와|찾아|검색해|조회해|보여\s*줘|알려\s*줘)(?:\s*주세요|\s*줘|\s*줘요|요|주세요)?$/u.test(short)) {
+        return { decision: 'no_change', assistant_message: lookupUnavailable, clarification: null, proposed_changes: [] };
+      }
       const changes: ChangeOperation[] = [];
       if (message.includes('현장실습')) changes.push({ operation: 'add', condition: { scope: 'notices', polarity: 'include', strength: 'preferred', text: '현장실습 모집' } });
       if (message.includes('국가장학금')) changes.push({ operation: 'add', condition: { scope: 'notices', polarity: 'exclude', strength: 'required', text: '국가장학금 신청' } });
@@ -39,6 +67,9 @@ export function createPreviewGateway(): ChatGateway {
         decision: 'ask', assistant_message: '어떤 유형의 공지를 원하시나요? 관심 분야나 제외할 주제를 구체적으로 알려 주세요.',
         clarification: '관심 분야 또는 제외할 주제를 알려 주세요.', proposed_changes: [],
       };
+      if (introducesDuplicate(conditions, changes)) return {
+        decision: 'no_change', assistant_message: duplicateGuidance, clarification: null, proposed_changes: [],
+      };
       const proposalId = 'sample-proposal-' + (++serial);
       pending.set(proposalId, { version, changes });
       return {
@@ -50,6 +81,7 @@ export function createPreviewGateway(): ChatGateway {
     async approve(proposalId) {
       const item = pending.get(proposalId);
       if (!item || item.version !== version) throw Error('시연 변경안이 만료됐습니다. 다시 제안해 주세요.');
+      if (introducesDuplicate(conditions, item.changes)) throw Error('중복 관심 조건은 적용할 수 없습니다.');
       for (const change of item.changes) {
         if (change.operation === 'add') conditions.push({ ...change.condition, condition_id: 'sample-' + (++serial) });
         if (change.operation === 'update') conditions = conditions.map(c => c.condition_id === change.target_condition_id ? { ...change.condition, condition_id: c.condition_id } : c);

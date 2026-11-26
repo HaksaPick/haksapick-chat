@@ -89,3 +89,17 @@ poetry run pytest tests/test_recommendation_api.py tests/test_api.py tests/test_
 
 사용자 로컬 실행 (f38fb670b43f1fcac2f8dda9ea7fcc894aa95b71): 62 passed in 1.40s.
 원본 터미널 로그는 미확보. 전체 통합 CI 및 실데이터 연동은 별도 확인한다.
+
+## 7. 공통 DB 결정 및 사용자 시연 결함 (2026-11-26)
+
+사용자 확인: 통합 DB는 Supabase PostgreSQL. H2는 B 독립 개발/테스트용으로 유지한다.
+운영 JDBC 접속 방식/권한/RLS, A 사용자 ID 매핑, 스키마 생성 및 데이터 이관은 별도 합의와 검증이 필요하다.
+공통 DB 확정은 실제 접속 및 테이블 생성 완료를 의미하지 않는다.
+
+UI 시연에서 '현장실습 모집 공지를 알려줘'가 조건 추가로 반복 처리되어 동일 조건이 2개 승인된 문제를 확인했다.
+시연 gateway는 실제 Backend/Claude/Supabase에 접속하지 않는다. 실제 Core의 기존 중복 방지는 대기 중인 동일 제안만 대상으로 했고 Backend 승인 단계에도 확정 조건 중복 검사 부재.
+수정: 좁은 공지 조회 의도에 대해 no_change 및 연결 미완료 안내, 명시적 변경 요청 유지.
+Core 및 Backend(제안/승인)와 시연 gateway에서 scope/polarity/strength 및 정규화한 text가 같은 중복 증가 차단.
+기존 중복 자동 삭제 금지, 혼합 변경안은 일부만 조용히 적용하지 않고 전체 차단. 의미상 유사 조건 탐지는 별도.
+실제 공지 조회와 표시, 추천 Backend 연결 및 Supabase 스키마 적용은 아직 미완료.
+신규 회귀 테스트 및 Claude 프롬프트 변경 후 품질 평가 대기. 기존 gold 및 과거 평가 결과는 변경하지 않는다.

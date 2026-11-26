@@ -11,6 +11,8 @@ from app.guardrails.output import ModelInterpretation, inspect_output
 from app.schemas.dialogue import DialogueInterpretation, DialogueRequest, DialogueResponse, validate_proposed_targets
 from app.telemetry import record, traced_request
 from app.dialogue.state_router import route_pending_reply, suppress_duplicate
+from app.dialogue.notice_intent import route_notice_lookup
+from app.dialogue.condition_identity import introduces_duplicate, DUPLICATE_CONFIRMED_GUIDANCE
 
 
 class DialogueState(TypedDict, total=False):
@@ -21,8 +23,13 @@ class DialogueState(TypedDict, total=False):
 
 def _state_route(request):
     result = route_pending_reply(request)
+    reason = "pending_short_reply" if result else None
+    if result is None:
+        result = route_notice_lookup(request)
+        if result is not None:
+            reason = "notice_lookup_unavailable"
     record(request.trace_id, "state_router", "ok", route="rule" if result else "interpreter",
-           reason="pending_short_reply" if result else None)
+           reason=reason)
     return result
 
 
@@ -51,6 +58,9 @@ def _guard(request, parsed):
         if duplicate is not None:
             safe = duplicate
             reason = "duplicate_pending_proposal"
+        elif introduces_duplicate(request, safe):
+            safe = DialogueInterpretation(decision="no_change", assistant_message=DUPLICATE_CONFIRMED_GUIDANCE)
+            reason = "duplicate_confirmed_condition"
     except Exception:
         record(request.trace_id, "output_guard", "error")
         raise

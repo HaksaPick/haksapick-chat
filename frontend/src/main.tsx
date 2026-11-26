@@ -11,10 +11,10 @@ import './features/chat/chatExperience.css';
 const fixture = createPreviewGateway();
 const preview: ChatGateway = {
   ...fixture,
-  async send(message, history, signal) {
+  async send(message, history, signal, context) {
     await new Promise<void>(resolve => setTimeout(resolve, 1400));
     if (signal?.aborted) throw new Error('preview_request_aborted');
-    return fixture.send(message, history, signal);
+    return fixture.send(message, history, signal, context);
   },
 };
 
