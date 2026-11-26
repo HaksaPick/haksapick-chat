@@ -13,6 +13,8 @@ _SUBJECT = re.compile(r"공지|정보|소식|목록|현장실습|장학금|인�
 
 
 def route_notice_lookup(request: DialogueRequest) -> DialogueInterpretation | None:
+    if request.notice_search_enabled:
+        return None  # structured model planning for search, not the old unavailable route
     message = " ".join(unicodedata.normalize("NFKC", request.message).split())
     # Prefer existing clarification/explicit settings requests; never drop mixed intent.
     if request.unresolved_question or _CHANGE.search(message):

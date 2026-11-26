@@ -48,4 +48,5 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
         particle = "으로" if label == "우선 추천" else "로"
         explanations.append(f"‘{name}’은 {reason} ‘{label}’{particle} 설정할게요.")
     message = "\n".join(explanations) + "\n변경안을 확인하고 승인하면 적용돼요."
-    return DialogueInterpretation(decision="propose", assistant_message=message, proposed_changes=changes)
+    return DialogueInterpretation(decision="propose", assistant_message=message, proposed_changes=changes,
+                                  search_plan=value.search_plan)

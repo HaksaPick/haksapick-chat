@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
 
 
 class StrictModel(BaseModel):
@@ -52,6 +52,42 @@ class PendingProposal(StrictModel):
     operations: list[ChangeOperation] = Field(min_length=1, max_length=8)
 
 
+class SearchPlan(StrictModel):
+    """Untrusted read-only plan, never SQL or an authorization grant."""
+    mode: Literal["search", "refine", "details"]
+    groups: list[list[str]] = Field(default_factory=list, max_length=4)
+    notice_ids: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("groups")
+    @classmethod
+    def validate_groups(cls, groups):
+        if any(not 1 <= len(group) <= 4 for group in groups):
+            raise ValueError("invalid_search_groups")
+        if any(not isinstance(t, str) or not 1 <= len(t.strip()) <= 80
+               or len(t) > 80 or any(ord(c) < 32 for c in t)
+               for group in groups for t in group):
+            raise ValueError("invalid_search_term")
+        return groups
+
+    @field_validator("notice_ids")
+    @classmethod
+    def validate_ids(cls, ids):
+        if len(set(ids)) != len(ids) or any(not i.isascii() or not i.isdecimal()
+                    or len(i) > 19 or not 0 < int(i) <= 9223372036854775807 for i in ids):
+            raise ValueError("invalid_search_ids")
+        return ids
+
+    @model_validator(mode="after")
+    def shape(self):
+        if self.mode == "search" and (not self.groups or self.notice_ids):
+            raise ValueError("search_requires_terms")
+        if self.mode == "refine" and not self.groups:
+            raise ValueError("refine_requires_terms")
+        if self.mode == "details" and not self.notice_ids:
+            raise ValueError("details_requires_references")
+        return self
+
+
 class DialogueRequest(StrictModel):
     message: str = Field(min_length=1, max_length=2000)
     preference_version: int = Field(ge=0)
@@ -60,6 +96,8 @@ class DialogueRequest(StrictModel):
     pending_proposal: PendingProposal | None = None
     unresolved_question: str | None = Field(default=None, max_length=500)
     trace_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+    notice_search_enabled: bool = False
+    recent_notice_ids: list[str] = Field(default_factory=list, max_length=8)
 
 
 class DialogueInterpretation(StrictModel):
@@ -67,6 +105,7 @@ class DialogueInterpretation(StrictModel):
     assistant_message: str = Field(min_length=1, max_length=2000)
     proposed_changes: list[ChangeOperation] = Field(default_factory=list, max_length=8)
     clarification: str | None = Field(default=None, min_length=1, max_length=500)
+    search_plan: SearchPlan | None = None
 
     @model_validator(mode="after")
     def check_decision_consistency(self) -> "DialogueInterpretation":
@@ -74,7 +113,7 @@ class DialogueInterpretation(StrictModel):
             if not self.proposed_changes or self.clarification is not None:
                 raise ValueError("propose requires changes and no clarification")
         elif self.decision == "ask":
-            if self.proposed_changes or not self.clarification:
+            if self.proposed_changes or not self.clarification or self.search_plan is not None:
                 raise ValueError("ask requires clarification and no proposed changes")
         elif self.proposed_changes or self.clarification is not None:
             raise ValueError("no_change must not propose changes or ask a clarification")

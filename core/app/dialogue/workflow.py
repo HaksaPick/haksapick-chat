@@ -56,10 +56,11 @@ def _guard(request, parsed):
         safe, reason = inspect_output(parsed, request)
         duplicate = suppress_duplicate(request, safe)
         if duplicate is not None:
-            safe = duplicate
+            safe = duplicate.model_copy(update={"search_plan": safe.search_plan})
             reason = "duplicate_pending_proposal"
         elif introduces_duplicate(request, safe):
-            safe = DialogueInterpretation(decision="no_change", assistant_message=DUPLICATE_CONFIRMED_GUIDANCE)
+            safe = DialogueInterpretation(decision="no_change", assistant_message=DUPLICATE_CONFIRMED_GUIDANCE,
+                                          search_plan=safe.search_plan)
             reason = "duplicate_confirmed_condition"
     except Exception:
         record(request.trace_id, "output_guard", "error")
