@@ -204,7 +204,19 @@ try {
       await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary')",'new pending proposal visible');
       await send('앞으로도 이런 공지를 받고 싶어');
       await expect("document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'existing approval controls move to latest reply without automatic approval');
-      await click('.hpc-proposal .hpc-btn-primary');
+      // The card can render before submit() clears its busy state. Do not
+      // click a disabled button, retry an approval, or target an older card.
+      const latestApprovalButton="(()=>[...document.querySelectorAll('.hpc-message-assistant')].at(-1)?.querySelector('.hpc-proposal .hpc-btn-primary'))()";
+      await expect("(()=>{const b="+latestApprovalButton+";return !!b && !b.disabled && !document.querySelector('#hpc-message-input')?.disabled})()",'latest approval button enabled after reply');
+      const priorApprovals=network.filter(r=>r.path.endsWith('/approve')).length;
+      const clicked=await evaluate("(()=>{const b="+latestApprovalButton+";if(!b||b.disabled)return false;b.click();return true})()");
+      if(!clicked){await diagnose('latest approval button not actionable');throw Error('latest approval button not actionable');}
+      try{await retry(()=>network.filter(r=>r.path.endsWith('/approve')).length>priorApprovals,15000);}
+      catch{await diagnose('latest approval request missing');throw Error('latest approval request missing');}
+      if(network.filter(r=>r.path.endsWith('/approve')).length!==priorApprovals+1 ||
+          network.filter(r=>r.path.endsWith('/approve')).at(-1)?.status!==200){
+        await diagnose('latest approval HTTP result');throw Error('latest approval HTTP result');
+      }
       await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2') && [...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인')",'latest approval action persists same pending proposal');
     }
   } else {
