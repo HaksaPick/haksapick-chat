@@ -30,17 +30,20 @@ class RecommendationWorker {
     private final ObjectMapper json;
     private final String revision;
     private final int lookbackDays, dailyLimit;
+    private final boolean deferLexicalMisses;
 
     RecommendationWorker(RecommendationWorkStore jobs, PreferenceService preferences, RecommendationCoreClient core,
                          RecommendationExecutionService execution, ObjectMapper json,
                          @Value("${haksapick.recommendation.policy-revision:2026-11-27-v1}") String revision,
                          @Value("${haksapick.recommendation.lookback-days:90}") int lookbackDays,
-                         @Value("${haksapick.recommendation.daily-evaluation-limit:30}") int dailyLimit) {
+                         @Value("${haksapick.recommendation.daily-evaluation-limit:30}") int dailyLimit,
+                         @Value("${haksapick.recommendation.defer-lexical-misses:false}") boolean deferLexicalMisses) {
         if (lookbackDays<7 || lookbackDays>365 || dailyLimit<1 || dailyLimit>100
                 || !RecommendationHandoff.bounded(revision,128))
             throw new IllegalArgumentException("invalid_recommendation_worker_limits");
         this.jobs=jobs; this.preferences=preferences; this.core=core; this.execution=execution;
         this.json=json; this.revision=revision; this.lookbackDays=lookbackDays; this.dailyLimit=dailyLimit;
+        this.deferLexicalMisses=deferLexicalMisses;
     }
 
     @Scheduled(fixedDelayString="${haksapick.recommendation.worker-delay-ms:5000}",scheduler="bRecommendationScheduler")
@@ -63,15 +66,30 @@ class RecommendationWorker {
                 jobs.finish(claim,false,null,0);
                 return;
             }
-            List<NoticeRow> candidates=jobs.pending(claim.owner(),snapshot.preference_version(),revision,lookbackDays);
+            List<NoticeRow> candidates=jobs.pending(claim.owner(),snapshot.preference_version(),revision,lookbackDays,deferLexicalMisses);
             if (candidates.isEmpty()) {
                 jobs.finish(claim,false,null,0);
                 return;
             }
             // Rank a bounded page cheaply. One paid notice per turn gives other owners a chance.
             RankRequest request=fitPage(snapshot,candidates);
-            List<NoticeRow> ranked=RecommendationHandoff.ranked(request,core.rank(request));
+            var response=core.rank(request);
+            List<NoticeRow> ranked=RecommendationHandoff.ranked(request,response);
             NoticeRow next=ranked.get(0);
+            if (deferLexicalMisses) {
+                int positive=response.path("positive_count").intValue();
+                if (positive<ranked.size()) {
+                    List<NoticeRow> due=jobs.deferLexicalMisses(claim,snapshot,
+                            ranked.subList(positive,ranked.size()),revision);
+                    if (positive==0) {
+                        if (due.isEmpty()) {
+                            jobs.finish(claim,true,null,2);
+                            return;
+                        }
+                        next=due.get(0);
+                    }
+                }
+            }
             if (!jobs.reserve(claim,dailyLimit)) {
                 jobs.finish(claim,true,"daily_budget_exhausted",300);
                 return;

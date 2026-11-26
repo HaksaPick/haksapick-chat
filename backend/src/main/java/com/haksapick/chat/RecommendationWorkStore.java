@@ -123,7 +123,7 @@ class RecommendationWorkStore {
 
     /** The database JOIN is the scope check. Input notice IDs are never an authorization grant. */
     @Transactional(readOnly=true)
-    List<NoticeRow> pending(String owner, long version, String revision, int days) {
+    List<NoticeRow> pending(String owner, long version, String revision, int days, boolean deferLexicalMisses) {
         return db.query("""
             SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
             FROM public.b_recommendation_owner_link l
@@ -146,11 +146,47 @@ class RecommendationWorkStore {
                     array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
                  AND (r.bucket<>'analysis_error' OR r.evaluated_at>now()-interval '1 hour')
               )
+              AND (NOT ? OR NOT EXISTS (
+                SELECT 1 FROM public.b_recommendation_deferred d
+                WHERE d.owner_id=l.owner_id AND d.preference_version=? AND d.policy_revision=?
+                 AND d.notice_id=n.notice_id::text AND d.notice_version=n.content_hash
+                 AND d.site_id=n.site_id AND d.posted_at=n.posted_at::text
+                 AND d.content_sha256=encode(sha256(convert_to(
+                     array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
+                 AND d.not_before>now()
+              ))
             ORDER BY n.posted_at DESC,n.notice_id DESC LIMIT 30
             """,(rs,i)-> {
                 try { return NOTICE.mapRow(rs,i); }
                 catch (ResponseStatusException ex) { return null; }
-            }, owner,days,days,version,revision).stream().filter(Objects::nonNull).toList();
+            }, owner,days,days,version,revision,deferLexicalMisses,version,revision).stream().filter(Objects::nonNull).toList();
+    }
+
+    /**
+     * Optional lexical-miss deferral, never a negative recommendation. Once the
+     * six-hour hold expires the same source/preference/policy snapshot is eligible
+     * again and cannot be deferred a second time.
+     */
+    @Transactional
+    List<NoticeRow> deferLexicalMisses(Claim claim,Snapshot snapshot,List<NoticeRow> rows,String revision) {
+        assertLease(claim);
+        List<NoticeRow> due=new ArrayList<>();
+        for (NoticeRow row:rows) {
+            String resultId=RecommendationRecord.key(claim.owner(),snapshot.preference_version(),row);
+            String id=RecommendationHandoff.hash(RecommendationHandoff.jsonArray(resultId,revision));
+            int inserted=db.update("""
+                INSERT INTO public.b_recommendation_deferred
+                    (id,owner_id,notice_id,notice_version,content_sha256,site_id,posted_at,
+                     preference_version,policy_revision,not_before,reason)
+                VALUES (?,?,?,?,?,?,?,?,?,now()+interval '6 hours','lexical_no_hit')
+                ON CONFLICT(id) DO NOTHING
+                """,id,claim.owner(),row.id(),row.content_hash(),row.digest(),row.site_id(),
+                row.posted_at(),snapshot.preference_version(),revision);
+            if (inserted==0 && Boolean.TRUE.equals(db.queryForObject("""
+                SELECT not_before<=now() FROM public.b_recommendation_deferred WHERE id=?
+                """,Boolean.class,id))) due.add(row);
+        }
+        return List.copyOf(due);
     }
 
     @Transactional(readOnly=true)
