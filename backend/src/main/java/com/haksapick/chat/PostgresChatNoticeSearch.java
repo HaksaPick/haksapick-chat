@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/** No model-generated SQL, no writes, no access outside verified owner-selected active boards. */
+/** No model-generated SQL, no writes, only verified owner and all active public source boards. */
 @Service
 @Profile("supabase")
 @ConditionalOnProperty(name="haksapick.chat.notice-search-enabled",havingValue="true")
@@ -39,27 +39,25 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
         Boolean linked=db.queryForObject("SELECT EXISTS(SELECT 1 FROM public.b_recommendation_owner_link WHERE owner_id=:owner)",args,Boolean.class);
         if (!Boolean.TRUE.equals(linked)) return new SearchResult("not_linked",List.of(),false,plan.mode());
         Boolean sites=db.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM public.b_recommendation_owner_link l
-              JOIN public.user_sites u ON u.user_id=l.a_user_id
-              JOIN public.sites s ON s.site_id=u.site_id AND s.is_active WHERE l.owner_id=:owner)
+            SELECT EXISTS(SELECT 1 FROM public.sites s WHERE s.is_active)
             """,args,Boolean.class);
         if (!Boolean.TRUE.equals(sites)) return new SearchResult("no_sites",List.of(),false,plan.mode());
         if ("current".equals(plan.mode())) return savedCurrent(owner);
         StringBuilder sql=new StringBuilder("""
             SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
             FROM public.b_recommendation_owner_link l
-            JOIN public.user_sites u ON u.user_id=l.a_user_id
-            JOIN public.sites s ON s.site_id=u.site_id AND s.is_active
-            JOIN public.notices n ON n.site_id=u.site_id
+            JOIN public.sites s ON s.is_active
+            JOIN public.notices n ON n.site_id=s.site_id
             WHERE l.owner_id=:owner AND length(trim(n.title))>0 AND length(n.title)<=500
               AND length(trim(n.body))>0 AND length(n.body)<=30000 AND length(n.url)<=2000
+              AND n.url ~ '^https?://[^/[:space:]]+' AND n.posted_at IS NOT NULL
               AND n.content_hash=encode(sha256(convert_to(n.title||chr(10)||n.body,'UTF8')),'hex')
             """);
         if ("search".equals(plan.mode())) {
             if (plan.posted_from()==null && plan.posted_to()==null)
-                sql.append(" AND (n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date - :days OR n.updated_at >= now()-(:days * interval '1 day'))");
+                sql.append(" AND n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date - :days");
             // Explicit posting-date filters override the default lookback; never substitute deadline dates.
-            // Reject unbounded historical scans: the DB scope is still the user's selected boards.
+            // Reject unbounded historical scans: the DB scope is all active public notice sources.
             if (plan.posted_from()==null && plan.posted_to()!=null) {
                 args.put("postedFrom",java.sql.Date.valueOf(java.time.LocalDate.parse(plan.posted_to()).minusDays(365)));
                 sql.append(" AND n.posted_at >= :postedFrom");
@@ -70,22 +68,27 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
         }
         if (plan.posted_from()!=null) {args.put("fromDate",java.sql.Date.valueOf(plan.posted_from()));sql.append(" AND n.posted_at >= :fromDate");}
         if (plan.posted_to()!=null) {args.put("toDate",java.sql.Date.valueOf(plan.posted_to()));sql.append(" AND n.posted_at <= :toDate");}
+        List<String> titleGroups=new ArrayList<>();
         if (Set.of("search","refine").contains(plan.mode()) && !plan.groups().isEmpty()) {
             List<String> groups=new ArrayList<>();
             int index=0;
             for (List<String> group:plan.groups()) {
-                List<String> terms=new ArrayList<>();
+                List<String> terms=new ArrayList<>(),titleTerms=new ArrayList<>();
                 for (String raw:group) {
                     String name="term"+index++;
                     // strpos is literal: %, _, quotes are never SQL patterns or executable text.
                     args.put(name,raw.strip().toLowerCase(Locale.ROOT));
                     terms.add("(strpos(lower(n.title||chr(10)||n.body),:"+name+")>0)");
+                    titleTerms.add("(strpos(lower(n.title),:"+name+")>0)");
                 }
                 groups.add("("+String.join(" AND ",terms)+")");
+                titleGroups.add("("+String.join(" AND ",titleTerms)+")");
             }
             sql.append(" AND (").append(String.join(" OR ",groups)).append(")");
         }
-        sql.append(" ORDER BY n.posted_at DESC,n.notice_id DESC LIMIT 31");
+        sql.append(" ORDER BY ");
+        if (!titleGroups.isEmpty()) sql.append("CASE WHEN (").append(String.join(" OR ",titleGroups)).append(") THEN 0 ELSE 1 END,");
+        sql.append("n.posted_at DESC,n.notice_id DESC LIMIT 31");
         List<NoticeRow> rows=db.query(sql.toString(),args,(rs,i)-> {
             try {
                 return new NoticeRow(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),
@@ -121,6 +124,9 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
             if (!page.isEmpty()) {
                 RankRequest rank=request(prefs,page);
                 rows=RecommendationHandoff.ranked(rank,core.rank(rank));
+                // Keep full title-group matches ahead of incidental body mentions.
+                // Stable sorting preserves BM25 order within each tier.
+                rows=rows.stream().sorted(Comparator.comparingInt(r->titleGroupMatch(r.title(),plan.groups())?0:1)).toList();
             } else return new SearchResult("empty",List.of(),true,plan.mode());
         }
         int cap="details".equals(plan.mode())?3:5;
@@ -162,6 +168,10 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
     }
     private RankRequest request(Confirmed prefs,List<NoticeRow> page) {
         return new RankRequest(prefs,page.stream().map(NoticeRow::site_id).distinct().toList(),List.copyOf(page));
+    }
+    static boolean titleGroupMatch(String title,List<List<String>> groups) {
+        String normalized=title.toLowerCase(Locale.ROOT);
+        return groups.stream().anyMatch(g->!g.isEmpty() && g.stream().allMatch(t->normalized.contains(t.strip().toLowerCase(Locale.ROOT))));
     }
     static String excerpt(String body,List<String> terms,int limit) {
         String normalized=body.toLowerCase(Locale.ROOT);

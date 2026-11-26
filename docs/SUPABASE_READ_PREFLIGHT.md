@@ -57,3 +57,9 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 ### 추가 수동 테스트 화면 검토
 - 장학금 검색은 empty 응답: 기존 체육진흥원 선택 범위와 일치. 오류 아님. Backend empty 안내에 선택 게시판 범위를 명시하고 게시판 선택 확인 제안; 범위 자동 확대 금지. HTTP 회귀 테스트 1개 추가.
 - 미래 수신 요청에서 '필라테스', '무료 운동 프로그램' 두 조건이 preferred, pending으로 정상 생성. 승인 화면까지 확인됐으나 실제 승인/저장/재시작 여부는 미확인. 두 조건에서 사용자가 요청한 모집 목적 누락: 결과 발표/시설 안내까지 넓어질 수 있음(실제 오추천 미확인). 프롬프트와 provider schema의 조건 텍스트 설명에 공유 목적과 개별 수식어 보존 추가. 필라테스에 무료 조건을 임의 전파하지 않음. 두 runner의 조건 보존/좁은 제외 회귀 테스트 4개 추가. 모델 응답 품질은 실제 Claude 재검증 필요. provider_parse에 topic/decision/search_mode 메타데이터만 추가해 guard 차단과 계획 누락 구분(입력/원문/키 미출력). 실제 DB 수정 및 유료 호출 없음.
+
+## 2026-11-27 설계 정정: 사용자 게시판 선택 제거 (이전 범위 설명을 대체)
+- 사용자 결정: 검색과 개인화 추천 모두 활성 수집 게시판 전체 대상. `user_sites`는 A 자체 데이터로 유지하되 B 조회/추천/이벤트/결과 카드에서 사용하지 않음. 기존 owner link는 인증 사용자와 B 데이터 소유권 확인에만 유지. `selected_site_ids` 내부 Core wire 필드는 Backend가 실제 전달한 후보의 출처 allowlist이며 사용자 선택을 의미하지 않음.
+- Supabase migration `b_all_active_public_notice_scope` 적용. B 역할의 active sites/notices SELECT RLS를 전체 활성 공개 수집 공지로 변경, B 전용 user_sites SELECT 정책 및 열 grant 제거. A 기존 anon/authenticated 정책, A 데이터, 사용자 및 B 설정 데이터 유지. 제한 역할 실제 SQL에서 active posted 90일 유효 공지 1,187건(129개 출처), 장학금 본문/제목 일치 197건, 제목 일치 99건 확인. 직전 게시 또는 갱신 90일 기준 2,285/269/112와는 기간 의미가 다름. 비활성 출처 및 A write/선택 테이블 접근 차단 확인.
+- 일반 검색 기본 기간은 게시일 최근 90일(기존 설정값 유지)로 수정; 재수집 updated_at으로 과거 공지를 최근 공지로 오인하지 않음. 추천은 신규/갱신 후보 조건과 예산/버전/마감 검증 유지. SQL title-group 일치 우선 후 게시일 내림차순 후보 최대30, Core BM25 rank 후에도 제목 일치 우선, 카드 최대5. 장학금 예시는 실제 2026-11-26 공지이며 정확한 top5는 로컬 검증 필요. 기존 필라테스 공지는 2025-12-24/2026-01-08 게시로 최근 90일에는 없을 수 있음; 역사 조회는 명시적 기간 사용. 원문 클릭/모델 품질 별도.
+- 추천 변경 이벤트는 활성 출처 변경이면 모든 연결 owner를 dedup enqueue; pending/current/cards는 전체 활성 공지와 owner 별 버전/원문 검증. Worker는 비활성 유지, 유료 호출 없음. Opt-in preflight에서 실제 read-only recommendation SQL과 미매핑 owner 차단 검사. 기존 검색 smoke의 장학금 empty 기대를 실제 제목/URL/상세/설정 불변 검증으로 전환. 로컬 테스트 아직 실행하지 않음.

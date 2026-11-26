@@ -169,15 +169,14 @@ try{
       check(result.decision==='no_change'&&result.search_result?.synthetic===false,'real source and no proposal');
       return result.search_result;
     };
-    const hits=await send('최근 필라테스 공지 찾아줘');
+    const hits=await send('최근 장학금 공지 찾아줘');
     check(hits.status==='found'&&hits.items.length>0&&hits.items.every(x=>/^https?:\/\//.test(x.url??x.source_url??'')&&x.title),'real notice titles and source links');
     const ids=hits.items.map(x=>x.notice_id);
     const detail=await send('공지 ID '+ids[0]+'의 내용을 자세히 보여줘',{recent_notice_ids:ids});
     check(detail.status==='found'&&detail.items.length===1&&detail.items[0].notice_id===ids[0],'real notice detail preserves identity');
-    const miss=await send('최근 장학금 공지 찾아줘');
-    check(miss.status==='empty'&&miss.items.length===0,'unselected scholarship notices excluded');
-    const other=await send('최근 필라테스 공지 찾아줘',{},'other-'+randomUUID());
-    check(other.status==='not_linked'&&other.items.length===0,'unmapped JWT subject cannot read selected notices');
+    check(hits.items.every(x=>x.title.includes('장학금')),'direct scholarship titles prioritized across all active boards');
+    const other=await send('최근 장학금 공지 찾아줘',{},'other-'+randomUUID());
+    check(other.status==='not_linked'&&other.items.length===0,'unmapped JWT subject cannot read notices');
     const after=await (await fetch(origin+api+'/preferences')).json();
     check(JSON.stringify(after)===JSON.stringify(before),'read-only search preserves preference snapshot');
   }else if(test){

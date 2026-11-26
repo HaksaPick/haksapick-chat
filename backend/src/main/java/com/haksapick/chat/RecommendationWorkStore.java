@@ -55,10 +55,9 @@ class RecommendationWorkStore {
                 || new HashSet<>(ids).size()!=ids.size()) throw RecommendationHandoff.invalidSource();
         return named.update("""
             INSERT INTO public.b_recommendation_job(owner_id)
-            SELECT DISTINCT l.owner_id FROM public.b_recommendation_owner_link l
-            JOIN public.user_sites u ON u.user_id=l.a_user_id
-            JOIN public.notices n ON n.site_id=u.site_id
-            WHERE n.notice_id IN (:ids)
+            SELECT l.owner_id FROM public.b_recommendation_owner_link l
+            WHERE EXISTS (SELECT 1 FROM public.notices n JOIN public.sites s ON s.site_id=n.site_id AND s.is_active
+                          WHERE n.notice_id IN (:ids))
             """ + UPSERT, Map.of("ids", ids));
     }
 
@@ -127,9 +126,8 @@ class RecommendationWorkStore {
         return db.query("""
             SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
             FROM public.b_recommendation_owner_link l
-            JOIN public.user_sites u ON u.user_id=l.a_user_id
-            JOIN public.sites s ON s.site_id=u.site_id AND s.is_active
-            JOIN public.notices n ON n.site_id=u.site_id
+            JOIN public.sites s ON s.is_active
+            JOIN public.notices n ON n.site_id=s.site_id
             WHERE l.owner_id=? AND (n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date-?
               OR n.updated_at >= now()-(? * interval '1 day'))
               AND length(trim(n.title))>0 AND length(n.title)<=500
@@ -194,9 +192,8 @@ class RecommendationWorkStore {
         return db.query("""
             SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
             FROM public.b_recommendation_owner_link l
-            JOIN public.user_sites u ON u.user_id=l.a_user_id
-            JOIN public.sites s ON s.site_id=u.site_id AND s.is_active
-            JOIN public.notices n ON n.site_id=u.site_id
+            JOIN public.sites s ON s.is_active
+            JOIN public.notices n ON n.site_id=s.site_id
             WHERE l.owner_id=? AND n.notice_id=?
             """,(rs,i)-> {
                 try { return NOTICE.mapRow(rs,i); }
@@ -212,8 +209,7 @@ class RecommendationWorkStore {
             FROM public.b_recommendation_result r
             JOIN public.b_user_preference p ON p.owner_id=r.owner_id AND p.state_version=r.preference_version
             JOIN public.b_recommendation_owner_link l ON l.owner_id=r.owner_id
-            JOIN public.user_sites u ON u.user_id=l.a_user_id AND u.site_id=r.site_id
-            JOIN public.sites s ON s.site_id=u.site_id AND s.is_active
+            JOIN public.sites s ON s.site_id=r.site_id AND s.is_active
             JOIN public.notices n ON n.notice_id::text=r.notice_id AND n.site_id=r.site_id
                AND n.content_hash=r.notice_version AND n.posted_at::text=r.posted_at
             WHERE r.owner_id=? AND r.origin='core' AND r.policy_revision=? AND r.bucket='recommend'

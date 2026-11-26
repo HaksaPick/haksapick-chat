@@ -47,18 +47,24 @@ class ChatSearchHttpTest {
         mvc.perform(get(ROOT+"/preferences").with(jwt().jwt(t->t.subject(user))))
             .andExpect(jsonPath("$.preference_version").value(0));
     }
-    @Test void emptySearchExplainsSelectedBoardScopeWithoutChangingPreferences()throws Exception{
+    @Test void emptySearchExplainsAllSourceScopeWithoutChangingPreferences()throws Exception{
         String user=owner();
         var scholarship=new SearchPlan("search",List.of(List.of("장학금")),List.of());
         when(core.interpret(any())).thenReturn(new CoreReply("no_change","조회",List.of(),null,"trace",scholarship));
         when(search.search(user,scholarship,List.of())).thenReturn(new SearchResult("empty",List.of(),false));
         mvc.perform(send(user,Map.of("message","최근 장학금 공지 찾아줘"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.search_result.status").value("empty"))
-            .andExpect(jsonPath("$.assistant_message").value(org.hamcrest.Matchers.containsString("선택한 게시판")))
+            .andExpect(jsonPath("$.assistant_message").value(org.hamcrest.Matchers.containsString("수집된 전체 공지")))
             .andExpect(jsonPath("$.proposal_id").isEmpty());
         verify(search).search(user,scholarship,List.of());
         mvc.perform(get(ROOT+"/preferences").with(jwt().jwt(t->t.subject(user))))
             .andExpect(jsonPath("$.preference_version").value(0));
+    }
+    @Test void fullTitleGroupTakesPriorityOverIncidentalBodyMention(){
+        assertTrue(PostgresChatNoticeSearch.titleGroupMatch("국가근로장학금 신청 안내",List.of(List.of("장학금"))));
+        assertFalse(PostgresChatNoticeSearch.titleGroupMatch("해외 파견 학생 모집",List.of(List.of("장학금"))));
+        assertTrue(PostgresChatNoticeSearch.titleGroupMatch("무료 필라테스 강좌 모집",List.of(List.of("무료","필라테스"))));
+        assertFalse(PostgresChatNoticeSearch.titleGroupMatch("필라테스 결과 발표",List.of(List.of("무료","필라테스"))));
     }
     @Test void mixedSearchOffersAndOnlyExplicitApprovalCommits()throws Exception{
         String user=owner();

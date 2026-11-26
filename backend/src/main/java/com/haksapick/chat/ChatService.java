@@ -116,14 +116,14 @@ public class ChatService {
 
     private String searchMessage(SearchResult result,SearchPlan plan) {
         if ("not_linked".equals(result.status())) return "아직 공지 조회에 필요한 사용자 연결이 확인되지 않았어요. 계정 연결이 필요해요.";
-        if ("no_sites".equals(result.status())) return "선택된 공지 게시판이 없어요. 게시판을 먼저 선택해 주세요.";
+        if ("no_sites".equals(result.status())) return "현재 수집 중인 공지 게시판이 없어요. 잠시 후 다시 시도해 주세요.";
         if ("unavailable".equals(result.status())) return "현재 추천 기록 조회 기능이 연결되지 않았어요. 검색은 계속 이용할 수 있어요.";
         if ("empty".equals(result.status())) return Set.of("current","history").contains(result.kind())
-                ? "조회한 범위에 저장된 추천 공지가 아직 없어요." : "선택한 게시판의 검색 범위에서 일치하는 공지를 찾지 못했어요."+ (result.limited()?" 일부 후보만 확인했을 수 있어요.":"")+" 다른 검색어로 다시 찾아보거나 게시판 선택을 확인해 주세요.";
+                ? "조회한 범위에 저장된 추천 공지가 아직 없어요." : "수집된 전체 공지의 검색 기간에서 일치하는 공지를 찾지 못했어요."+ (result.limited()?" 일부 후보만 확인했을 수 있어요.":"")+" 다른 검색어 또는 더 넓은 기간으로 다시 찾아보세요.";
         if ("current".equals(result.kind())) return "현재 조건과 원문 버전에 맞는 저장된 맞춤 공지예요.";
         if ("history".equals(result.kind())) return "과거 추천 기록이에요. 현재도 추천 대상이거나 신청 가능한지는 보장하지 않아요.";
         if ("reason".equals(result.kind())) return "현재 설정과 공지 버전에 해당하는 추천 판단 기록을 조회했어요. 기록이 없는 경우도 표시합니다.";
-        String heading="details".equals(plan.mode())?"선택한 공지의 원문 일부를 가져왔어요.":"선택한 게시판에서 관련 검색어가 일치하는 공지를 찾았어요.";
+        String heading="details".equals(plan.mode())?"선택한 공지의 원문 일부를 가져왔어요.":"수집된 전체 공지에서 관련 검색어가 일치하는 공지를 찾았어요.";
         return heading+(result.limited()?" 일부 후보만 표시하고 있어요.":"")+" 신청 가능 여부와 마감은 원문에서 확인해 주세요.";
     }
 }
