@@ -1,5 +1,7 @@
 # C 파트 추천 결과 연동 가이드
 
+> **사용자 존재 전제 (2026-11-27 사용자 확정):** HaksaPick에는 별도의 회원가입·로그인·로그아웃 기능/화면/흐름을 구현하지 않는다. 이미 존재하고 서버에서 식별 가능한 사용자가 서비스를 이용한다고 가정한다. 최초 서비스 진입/기존 사용자 문맥에서 학적 정보 및 확정 관심 조건을 조회하고, 필요 시 설정 및 추천을 실행한다. 독립 검증에서는 명시적으로 격리된 가상 사용자 문맥을 사용한다. 사용자 식별·소유권·데이터 분리 및 기존 공통 Backend 인증 계약은 유지하며, 임의의 클라이언트 user_id 신뢰나 인증 우회로 해석하지 않는다.
+
 기준: B feat/team-integration (c05c0e8), C main (8253075), 2026-11-27 KST.
 **B와 C는 최종적으로 하나의 Spring Boot Backend로 통합한다.**
 내부 Java 서비스 호출을 기본으로 하고, 독립 개발 검증은 Mock 또는 명시적 HTTP 어댑터로 수행한다.
@@ -12,7 +14,7 @@ B의 개발 계약이며 A/C 저장소는 수정하지 않았다. 최신 API 및
 
 | 작업 | 연결 방법 |
 |---|---|
-| 로그인 완료 | 기존 추천 목록 먼저 조회, RecommendationIntegrationService.enqueue로 비동기 작업 등록 |
+| 기존 사용자 서비스 진입 (필요 시) | 기존 추천 목록 먼저 조회, RecommendationIntegrationService.enqueue로 비동기 작업 등록 |
 | 사용자 수동 추천 갱신 | 공통 Backend의 인증 API에서 enqueue 호출, 202는 대기 등록 성공이지 추천 완료가 아님 |
 | 맞춤 공지 목록 | 기존 NoticeService.getNotices()의 예시 공지 2건을 B RecommendationIntegrationService.current 직접 호출로 교체 |
 | 추천 기록 화면이 필요할 때 | B RecommendationIntegrationService.history 직접 호출 (전체 판단, 추천만 표시하려면 bucket=recommend) |
@@ -31,7 +33,7 @@ noticeActions.ts의 refresh()는 refreshAlerts(true)만 호출한다.
 따라서 현재 맞춤 공지 목록은 SSE로 갱신되지 않는다.
 기존 SSE 구독을 재사용하되 공지 목록도 GET하여 반영한다.
 연결/재연결 및 읽음 이벤트 때문에 매번 AI 추천 refresh POST를 재호출하지 말 것.
-로그인/명시적 수동 추천 요청과 단순 조회·알림 갱신을 구분한다.
+서비스 진입 시 초기 갱신/명시적 수동 추천 요청과 단순 조회·알림 갱신을 구분한다.
 
 ## 2. C → B 내부 서비스 계약 (기본)
 
@@ -176,6 +178,6 @@ ORDER BY evaluated_at DESC, id DESC;
 - B worker 기본 비활성. 실제 유료 모델/알림 발송은 하지 않았다.
 - A가 변경된 공지를 알려주는 이벤트는 별도 담당자 연동.
 - B current/history DTO는 현재 코드 계약이며 C 공개 API 변경은 별도 협의.
-- C 기존 mock 교체, 로그인/수동 내부 서비스 호출, C 포트 Bean 적용 및 SSE 맞춤 공지 조회는 C 통합 작업이다.
+- C 기존 mock 교체, 서비스 진입/수동 내부 서비스 호출, C 포트 Bean 적용 및 SSE 맞춤 공지 조회는 C 통합 작업이다.
 - B→C HTTP/서비스 JWT는 통합 필수 요건에서 제거했다. A의 외부 이벤트와 Core 인증은 유지한다.
 - Java/Python 신규 테스트와 전체 실제 E2E 실행 전이며 완료/운영 검증으로 표시하지 않는다.

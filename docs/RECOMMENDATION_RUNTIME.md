@@ -1,5 +1,7 @@
 # B 추천 실행·연동 운영 가이드 (개발 계약)
 
+> **사용자 존재 전제 (2026-11-27 사용자 확정):** HaksaPick에는 별도의 회원가입·로그인·로그아웃 기능/화면/흐름을 구현하지 않는다. 이미 존재하고 서버에서 식별 가능한 사용자가 서비스를 이용한다고 가정한다. 최초 서비스 진입/기존 사용자 문맥에서 학적 정보 및 확정 관심 조건을 조회하고, 필요 시 설정 및 추천을 실행한다. 독립 검증에서는 명시적으로 격리된 가상 사용자 문맥을 사용한다. 사용자 식별·소유권·데이터 분리 및 기존 공통 Backend 인증 계약은 유지하며, 임의의 클라이언트 user_id 신뢰나 인증 우회로 해석하지 않는다.
+
 2026-11-27 KST / feat/team-integration.
 B 코드와 B 전용 Supabase 스키마만 변경. A/C 저장소 및 기존 A 테이블은 변경하지 않았다.
 기본 비활성 상태이며 실제 유료 모델 호출·알림 송신을 자동 활성화하지 않는다.
@@ -11,13 +13,13 @@ Frontend→Backend 사용자 JWT, Backend→Python Core 인증, 외부 A 수집 
 
 | 계기 | 호출 | 처리 |
 |---|---|---|
-| C 로그인/수동 새로고침 | RecommendationIntegrationService.enqueue(authenticatedOwner); 필요 시 기존 refresh HTTP 경로를 사용자 API로 사용 | 공통 Backend가 검증한 JWT sub로 한 사용자 작업 등록 |
+| C 기존 사용자 서비스 진입(필요 시)/수동 추천 갱신 | RecommendationIntegrationService.enqueue(authenticatedOwner); 필요 시 기존 refresh HTTP 경로를 사용자 API로 사용 | 공통 Backend가 검증한 JWT sub로 한 사용자 작업 등록 |
 | A 신규/수정 수집 완료 | POST /api/tools/haksapick/internal/recommendations/notices-changed | 서비스 JWT scope recommendation:enqueue, 변경 ID 배열 최대 100개; 선택 게시판의 연결된 사용자만 등록 |
 | B 관심 조건 승인 | PreferenceService.approve | 설정 변경과 작업 등록 같은 DB 트랜잭션, 중복 승인에는 재등록 없음 |
 | 주기적 보충 | RecommendationWorker.recovery | 5분마다 최대 100명, 최근 확인 후 6시간 지난 완료 작업 및 신규 연결 사용자 |
 
 A 이벤트 예시: {"notice_ids":[3760,3761]}. 원문과 사용자의 권한은 DB에서 다시 확인한다.
-A는 새/수정 공지 DB commit 이후에 이벤트를 보내고, C는 로그인 후 기존 결과부터 읽고 refresh를 요청한다.
+A는 새/수정 공지 DB commit 이후에 이벤트를 보내고, C는 기존 사용자 서비스 진입 시 기존 결과부터 읽고 필요한 경우 refresh를 요청한다. 로그인 이벤트는 요구하지 않는다.
 A의 기존 API는 신규 ID를 반환하지만 수정 ID 전달/콜백은 아직 A 담당자가 연결해야 한다.
 이벤트 경로는 B의 제안·구현 계약으로 C/A 팀에 공유; 다른 저장소 수정 및 운영 합의 완료가 아니다.
 
