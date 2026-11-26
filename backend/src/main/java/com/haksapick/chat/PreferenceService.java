@@ -56,10 +56,23 @@ public class PreferenceService {
 
     @Transactional
     public String stage(String owner, long baseVersion, List<Operation> operations) {
+        return stageReplacing(owner,baseVersion,operations,null);
+    }
+
+    /** A newer complete proposal replaces only the active, owned, same-version draft. */
+    @Transactional
+    public String stageReplacing(String owner,long baseVersion,List<Operation> operations,String replaced) {
         Snapshot latest = read(owner);
         if (latest.preference_version() != baseVersion) throw conflict();
         ChatValidation.validateCore(new CoreReply("propose", "Proposal requires review", operations, null, null), latest);
         if (ConditionIdentity.introducesDuplicate(latest, operations)) throw conflict();
+        if (replaced!=null) {
+            PendingProposal old=loadOwned(owner,replaced);
+            if (old.status()!=PendingProposal.Status.PENDING || old.baseVersion()!=baseVersion
+                    || old.expired(clock.instant())) throw conflict();
+            old.cancel();
+            proposals.saveAndFlush(old);
+        }
         String id = UUID.randomUUID().toString();
         PendingProposal pending = new PendingProposal(id, owner, baseVersion, encode(operations),
                 clock.instant().plus(Duration.ofMinutes(15)));

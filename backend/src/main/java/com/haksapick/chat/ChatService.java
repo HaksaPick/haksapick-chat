@@ -15,6 +15,9 @@ public class ChatService {
     private final PreferenceService preferences;
     private final CoreInterpreter core;
     private final ChatAdmissionGuard admission;
+    private ChatNoticeSearch noticeSearch;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void setNoticeSearch(ChatNoticeSearch search) { this.noticeSearch=search; }
 
     public ChatService(PreferenceService preferences, CoreInterpreter core, ChatAdmissionGuard admission) {
         this.preferences = preferences;
@@ -65,6 +68,7 @@ public class ChatService {
     }
 
     private Reply interpret(String owner, Message message, String traceId) {
+        List<String> recent=ChatSearchValidation.recent(message.recent_notice_ids());
         Snapshot before = preferences.read(owner);
         List<Turn> history = message.recent_history() == null ? List.of() : List.copyOf(message.recent_history());
         ProposalContext pending = preferences.activeProposal(owner, message.active_proposal_id(), before.preference_version());
@@ -74,7 +78,7 @@ public class ChatService {
         log.info("[Backend] trace_id={} stage=core_request status=start", traceId);
         CoreReply result = core.interpret(new CoreRequest(
                 message.message(), before.preference_version(), before.confirmed_preferences(),
-                history, pending, question, traceId));
+                history, pending, question, traceId, noticeSearch!=null,recent));
         log.info("[Backend] trace_id={} stage=core_response status=received", traceId);
         try {
             ChatValidation.validateCore(result, before);
@@ -83,23 +87,37 @@ public class ChatService {
             throw ex;
         }
         log.info("[Backend] trace_id={} stage=core_validation status=ok decision={}", traceId, result.decision());
+        ChatSearchValidation.plan(result.search_plan(),noticeSearch!=null,recent);
+        if ("ask".equals(result.decision()) && result.search_plan()!=null)
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY,"invalid_core_search_plan");
+        SearchResult search=result.search_plan()==null?null:noticeSearch.search(owner,result.search_plan(),recent);
+        String answer=search==null?result.assistant_message():searchMessage(search,result.search_plan());
         if (!"propose".equals(result.decision())) {
-            return new Reply(result.decision(), result.assistant_message(),
-                    List.of(), result.clarification(), null, null);
+            return new Reply(result.decision(), answer,
+                    List.of(), result.clarification(), null, null,search,null);
         }
         // Defense at the staging boundary, even if a Core implementation omits its duplicate guard.
         if (pending != null && sameOperations(pending.operations(), result.proposed_changes())) {
             log.info("[Backend] trace_id={} stage=proposal_duplicate status=blocked", traceId);
             return new Reply("no_change", "같은 변경안이 검토 중이에요. 기존 변경안의 승인 또는 취소 버튼을 눌러 주세요.",
-                    List.of(), null, null, null);
+                    List.of(), null, null, null,search,null);
         }
         if (ConditionIdentity.introducesDuplicate(before, result.proposed_changes())) {
             log.info("[Backend] trace_id={} stage=confirmed_duplicate status=blocked", traceId);
-            return new Reply("no_change", ConditionIdentity.GUIDANCE, List.of(), null, null, null);
+            return new Reply("no_change", ConditionIdentity.GUIDANCE, List.of(), null, null, null,search,null);
         }
-        String proposalId = preferences.stage(owner, before.preference_version(), result.proposed_changes());
+        String replaced=pending==null?null:pending.proposal_id();
+        String proposalId = preferences.stageReplacing(owner,before.preference_version(),result.proposed_changes(),replaced);
         log.info("[Backend] trace_id={} stage=proposal_staged status=ok", traceId);
-        return new Reply(result.decision(), result.assistant_message(),
-                result.proposed_changes(), null, proposalId, before.preference_version());
+        return new Reply(result.decision(), search==null?answer:answer+"\n앞으로도 이런 공지를 받으시려면 아래 관심 조건 변경안을 확인하고 승인해 주세요.",
+                result.proposed_changes(), null, proposalId, before.preference_version(),search,replaced);
+    }
+
+    private String searchMessage(SearchResult result,SearchPlan plan) {
+        if ("not_linked".equals(result.status())) return "아직 공지 조회에 필요한 사용자 연결이 확인되지 않았어요. 계정 연결이 필요해요.";
+        if ("no_sites".equals(result.status())) return "선택된 공지 게시판이 없어요. 게시판을 먼저 선택해 주세요.";
+        if ("empty".equals(result.status())) return "현재 검색 범위에서 일치하는 공지를 찾지 못했어요. 다른 검색어로 다시 찾아볼 수 있어요.";
+        String heading="details".equals(plan.mode())?"선택한 공지의 원문 일부를 가져왔어요.":"선택한 게시판에서 관련 검색어가 일치하는 공지를 찾았어요.";
+        return heading+(result.limited()?" 일부 후보만 표시하고 있어요.":"")+" 신청 가능 여부와 마감은 원문에서 확인해 주세요.";
     }
 }

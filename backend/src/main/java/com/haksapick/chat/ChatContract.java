@@ -21,20 +21,39 @@ public final class ChatContract {
         @NotBlank @Size(max=2000) String message,
         @Size(max=12) List<Turn> recent_history,
         @Size(max=128) String active_proposal_id,
-        @Size(max=500) String unresolved_question) {
+        @Size(max=500) String unresolved_question,
+        @Size(max=8) List<String> recent_notice_ids) {
         public Message(String message, List<Turn> recent_history) {
-            this(message, recent_history, null, null);
+            this(message, recent_history, null, null, null);
+        }
+        public Message(String message, List<Turn> recent_history, String active_proposal_id, String unresolved_question) {
+            this(message,recent_history,active_proposal_id,unresolved_question,null);
         }
     }
+    public record SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids) {}
+    public record NoticeHit(String notice_id,String title,String site_id,String posted_at,String source_url,String excerpt) {}
+    public record SearchResult(String status,List<NoticeHit> items,boolean limited) {}
     public record ProposalContext(String proposal_id, long base_preference_version, List<Operation> operations) {}
     public record CoreRequest(
         String message, long preference_version, Confirmed confirmed_preferences,
         List<Turn> recent_history, Object pending_proposal,
-        String unresolved_question, String trace_id) {}
+        String unresolved_question, String trace_id, boolean notice_search_enabled,List<String> recent_notice_ids) {
+        public CoreRequest(String message,long preference_version,Confirmed confirmed_preferences,List<Turn> recent_history,Object pending_proposal,String unresolved_question,String trace_id) {
+            this(message,preference_version,confirmed_preferences,recent_history,pending_proposal,unresolved_question,trace_id,false,List.of());
+        }
+    }
     public record CoreReply(
         String decision, String assistant_message, List<Operation> proposed_changes,
-        String clarification, String trace_id) {}
+        String clarification, String trace_id, SearchPlan search_plan) {
+        public CoreReply(String decision,String assistant_message,List<Operation> proposed_changes,String clarification,String trace_id) {
+            this(decision,assistant_message,proposed_changes,clarification,trace_id,null);
+        }
+    }
     public record Reply(
         String decision, String assistant_message, List<Operation> proposed_changes,
-        String clarification, String proposal_id, Long base_preference_version) {}
+        String clarification, String proposal_id, Long base_preference_version,SearchResult search_result,String replaced_proposal_id) {
+        public Reply(String decision,String assistant_message,List<Operation> proposed_changes,String clarification,String proposal_id,Long base_preference_version) {
+            this(decision,assistant_message,proposed_changes,clarification,proposal_id,base_preference_version,null,null);
+        }
+    }
 }
