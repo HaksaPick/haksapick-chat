@@ -265,3 +265,13 @@ bucket, 사용자 표시용 reason, reason_codes, 마감 종류/날짜/시각, �
 이는 전체 실행 감사 이력이나 공통 분석 영속 캐시가 아니다. 현재 C main용 읽기 투영은
 recommend 중 현재 마감 상태가 유효한 공지만 반환한다.
 테이블은 개발용 H2에서 검증할 예정이며 Supabase 적용 및 보존 기간/삭제·권한 계약은 미확정이다.
+
+
+### 추천 실행·재사용 데이터 구조 (2026-11-27)
+
+[RECOMMENDATION_RUNTIME.md](RECOMMENDATION_RUNTIME.md), [DB 기준 SQL](../backend/db/recommendation_schema.sql).
+기존 4개 B 테이블에 공통 분석 캐시, 검증된 사용자 매핑, 사용자별 큐, 전역 lease,
+일일 평가 상한, 발송 outbox, 선택적 후보 보류를 추가(총 11개).
+현재 결과/이력에는 policy_revision, 현재 결과에는 origin 필드를 추가했다.
+개인화 이력은 append-only 권한. 공통 분석은 공개 공지 근거만, 사용자 채팅 원문/학적 정보 없음.
+C의 기존 필드와 시연 데이터 보존. 팀 승인 전 실제 사용자 mapping/worker/유료 호출 활성화 금지.

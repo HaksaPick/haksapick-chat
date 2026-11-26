@@ -1,0 +1,124 @@
+# B 추천 실행·연동 운영 가이드 (개발 계약)
+
+2026-11-27 KST / feat/team-integration.
+B 코드와 B 전용 Supabase 스키마만 변경. A/C 저장소 및 기존 A 테이블은 변경하지 않았다.
+기본 비활성 상태이며 실제 유료 모델 호출·알림 송신을 자동 활성화하지 않는다.
+
+## 1. 실행 계기 및 담당자
+
+| 계기 | 호출 | 처리 |
+|---|---|---|
+| C 로그인/수동 새로고침 | POST /api/tools/haksapick/me/recommendations/refresh | 인증 JWT sub로 한 사용자 작업 등록, 202 |
+| A 신규/수정 수집 완료 | POST /api/tools/haksapick/internal/recommendations/notices-changed | 서비스 JWT scope recommendation:enqueue, 변경 ID 배열 최대 100개; 선택 게시판의 연결된 사용자만 등록 |
+| B 관심 조건 승인 | PreferenceService.approve | 설정 변경과 작업 등록 같은 DB 트랜잭션, 중복 승인에는 재등록 없음 |
+| 주기적 보충 | RecommendationWorker.recovery | 5분마다 최대 100명, 최근 확인 후 6시간 지난 완료 작업 및 신규 연결 사용자 |
+
+A 이벤트 예시: {"notice_ids":[3760,3761]}. 원문과 사용자의 권한은 DB에서 다시 확인한다.
+A는 새/수정 공지 DB commit 이후에 이벤트를 보내고, C는 로그인 후 기존 결과부터 읽고 refresh를 요청한다.
+A의 기존 API는 신규 ID를 반환하지만 수정 ID 전달/콜백은 아직 A 담당자가 연결해야 한다.
+이벤트 경로는 B의 제안·구현 계약으로 C/A 팀에 공유; 다른 저장소 수정 및 운영 합의 완료가 아니다.
+
+## 2. 처리량과 비용 제한
+
+- b_recommendation_job: 사용자당 한 행, generation으로 중복/실행 중 새 요청 병합.
+- DB 전역 worker gate lease 5분. 5초 간격으로 한 사용자·공지 한 건씩 실행.
+  외부 모델 호출은 DB 트랜잭션 밖에서 수행. 저장 전 lease, 사용자 설정, 원문/선택 게시판 재검증.
+- b_recommendation_daily_budget: KST 날짜별 개인화 공지 평가 시도 30건 기본, 1~100 설정 가능.
+  paid 실행 전에 원자적으로 예약, 실패해도 환불하지 않는다.
+  공통+개인 모델 최대 2회/건(캐시 히트면 1회). Core의 별도 기존 프로세스 예산도 유지.
+  이 수치는 운영 SLA 또는 실제 비용 측정이 아니라 보수적인 개발 기본값이다.
+- 선택 게시판 중 게시/갱신 최근 90일(7~365일 설정). SQL에서 기존 정상 결과의
+  사용자/설정/원본/게시판/날짜/digest/정책 버전 일치 시 제외한다.
+  실패는 1시간 냉각 후 재대상, 배치 통신/검증 실패는 지수 backoff 5회 후 주기 복구.
+- 최대 30건/120KiB 후보를 무과금 Core rank API로 정렬하고 한 건만 개인화 평가.
+  기존 rank의 BM25 Bigram 및 관련어 확장을 재사용하며 모든 ID의 순서 검증.
+- B_RECOMMENDATION_DEFER_LEXICAL_MISSES=true일 때만 score=0 후보를 별도
+  b_recommendation_deferred에 6시간 보류. 같은 스냅샷은 한 번만 보류, 도래 후 재대상.
+  not_relevant로 기록하지 않으며 보류/예산/처리량 때문에 6시간 내 추천을 보장하지 않는다.
+  기본 false: 기존 검색 평가가 모든 저점수 후보의 안전한 제외를 입증하지 않았기 때문.
+- 공통 의미 분석 캐시 b_notice_analysis에는 공지 ID, 해시/게시판/게시일로 식별한
+  스냅샷, 분석 revision(모델·프롬프트 해시·어댑터), 검증된 공통 분석 JSON만 저장.
+  다른 사용자도 동일한 공개 원본일 때만 재사용. Core가 매번 출처·버전·근거를 재검증.
+  개인화 판단은 사용자 간 공유하지 않는다. 개인화 정책 변경 시 B_RECOMMENDATION_POLICY_REVISION을 갱신.
+- 공지 입력 한도/빈 본문/해시 불일치/URL 형식 오류는 모델로 보내지 않는다.
+  이 경우 원본 품질 개선이 필요하며 관련 없음으로 판단하지 않는다. 첨부 전문 분석은 미구현.
+
+## 3. C 조회 및 알림
+
+운영 경로(인증 JWT 필요, worker 활성화된 B Backend):
+- GET /api/tools/haksapick/me/recommendations/current?page=0&size=30
+  items/page/size/hasMore. 기존 C NoticeResponse의 id/title/category/department/publishedAt/
+  sourceUrl/reason/tags 및 notice_version/evaluated_at. tags는 확인된 데이터가 없어 빈 배열.
+  현재 사용자·설정·선택 게시판·원본 해시/digest·정책 revision·마감 상태 일치만 반환.
+- GET /api/tools/haksapick/me/recommendations/history?page=0&size=30
+  items/page/size. 과거 판단, 실행 ID와 당시 원본 제목/URL, 이유, 분류, 조건 일치 결과.
+  최대 100건/페이지. origin=core만 조회; demo-user는 운영 API 사용 금지.
+- 추천 결과/이력/공통 분석/알림 outbox는 동일 트랜잭션에 저장.
+  Outbox는 커밋 이후 전달 worker가 조회, 최신 설정/공지 및 추천 여부 재검증.
+  C의 기존 POST /api/tools/haksapick/internal/recommendations/notifications로
+  user_id/notice_id/content_version/notify_candidate/reason을 전송한다.
+  C CREATED/DUPLICATE + notificationId일 때 sent, 통신 실패 최대 5회 후 failed.
+  C URL/서비스 토큰 없으면 pending 유지. C 중복 키 user/notice/version으로 재전송 안전.
+  운영 서비스 토큰 notice:notify의 발급/갱신은 팀 설정. C 수신 시점의 재검증도 필요.
+- C의 기존 notifications-changed SSE는 새 알림 생성 시에만 발생한다.
+  추천 목록에도 재조회가 필요하고, 삭제/마감/중복 알림의 경우 별도 목록 새로고침이 필요하다.
+  기존 C NoticeService mock 교체와 SSE 화면 구독은 C 팀 연동 작업.
+- Supabase의 demo-user/notice 3760 예시 결과와 이력은 유지, origin=demo 표시.
+  C 개발용 SQL은 C_RECOMMENDATION_INTEGRATION.md 참조. 운영 API의 결과는 현재 0건이 정상.
+
+## 4. 실제 적용 스키마와 접근 권한
+
+공유 Supabase에 이전 4개와 이번 7개 B 테이블(총 11개) 존재.
+- 이번 migration: b_recommendation_queue_cache_outbox, b_recommendation_server_role,
+  b_recommendation_lexical_deferral.
+- backend/db/recommendation_schema.sql은 새 개발 DB에만 적용할 전체 기준 SQL;
+  공유 DB에 재실행 금지. 역할과 테이블은 이미 생성했다.
+- 모든 B 테이블 RLS, anon/authenticated 접근 없음. service_role은 기존 추천 결과/이력 SELECT만.
+  b_recommendation_writer는 NOLOGIN 서버 그룹, B 테이블 필요한 SELECT/INSERT/UPDATE만;
+  history INSERT/SELECT, UPDATE/DELETE 불가. 실제 로그인 역할 membership은 아직 부여하지 않았다.
+- A의 notices/sites/user_sites에 대한 제한된 서버 SELECT 및 RLS 접근은 A/DB 담당 승인 필요.
+  A의 기존 권한은 변경하지 않았다. 관리자 postgres 계정을 운영 앱에 그대로 쓰지 말 것.
+- b_recommendation_owner_link에는 인증 JWT subject와 A bigint user_id를 팀이 검증해 연결한다.
+  브라우저나 모델이 매핑을 생성할 수 없으며 현재 연결 사용자 0명. 임의 사용자 매핑 금지.
+- 보존/삭제 주기(캐시, 큐, 이력, 보류, outbox)와 실제 사용자 데이터 정책은 팀 승인 필요.
+
+## 5. 로컬 및 통합 실행
+
+신규 검증 전 worker와 paid 호출은 비활성. H2와 mock 테스트 우선.
+```powershell
+git pull --ff-only origin feat/team-integration
+cd core
+poetry run pytest -q
+cd ../backend
+.\gradlew.bat test
+```
+기존 파일 H2의 LOB→text 변경은 백업 또는 새 개발 DB에서 검증한다.
+PostgreSQL profile은 ddl-auto=validate, 기존 schema 자동 수정 없음.
+
+환경변수(값을 저장소/채팅/로그에 노출하지 않는다):
+- SPRING_PROFILES_ACTIVE=supabase
+- B_JDBC_URL (팀이 승인한 PostgreSQL direct/session-pooler SSL JDBC 연결)
+- B_DB_USER / B_DB_PASSWORD
+- B_JWT_ISSUER / B_JWT_AUDIENCE / B_JWT_JWKS_URI
+- HAKSAPICK_CORE_INTERNAL_TOKEN
+- B_CORE_URL / B_CORE_RECOMMEND_URL / B_CORE_RANK_URL
+- B_RECOMMENDATION_WORKER_ENABLED=true (검증 후 명시적으로 활성화)
+- B_RECOMMENDATION_POLICY_REVISION=2026-11-27-v1 (프롬프트/정책 변경 시 갱신)
+- B_RECOMMENDATION_LOOKBACK_DAYS=90 / B_RECOMMENDATION_DAILY_LIMIT=30
+- B_RECOMMENDATION_DEFER_LEXICAL_MISSES=false (누락 평가 후 실험)
+- B_C_NOTIFICATION_URL / B_C_NOTIFICATION_TOKEN (C의 scoped JWT, 발송 테스트 승인 후 설정)
+Core: HAKSAPICK_RECOMMENDATION_ENABLED=1, ANTHROPIC_API_KEY,
+HAKSAPICK_LOCAL_MAX_CALLS, HAKSAPICK_LOCAL_BUDGET_USD를 명시.
+실제 유료 실험은 기존 로컬 예산/검증 정책을 준수한다.
+
+## 6. 검증 및 남은 경계
+
+SQL 실검증: 중복 enqueue 통합, 실행 중 새 요청 generation 보존, 일일 상한,
+outbox 중복 삽입 차단을 트랜잭션 안에서 검사하고 rollback. 테스트 행 없음 확인.
+실제 pending/cards SQL을 미연결 가상 사용자로 실행해 0건 확인.
+B 11개 RLS, 브라우저 SELECT 차단, history writer UPDATE/DELETE 불가, NOLOGIN 검증.
+SQL 검증은 실제 Spring 실행이나 모델 추론 성능 검증을 대신하지 않는다.
+Java 및 Python 테스트 작성(실행 대기). 원격 저장소 clone 네트워크/DNS와 빌드 의존성 제약으로
+현재 작업 환경에서 실행 불가. 해당 브랜치 CI run 없음. 사용자 로컬 테스트 후 PR/CI.
+실제 A 사용자 매핑/서버 read 권한·JDBC 비밀값, Core 유료 테스트, C 서비스 토큰 및 상대팀
+호출/화면 연결이 남아 있다. 채팅의 실시간 공지 검색과 사용자별 주기 설정 UI는 이번 범위 외.

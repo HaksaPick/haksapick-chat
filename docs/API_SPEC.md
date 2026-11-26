@@ -188,3 +188,12 @@ Core의 기존 내부 추천 API는 그대로 사용하며 B_CORE_RECOMMEND_URL�
 위 값은 가상 예시이며 실제 content_version은 A content_hash(64자리)이다.
 C가 인증 사용자와 A 원본을 조회하여 NoticeResponse를 구성해야 한다.
 C 호출 및 화면 연결은 미구현, bucket 확장 계약은 팀 합의 전이다.
+
+
+### 비동기 추천 실행·C 조회 (2026-11-27 개발 계약)
+[RECOMMENDATION_RUNTIME.md](RECOMMENDATION_RUNTIME.md) 참조.
+Core /internal/haksapick/rank는 최대 30건의 승인된 원본을 BM25로 정렬하며 LLM 호출 없음.
+기존 /internal/haksapick/recommend에 optional cached_analyses 및 응답 common_analyses/cache_hits를 추가.
+스냅샷 및 analysis_revision이 일치하는 캐시만 사용하고 재검증.
+B refresh/notice-changed/current/history 경로, scope, 페이지 및 C 송신은 운영 가이드와 동일.
+A/C 실제 연결 및 운영 계약 확인 전 worker 기본 비활성.

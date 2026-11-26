@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Transactional development store. Public web routes are intentionally not added. */
+/** Transactional current result/history/common-analysis store with worker outbox staging. */
 @Service
 public class RecommendationResultStore {
     private final PreferenceService preferences;

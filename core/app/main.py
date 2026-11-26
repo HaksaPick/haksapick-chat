@@ -45,7 +45,7 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
             return recommendation_factory()
         if os.getenv("HAKSAPICK_RECOMMENDATION_ENABLED") != "1":
             raise HTTPException(status_code=503, detail="recommendation_disabled")
-        # Shared process-local budget, never reset per HTTP request. No cross-user cache.
+        # Shared process-local budget. The Backend supplies version-bound public common-analysis cache entries.
         with budget_lock:
             if recommendation_budget is None:
                 recommendation_budget = LocalBudget.from_env()

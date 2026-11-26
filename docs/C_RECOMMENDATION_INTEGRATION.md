@@ -61,3 +61,14 @@ Java 테스트 작성, 실행/CI/실제 Claude→JDBC E2E 미검증.
 cd backend
 .\gradlew.bat test --tests com.haksapick.chat.RecommendationHandoffTest
 ```
+
+
+## 최신 구현 추가 (2026-11-27)
+
+이전 절은 이력 저장 도입 시점 기록. 현재는 [추천 실행·연동 운영 가이드](RECOMMENDATION_RUNTIME.md)가 우선한다.
+C 로그인/수동 요청: POST /api/tools/haksapick/me/recommendations/refresh (사용자 JWT, 202).
+현재 목록: GET /api/tools/haksapick/me/recommendations/current (C NoticeResponse 호환 필드).
+과거 기록: GET /api/tools/haksapick/me/recommendations/history.
+C 알림 전달: 기존 notifications API의 content_version 계약 유지, outbox를 거친 재전송.
+예시 데이터 origin=demo는 SQL Editor에서 확인 가능; 실제 사용자 연결 전 운영 API는 빈 목록.
+A/C 호출 연결, JDBC/서비스 토큰, 로컬 테스트는 아직 검증 필요.

@@ -41,6 +41,7 @@ class RecommendationRecord {
     private String deadlineTime;
     @Column(name="policy_revision", length=128)
     private String policyRevision;
+    @org.hibernate.annotations.ColumnDefault("'core'")
     @Column(length=16, nullable=false)
     private String origin = "core";
     @Version

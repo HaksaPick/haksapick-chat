@@ -200,3 +200,11 @@ C 저장소 변경이나 알림 생성은 수행하지 않았다. B Java의 Supa
 ## 10. 추천 기록 누적 저장 및 C 전달 (2026-11-27)
 
 [C 추천 결과 연동 가이드](C_RECOMMENDATION_INTEGRATION.md) 참조. Supabase 테이블 및 fixture 조회 검증 완료, Java/실제 JDBC 실행 검증 대기.
+
+
+## 11. 자동 추천 실행 및 이벤트 연결 준비 (2026-11-27 KST)
+[추천 실행·연동 운영 가이드](RECOMMENDATION_RUNTIME.md)를 최신 기준으로 사용한다.
+A/C API 수신부, B 승인 트리거, 큐, 캐시, 비용 상한, 선택적 보류, C 발송 outbox 및 조회 경로 추가.
+공유 Supabase B 전용 11개 테이블과 NOLOGIN B 역할 생성, SQL 검증 완료.
+실제 JDBC/사용자 매핑/A 읽기 권한/C 인증·호출/화면 및 Java·Core 테스트는 미검증.
+A/C 저장소 및 A 기존 DB 테이블 변경 없음.

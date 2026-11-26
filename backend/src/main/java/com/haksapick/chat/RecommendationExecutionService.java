@@ -5,9 +5,8 @@ import org.springframework.stereotype.Service;
 import java.util.UUID;
 
 /**
- * Backend-only orchestration. The future trusted A source adapter must provide the
- * authenticated owner's current allowed boards and rows; never deserialize this from FE.
- * No automatic trigger, DB source lookup, or C notification call is registered.
+ * Backend-only orchestration. The worker supplies rows from the trusted A scope JOIN.
+ * No browser-provided source rows. Outbox staging is tied to the validated worker claim.
  */
 @Service
 public class RecommendationExecutionService {
