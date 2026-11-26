@@ -23,7 +23,8 @@ const ids=new Set();
 for(const c of data.charts){
  if(ids.has(c.id)) throw Error('duplicate_chart');ids.add(c.id);
  const svg=render(c), out=path.join(root,'docs/figures',c.id+'.svg');
- if(check){if(fs.readFileSync(out,'utf8')!==svg)throw Error('stale_figure:'+c.id);}
+ // Git on Windows can check out text as CRLF; compare canonical LF content.
+ if(check){if(fs.readFileSync(out,'utf8').replace(/\r\n/g,'\n')!==svg)throw Error('stale_figure:'+c.id);}
  else fs.writeFileSync(out,svg,'utf8');
 }
 console.log((check?'Verified ':'Rendered ')+ids.size+' SVG figures.');

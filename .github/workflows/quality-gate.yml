@@ -181,7 +181,9 @@ jobs:
           npm run test:connected
       - name: Verify committed evaluation figures
         id: figures
-        run: node scripts/render_evidence.mjs --check
+        run: |
+          node --test scripts/test_render_evidence.mjs
+          node scripts/render_evidence.mjs --check
       - name: Collect safe frontend evidence
         if: always()
         continue-on-error: true
