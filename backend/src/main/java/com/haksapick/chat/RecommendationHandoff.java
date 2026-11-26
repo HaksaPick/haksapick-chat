@@ -59,7 +59,15 @@ public final class RecommendationHandoff {
 
     // Academic profile is intentionally omitted until its trusted source is agreed.
     record CoreRequest(long preference_version, Confirmed confirmed_preferences,
-                       List<String> selected_site_ids, List<NoticeRow> notices) {}
+                       List<String> selected_site_ids, List<NoticeRow> notices, List<JsonNode> cached_analyses) {
+        CoreRequest(long preference_version, Confirmed confirmed_preferences,
+                    List<String> selected_site_ids, List<NoticeRow> notices) {
+            this(preference_version, confirmed_preferences, selected_site_ids, notices, List.of());
+        }
+    }
+    record RankRequest(Confirmed confirmed_preferences, List<String> selected_site_ids,
+                       List<NoticeRow> notices) {}
+    record CachedCommon(NoticeRow row, String revision, JsonNode envelope) {}
     public record CurrentResult(String id, String notice_version, long preference_version,
                                 String bucket, String reason, String deadline,
                                 List<String> reason_codes, Instant evaluated_at) {}
@@ -98,7 +106,7 @@ public final class RecommendationHandoff {
                             deadlineStatus(deadlineKind, deadlineDate, deadlineTime, now));
         }
     }
-    record CheckedBatch(Execution execution, List<Item> items) {}
+    record CheckedBatch(Execution execution, List<Item> items, List<CachedCommon> commonAnalyses) {}
 
     static CoreRequest request(Snapshot snapshot, AuthorizedNotices source) {
         if (source.rows().size() > 3) throw invalidSource();
@@ -144,8 +152,49 @@ public final class RecommendationHandoff {
                     "공지 분석을 완료하지 못했습니다.", List.of(reason), "unknown", null, null));
         }
         require(outstanding.isEmpty());
+        List<CachedCommon> common = new ArrayList<>();
+        Set<String> cachedIds = new HashSet<>();
+        if (response.has("common_analyses")) {
+            Map<String, NoticeRow> byId = new HashMap<>();
+            for (NoticeRow row : request.notices()) byId.put(row.id(), row);
+            for (JsonNode entry : array(response, "common_analyses", 3)) {
+                String revision = value(entry, "analysis_revision", 256);
+                JsonNode analysis = entry.path("analysis");
+                String id = value(analysis, "notice_id", 20);
+                NoticeRow row = byId.get(id);
+                require(row != null && cachedIds.add(id)
+                        && row.content_hash().equals(value(analysis, "notice_version", 64))
+                        && row.digest().equals(value(analysis, "content_sha256", 64))
+                        && row.url().equals(value(analysis, "source_url", 2000))
+                        && row.posted_at().equals(value(analysis, "published_at", 10))
+                        && analysis.path("interpretation").isObject()
+                        && id.equals(value(analysis.path("interpretation"), "notice_id", 20))
+                        && entry.toString().getBytes(StandardCharsets.UTF_8).length <= 96 * 1024);
+                common.add(new CachedCommon(row, revision, entry.deepCopy()));
+            }
+            for (JsonNode result : results) require(cachedIds.contains(value(result, "notice_id", 20)));
+            long hits = number(response, "cache_hits");
+            require(hits >= 0 && hits <= common.size());
+        }
         return new CheckedBatch(new Execution(status, request.notices().size(), results.size(), failures.size()),
-                List.copyOf(items));
+                List.copyOf(items), List.copyOf(common));
+    }
+
+    static List<NoticeRow> ranked(RankRequest request, JsonNode response) {
+        require(response != null && response.isObject());
+        long positive = number(response, "positive_count");
+        require(positive >= 0 && positive <= request.notices().size());
+        Map<String, NoticeRow> remaining = new HashMap<>();
+        for (NoticeRow row : request.notices()) require(remaining.put(row.id(), row) == null);
+        List<NoticeRow> out = new ArrayList<>();
+        for (JsonNode id : array(response, "notice_ids", 30)) {
+            require(id.isTextual());
+            NoticeRow row = remaining.remove(id.textValue());
+            require(row != null);
+            out.add(row);
+        }
+        require(remaining.isEmpty());
+        return List.copyOf(out);
     }
 
     private static NoticeRow bind(JsonNode result, CoreRequest request, Map<String, NoticeRow> outstanding) {

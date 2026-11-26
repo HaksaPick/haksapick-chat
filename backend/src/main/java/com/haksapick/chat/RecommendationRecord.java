@@ -39,6 +39,10 @@ class RecommendationRecord {
     private String deadlineDate;
     @Column(name = "deadline_time", length = 5)
     private String deadlineTime;
+    @Column(name="policy_revision", length=128)
+    private String policyRevision;
+    @Column(length=16, nullable=false)
+    private String origin = "core";
     @Version
     private Long lockVersion;
 
@@ -49,7 +53,7 @@ class RecommendationRecord {
                 row.id(), row.content_hash(), row.digest(), row.site_id(), row.posted_at()));
     }
 
-    RecommendationRecord(String owner, RecommendationHandoff.Item item) {
+    RecommendationRecord(String owner, RecommendationHandoff.Item item, String policyRevision) {
         var row = item.source();
         id = key(owner, item.preferenceVersion(), row);
         ownerId = owner;
@@ -59,11 +63,17 @@ class RecommendationRecord {
         siteId = row.site_id();
         postedAt = row.posted_at();
         preferenceVersion = item.preferenceVersion();
+        this.policyRevision = policyRevision;
         assign(item);
     }
 
-    void updateIfNewer(RecommendationHandoff.Item item) {
-        if (item.evaluatedAt().isAfter(evaluatedAt)) assign(item);
+    boolean usable(String revision) { return "core".equals(origin) && revision.equals(policyRevision); }
+    void updateIfNewer(RecommendationHandoff.Item item, String revision) {
+        if (item.evaluatedAt().isAfter(evaluatedAt)) {
+            policyRevision = revision;
+            origin = "core";
+            assign(item);
+        }
     }
     private void assign(RecommendationHandoff.Item item) {
         evaluatedAt = item.evaluatedAt();

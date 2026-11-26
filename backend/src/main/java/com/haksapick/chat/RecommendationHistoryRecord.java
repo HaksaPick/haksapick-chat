@@ -34,10 +34,11 @@ class RecommendationHistoryRecord {
     @Column(name = "deadline_time", length = 5) private String deadlineTime;
     @Column(name = "decision_details_json", columnDefinition = "text") private String decisionDetailsJson;
     @Column(nullable = false, length = 16) private String origin;
+    @Column(name="policy_revision", length=128) private String policyRevision;
 
     protected RecommendationHistoryRecord() {}
 
-    RecommendationHistoryRecord(String owner, String runId, Item item, ObjectMapper json) {
+    RecommendationHistoryRecord(String owner, String runId, Item item, ObjectMapper json, String policyRevision) {
         var row = item.source();
         this.runId = runId;
         this.id = RecommendationHandoff.hash(RecommendationHandoff.jsonArray(runId, row.id()));
@@ -59,6 +60,7 @@ class RecommendationHistoryRecord {
         this.deadlineDate = item.deadlineDate();
         this.deadlineTime = item.deadlineTime();
         this.origin = "core";
+        this.policyRevision = policyRevision;
         try {
             this.decisionDetailsJson = item.details() == null ? null : json.writeValueAsString(item.details());
         } catch (JsonProcessingException ex) {

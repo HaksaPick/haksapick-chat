@@ -14,21 +14,38 @@ import org.springframework.web.server.ResponseStatusException;
 final class HttpRecommendationCoreClient implements RecommendationCoreClient {
     private final RestClient client;
     private final String url;
+    private final String rankUrl;
+    private final RestClient rankClient;
     private final String token;
 
     HttpRecommendationCoreClient(@Value("${haksapick.core.recommend-url:}") String url,
-                                 @Value("${haksapick.core.token:}") String token) {
+                                 @Value("${haksapick.core.token:}") String token,
+                                 @Value("${haksapick.core.rank-url:}") String rankUrl) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
         // At most three notices, two sequential model calls per notice, 20s provider timeout each.
         factory.setReadTimeout(Duration.ofSeconds(135));
         this.client = RestClient.builder().requestFactory(factory).build();
+        SimpleClientHttpRequestFactory rankFactory = new SimpleClientHttpRequestFactory();
+        rankFactory.setConnectTimeout(Duration.ofSeconds(3));
+        rankFactory.setReadTimeout(Duration.ofSeconds(15));
+        this.rankClient = RestClient.builder().requestFactory(rankFactory).build();
+        this.rankUrl = rankUrl;
         this.url = url;
         this.token = token;
     }
 
     @Override
     public JsonNode recommend(RecommendationHandoff.CoreRequest request) {
+        return call(client, url, request);
+    }
+
+    @Override
+    public JsonNode rank(RecommendationHandoff.RankRequest request) {
+        return call(rankClient, rankUrl, request);
+    }
+
+    private JsonNode call(RestClient client, String url, Object request) {
         if (url.isBlank() || token.isBlank())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "recommendation_core_not_configured");
         try {

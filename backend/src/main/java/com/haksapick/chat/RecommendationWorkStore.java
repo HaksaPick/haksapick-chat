@@ -1,0 +1,244 @@
+package com.haksapick.chat;
+
+import com.haksapick.chat.ChatContract.Snapshot;
+import com.haksapick.chat.RecommendationHandoff.*;
+import java.time.*;
+import java.util.*;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+/** PostgreSQL-only durable queue. Only explicit trusted identity links permit a source read. */
+@Service
+@Profile("supabase")
+@ConditionalOnProperty(name="haksapick.recommendation.worker-enabled", havingValue="true")
+class RecommendationWorkStore {
+    private final JdbcTemplate db;
+    private final NamedParameterJdbcTemplate named;
+    RecommendationWorkStore(JdbcTemplate db) {
+        this.db = db;
+        this.named = new NamedParameterJdbcTemplate(db);
+    }
+
+    record Claim(String owner, long generation, String token, int attempts) {}
+    record Delivery(String id, String owner, long noticeId, String resultId, String token, int attempts) {}
+
+    private static final String UPSERT = """
+        ON CONFLICT (owner_id) DO UPDATE SET
+          generation=CASE WHEN b_recommendation_job.lease_token IS NOT NULL OR
+             b_recommendation_job.generation=b_recommendation_job.completed_generation
+             THEN b_recommendation_job.generation+1 ELSE b_recommendation_job.generation END,
+          available_at=CASE WHEN b_recommendation_job.generation=b_recommendation_job.completed_generation
+             THEN now() ELSE b_recommendation_job.available_at END
+        """;
+
+    @Transactional
+    boolean enqueue(String owner) {
+        RecommendationResultStore.requireOwner(owner);
+        return db.update("""
+            INSERT INTO public.b_recommendation_job(owner_id)
+            SELECT owner_id FROM public.b_recommendation_owner_link WHERE owner_id=?
+            """ + UPSERT, owner) > 0;
+    }
+
+    @Transactional
+    int enqueueChanged(List<Long> ids) {
+        if (ids == null || ids.isEmpty() || ids.size()>100 || ids.stream().anyMatch(v -> v==null || v<=0)
+                || new HashSet<>(ids).size()!=ids.size()) throw RecommendationHandoff.invalidSource();
+        return named.update("""
+            INSERT INTO public.b_recommendation_job(owner_id)
+            SELECT DISTINCT l.owner_id FROM public.b_recommendation_owner_link l
+            JOIN public.user_sites u ON u.user_id=l.a_user_id
+            JOIN public.notices n ON n.site_id=u.site_id
+            WHERE n.notice_id IN (:ids)
+            """ + UPSERT, Map.of("ids", ids));
+    }
+
+    /** Bounded periodic recovery: only owners not checked in the last six hours. */
+    @Transactional
+    int recover() {
+        return db.update("""
+            INSERT INTO public.b_recommendation_job(owner_id)
+            SELECT l.owner_id FROM public.b_recommendation_owner_link l
+            LEFT JOIN public.b_recommendation_job j ON j.owner_id=l.owner_id
+            WHERE j.owner_id IS NULL OR (j.generation=j.completed_generation
+                 AND j.last_checked_at < now()-interval '6 hours')
+            ORDER BY j.last_checked_at NULLS FIRST,l.owner_id LIMIT 100
+            """ + UPSERT);
+    }
+
+    @Transactional
+    Optional<Claim> claim() {
+        String token = UUID.randomUUID().toString();
+        if (db.update("""
+            UPDATE public.b_recommendation_worker_gate SET lease_token=?, lease_until=now()+interval '5 minutes'
+            WHERE id=1 AND (lease_until IS NULL OR lease_until<=now())
+            """, token)!=1) return Optional.empty();
+        List<Claim> rows=db.query("""
+            SELECT owner_id,generation,attempts FROM public.b_recommendation_job
+            WHERE generation>completed_generation AND available_at<=now()
+              AND (lease_until IS NULL OR lease_until<=now())
+            ORDER BY available_at,owner_id LIMIT 1 FOR UPDATE SKIP LOCKED
+            """,(rs,i)->new Claim(rs.getString(1),rs.getLong(2),token,rs.getInt(3)));
+        if (rows.isEmpty()) {
+            releaseGate(token);
+            return Optional.empty();
+        }
+        Claim c=rows.get(0);
+        db.update("""
+            UPDATE public.b_recommendation_job SET lease_token=?,lease_until=now()+interval '5 minutes'
+            WHERE owner_id=?
+            """,token,c.owner());
+        return Optional.of(c);
+    }
+
+    /** Durable attempt cap across process restarts. Reserve before paid inference, not refunded. */
+    @Transactional
+    boolean reserve(Claim c, int maximum) {
+        assertLease(c);
+        return db.update("""
+            INSERT INTO public.b_recommendation_daily_budget(day,attempts)
+            VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date,1)
+            ON CONFLICT(day) DO UPDATE SET attempts=b_recommendation_daily_budget.attempts+1
+            WHERE b_recommendation_daily_budget.attempts < ?
+            """, maximum)==1;
+    }
+
+    private static final RowMapper<NoticeRow> NOTICE=(rs,i)->new NoticeRow(rs.getLong("notice_id"),
+            rs.getString("site_id"),rs.getString("title"),rs.getString("body"),rs.getString("url"),
+            rs.getString("posted_at"),rs.getString("content_hash"));
+
+    /** The database JOIN is the scope check. Input notice IDs are never an authorization grant. */
+    @Transactional(readOnly=true)
+    List<NoticeRow> pending(String owner, long version, String revision, int days) {
+        return db.query("""
+            SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
+            FROM public.b_recommendation_owner_link l
+            JOIN public.user_sites u ON u.user_id=l.a_user_id
+            JOIN public.sites s ON s.site_id=u.site_id AND s.is_active
+            JOIN public.notices n ON n.site_id=u.site_id
+            WHERE l.owner_id=? AND (n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date-?
+              OR n.updated_at >= now()-(? * interval '1 day'))
+              AND length(trim(n.title))>0 AND length(n.title)<=500
+              AND length(trim(n.body))>0 AND length(n.body)<=30000
+              AND length(n.url)<=2000 AND n.url ~ '^https?://[^/[:space:]]+'
+              AND n.content_hash=encode(sha256(convert_to(n.title||chr(10)||n.body,'UTF8')),'hex')
+              AND NOT EXISTS (
+                SELECT 1 FROM public.b_recommendation_result r
+                WHERE r.owner_id=l.owner_id AND r.preference_version=?
+                 AND r.policy_revision=? AND r.origin='core'
+                 AND r.notice_id=n.notice_id::text AND r.notice_version=n.content_hash
+                 AND r.site_id=n.site_id AND r.posted_at=n.posted_at::text
+                 AND r.content_sha256=encode(sha256(convert_to(
+                    array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
+                 AND (r.bucket<>'analysis_error' OR r.evaluated_at>now()-interval '1 hour')
+              )
+            ORDER BY n.posted_at DESC,n.notice_id DESC LIMIT 30
+            """,(rs,i)-> {
+                try { return NOTICE.mapRow(rs,i); }
+                catch (ResponseStatusException ex) { return null; }
+            }, owner,days,days,version,revision).stream().filter(Objects::nonNull).toList();
+    }
+
+    @Transactional(readOnly=true)
+    Optional<NoticeRow> current(String owner,long noticeId) {
+        return db.query("""
+            SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
+            FROM public.b_recommendation_owner_link l
+            JOIN public.user_sites u ON u.user_id=l.a_user_id
+            JOIN public.sites s ON s.site_id=u.site_id AND s.is_active
+            JOIN public.notices n ON n.site_id=u.site_id
+            WHERE l.owner_id=? AND n.notice_id=?
+            """,(rs,i)-> {
+                try { return NOTICE.mapRow(rs,i); }
+                catch (ResponseStatusException ex) { return null; }
+            },owner,noticeId).stream().filter(Objects::nonNull).findFirst();
+    }
+
+    private void assertLease(Claim claim) {
+        Integer valid=db.queryForObject("""
+            SELECT count(*) FROM public.b_recommendation_job j
+            JOIN public.b_recommendation_worker_gate g ON g.id=1
+            WHERE j.owner_id=? AND j.lease_token=? AND j.lease_until>now()
+              AND g.lease_token=? AND g.lease_until>now()
+            """,Integer.class,claim.owner(),claim.token(),claim.token());
+        if (valid==null || valid!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"recommendation_lease_lost");
+    }
+
+    /** Runs inside result/history/outbox transaction. Do not hold a DB transaction during LLM call. */
+    @Transactional
+    void checkClaim(Claim claim, Snapshot snapshot,List<NoticeRow> rows) {
+        assertLease(claim);
+        // Serialize with a preference approval, not with the remote model call.
+        List<Long> version=db.query("SELECT state_version FROM public.b_user_preference WHERE owner_id=? FOR SHARE",
+                (rs,i)->rs.getLong(1),claim.owner());
+        if (version.size()!=1 || version.get(0)!=snapshot.preference_version())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"recommendation_preferences_changed");
+        for (NoticeRow row:rows) if (!current(claim.owner(),row.notice_id()).filter(row::equals).isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"recommendation_source_changed");
+    }
+
+    @Transactional
+    void stageNotifications(String owner,Snapshot snapshot,List<Item> items,String revision) {
+        for (Item item:items) {
+            if (!item.visibleAt(Instant.now())) continue;
+            NoticeRow row=item.source();
+            String resultId=RecommendationRecord.key(owner,snapshot.preference_version(),row);
+            String id=RecommendationHandoff.hash(RecommendationHandoff.jsonArray(resultId,revision));
+            // Only a persisted, current recommendation can create an outbox entry.
+            db.update("""
+                INSERT INTO public.b_recommendation_outbox(id,owner_id,notice_id,result_id)
+                SELECT ?,owner_id,notice_id::bigint,id FROM public.b_recommendation_result
+                WHERE id=? AND bucket='recommend' AND origin='core' AND policy_revision=?
+                ON CONFLICT(id) DO NOTHING
+                """,id,resultId,revision);
+        }
+    }
+
+    @Transactional
+    void finish(Claim c,boolean more,String error,long delaySeconds) {
+        // New requests arriving while running have a higher generation and are not lost.
+        db.update("""
+            UPDATE public.b_recommendation_job SET
+              completed_generation=CASE WHEN ? THEN completed_generation ELSE ? END,
+              available_at=now()+(? * interval '1 second'),
+              last_checked_at=now(), last_error=?,
+              attempts=CASE WHEN CAST(? AS varchar) IS NULL THEN 0 ELSE attempts+1 END,
+              lease_token=NULL,lease_until=NULL
+            WHERE owner_id=? AND lease_token=?
+            """,more,c.generation(),delaySeconds,error,error,c.owner(),c.token());
+        releaseGate(c.token());
+    }
+    private void releaseGate(String token) {
+        db.update("UPDATE public.b_recommendation_worker_gate SET lease_token=NULL,lease_until=NULL WHERE id=1 AND lease_token=?",token);
+    }
+
+    @Transactional
+    Optional<Delivery> claimDelivery() {
+        String token=UUID.randomUUID().toString();
+        List<Delivery> rows=db.query("""
+            SELECT id,owner_id,notice_id,result_id,attempts FROM public.b_recommendation_outbox
+            WHERE state='pending' AND available_at<=now() AND (lease_until IS NULL OR lease_until<=now())
+            ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+            """,(rs,i)->new Delivery(rs.getString(1),rs.getString(2),rs.getLong(3),rs.getString(4),token,rs.getInt(5)));
+        if (rows.isEmpty()) return Optional.empty();
+        Delivery d=rows.get(0);
+        db.update("UPDATE public.b_recommendation_outbox SET lease_token=?,lease_until=now()+interval '1 minute' WHERE id=?",token,d.id());
+        return Optional.of(d);
+    }
+
+    @Transactional
+    void finishDelivery(Delivery d,String state,String error,long delaySeconds) {
+        db.update("""
+            UPDATE public.b_recommendation_outbox SET state=?,last_error=?,attempts=attempts+1,
+              available_at=now()+(? * interval '1 second'),lease_token=NULL,lease_until=NULL
+            WHERE id=? AND lease_token=?
+            """,state,error,delaySeconds,d.id(),d.token());
+    }
+}

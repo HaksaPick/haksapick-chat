@@ -6,6 +6,8 @@ import java.time.Instant;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,33 +22,49 @@ public class RecommendationResultStore {
     private final RecommendationHistoryRepository history;
     private final EntityManager entityManager;
     private final ObjectMapper json;
+    private final RecommendationAnalysisCache cache;
+    private final ObjectProvider<RecommendationWorkStore> work;
+    private final String policyRevision;
 
     RecommendationResultStore(PreferenceService preferences, RecommendationRepository records,
-                              RecommendationHistoryRepository history, EntityManager entityManager, ObjectMapper json) {
+                              RecommendationHistoryRepository history, EntityManager entityManager, ObjectMapper json,
+                              RecommendationAnalysisCache cache, ObjectProvider<RecommendationWorkStore> work,
+                              @Value("${haksapick.recommendation.policy-revision:2026-11-27-v1}") String policyRevision) {
         this.preferences = preferences;
         this.records = records;
         this.history = history;
         this.entityManager = entityManager;
         this.json = json;
+        this.cache = cache;
+        this.work = work;
+        if (!RecommendationHandoff.bounded(policyRevision, 128)) throw new IllegalArgumentException("invalid_policy_revision");
+        this.policyRevision = policyRevision;
     }
 
     @Transactional
-    void save(String owner, Snapshot snapshot, CheckedBatch batch, String runId) {
+    void save(String owner, Snapshot snapshot, CheckedBatch batch, String runId, RecommendationWorkStore.Claim claim) {
+        RecommendationWorkStore jobs = work.getIfAvailable();
+        if (claim != null) {
+            if (jobs == null) throw new IllegalStateException("worker_not_enabled");
+            jobs.checkClaim(claim, snapshot, batch.items().stream().map(Item::source).toList());
+        }
         if (!preferences.read(owner).equals(snapshot))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "stale_recommendation_preferences");
+        cache.save(batch.commonAnalyses());
         // Store only after the whole Core response was validated; failures remain explicit.
         for (Item item : batch.items()) {
             String key = RecommendationRecord.key(owner, snapshot.preference_version(), item.source());
             RecommendationRecord existing = records.findById(key).orElse(null);
-            if (existing == null) records.save(new RecommendationRecord(owner, item));
+            if (existing == null) records.save(new RecommendationRecord(owner, item, policyRevision));
             else {
                 existing.toItem(owner, snapshot.preference_version(), item.source());
-                existing.updateIfNewer(item);
+                existing.updateIfNewer(item, policyRevision);
             }
             // Same transaction: a failed history insert rolls back the current result as well.
-            entityManager.persist(new RecommendationHistoryRecord(owner, runId, item, json));
+            entityManager.persist(new RecommendationHistoryRecord(owner, runId, item, json, policyRevision));
         }
         records.flush();
+        if (claim != null) jobs.stageNotifications(owner, snapshot, batch.items(), policyRevision);
     }
 
     private List<Item> current(String owner, AuthorizedNotices source) {
@@ -54,6 +72,7 @@ public class RecommendationResultStore {
         List<Item> out = new ArrayList<>();
         for (NoticeRow row : source.rows()) {
             records.findById(RecommendationRecord.key(owner, version, row))
+                    .filter(r -> r.usable(policyRevision))
                     .ifPresent(r -> out.add(r.toItem(owner, version, row)));
         }
         return out;
