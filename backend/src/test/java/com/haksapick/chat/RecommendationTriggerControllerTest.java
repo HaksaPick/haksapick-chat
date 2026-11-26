@@ -12,7 +12,8 @@ import static org.mockito.Mockito.*;
 class RecommendationTriggerControllerTest {
     final RecommendationWorkStore jobs=mock(RecommendationWorkStore.class);
     final RecommendationResultStore results=mock(RecommendationResultStore.class);
-    final RecommendationTriggerController controller=new RecommendationTriggerController(jobs,results,"test-v1");
+    final RecommendationIntegrationService integration=new RecommendationIntegrationService(jobs,results,"test-v1");
+    final RecommendationTriggerController controller=new RecommendationTriggerController(jobs,integration);
 
     private Jwt jwt(String owner) {
         return Jwt.withTokenValue("test-token").header("alg","none").subject(owner)

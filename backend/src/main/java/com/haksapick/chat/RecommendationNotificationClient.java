@@ -14,9 +14,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 @Component
-@Profile("supabase")
+@Profile("supabase & standalone-notification-http")
 @ConditionalOnProperty(name="haksapick.recommendation.worker-enabled", havingValue="true")
-class RecommendationNotificationClient {
+/** Optional separate-process verification only; never the default integrated delivery path. */
+class RecommendationNotificationClient implements RecommendationNotificationPort {
     private final RestClient client;
     private final String url, token;
     RecommendationNotificationClient(@Value("${haksapick.c.notification-url:}") String url,
@@ -27,9 +28,11 @@ class RecommendationNotificationClient {
         factory.setReadTimeout(Duration.ofSeconds(10));
         client=RestClient.builder().requestFactory(factory).build();
     }
-    boolean configured() { return !url.isBlank() && !token.isBlank(); }
-    void deliver(NotificationCandidate candidate) {
-        if (!configured() || !candidate.notify_candidate())
+    @Override
+    public boolean available() { return !url.isBlank() && !token.isBlank(); }
+    @Override
+    public Receipt deliver(NotificationCandidate candidate) {
+        if (!available() || !candidate.notify_candidate())
             throw new IllegalStateException("notification_not_configured");
         URI uri=URI.create(url);
         boolean local="http".equals(uri.getScheme()) && uri.getHost()!=null &&
@@ -42,6 +45,7 @@ class RecommendationNotificationClient {
                 .body(candidate).retrieve().body(JsonNode.class);
         if (answer==null || !Set.of("CREATED","DUPLICATE").contains(answer.path("status").asText()))
             throw new IllegalStateException("notification_not_confirmed");
-        UUID.fromString(answer.path("notificationId").asText());
+        return new Receipt(Status.valueOf(answer.path("status").asText()),
+                UUID.fromString(answer.path("notificationId").asText()));
     }
 }
