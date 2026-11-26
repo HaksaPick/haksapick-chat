@@ -232,3 +232,11 @@ B-only 빌드에서는 C 포트가 없으면 outbox pending을 유지한다.
 별도 HTTP는 standalone-notification-http 프로필의 선택적 검증 경로로 분리했다.
 통합 B↔C URL/서비스 JWT 발급 필요 없음. 외부 사용자 JWT와 A/Core 경계 인증 유지.
 기존 DB/큐/이력 유지. C 포트 실제 적용 및 Java 실행 검증 대기. A/C 저장소 미수정.
+
+## 14. 대화 검색 연동 (2026-11-27)
+
+[대화 탐색 계약](CHAT_CONVERSATIONAL_SEARCH.md). 공통 Spring의 기존 채팅 API를 확장한다.
+B ChatPanel 및 기존 인증 transport를 사용하며 C의 별도 B HTTP 호출/서비스 JWT는 필요하지 않다.
+C 화면 통합 시 search_result를 설정 변경안보다 먼저 표시하고 기존 승인/취소 계약 유지.
+A 데이터는 기존 선택 게시판 소유권 JOIN을 읽기 전용 사용한다. 스키마 변경 및 A/C 저장소 변경 없음.
+실제 사용자 연결/DB 권한/통합 E2E 미검증.

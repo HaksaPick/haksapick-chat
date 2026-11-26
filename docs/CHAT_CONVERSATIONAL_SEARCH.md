@@ -1,0 +1,84 @@
+# 대화형 공지 탐색 서비스 (2026-11-27)
+
+상태: B 개발 브랜치 코드 구현 / SQL 읽기 전용 부분 검증 / 전체 로컬·CI·실제 계정 연결 검증 대기.
+사용자 요구: 단순 관심 설정에서 끝나지 않고 실제 공지를 먼저 찾고, 후속 질문을 받고, 필요하면 지속 추천을 제안한다.
+통합 Spring 전제, 독립 검증. A/C 저장소와 공유 DB 스키마 변경 없음.
+
+## 참고 서비스 및 선택
+
+공식 설명을 확인한 기능 사례이며 각 제품의 내부 구현을 추정하지 않는다.
+
+| 서비스 | 참고한 기능 | B 적용 |
+|---|---|---|
+| [ChatGPT Search](https://help-lb.openai.com/en/articles/9237897-searching-the-web-with-chatgpt) / [Memory](https://help.openai.com/en/articles/8590148-memory-in-chatgpt) | 질문에 따른 검색, 출처 및 개인화 | 현재 탐색과 지속 관심 설정 분리; 저장은 명시 승인 |
+| [Perplexity Pro Search](https://www.perplexity.ai/help-center/en/articles/10352903-what-is-pro-search) | 검색 결과 기반 연속 질문 | 최근 결과 ID 참조와 좁히기 |
+| [NotebookLM](https://support.google.com/gemininotebook/answer/16179559) | 자료에 근거한 답변 | 원문 발췌와 링크; 생성된 사실을 원문처럼 표시하지 않음 |
+| [Indeed Career Scout](https://www.indeed.com/career-advice/finding-a-job/what-is-indeed-career-scout) | 대화형 직무 탐색 | 인턴/현장실습 등 복수 탐색 의도 |
+| [Copilot Search](https://www.microsoft.com/en-us/bing/copilot-search) | 출처 및 후속 탐색 | 결과 카드 및 상세 질문 |
+| [LangGraph agentic retrieval](https://github.com/langchain-ai/docs/blob/main/src/oss/langgraph/agentic-rag.mdx) | 검색 실행과 모델 판단의 분리 | 기존 그래프/기본 Python 계약을 유지하고 제한된 검색 계획만 반환 |
+
+실제 서비스 전체를 복제하거나 내부 구현을 동일하게 만든 것은 아니다. 검색 결과에 기반한 자유로운 요약 생성, 장기 메모리, 추가 검색 루프를 이번에 도입하지 않는다.
+
+## 사용자 흐름
+
+1. "AI 인턴이랑 현장실습 공지를 받고 싶어" → 현재 조회 + 선택 가능한 지속 관심 변경안.
+2. "그중 대전만 보여줘" → 직전 결과 내 검색. 기존 변경안은 유지.
+3. "이 공지 지원자격은?" → 참조 ID의 원문에서 관련 발췌. 확인되지 않은 자격/마감은 단정하지 않음.
+4. "앞으로도 받아보기" 버튼 → 서버에 저장된 변경안 명시 승인. 설정 버전 갱신 및 기존 비동기 추천 트리거(활성화된 경우).
+5. "이번에만 보기" 버튼 → 변경안 취소. 검색 결과/확정 조건은 변경하지 않음.
+6. "장학금 공지 찾아줘" → 일회성 검색만.
+7. "내 맞춤 공지", "이전에 추천한 것", "왜 추천했어" → 현재/과거/참조 공지의 저장된 실제 추천 판단 조회.
+
+## 구현
+
+```text
+ChatPanel -> 공통 Spring ChatService -> Python Core interpret
+                       <- decision + optional SearchPlan
+                       -> ChatNoticeSearch -> 권한 검증된 A 원문 SQL
+                       -> Core rank (BM25, 무과금)
+                       <- source cards + optional pending proposal
+ChatPanel 승인 -> PreferenceService -> 기존 비동기 추천 실행 (별도 경로)
+```
+
+- Core: app/schemas/dialogue.py, llm/adapter.py, dialogue/workflow.py,
+  dialogue/notice_intent.py, dialogue/state_router.py, guardrails/output.py.
+  기존 ask/propose/no_change 분기는 유지. SearchPlan은 실행 명령이나 SQL이 아니라 검증 대상 DTO.
+- Backend: ChatContract, ChatService, ChatSearchValidation, ChatNoticeSearch,
+  PostgresChatNoticeSearch, PreferenceService.stageReplacing.
+  인증 owner와 선택된 활성 게시판을 매 요청 재확인. 최근 ID는 권한 부여 수단이 아닌 힌트.
+  이름 있는 SQL 파라미터로 리터럴 키워드 검색. AND 그룹 내부, OR 그룹 사이.
+  기본 90일(게시/수정), 최대 30개 후보, 120KiB 컨텍스트 제한, 최대 5개 표시(상세 3).
+  BM25는 검색 후보 정렬만 수행하고 별도 모델 호출 없음. 원문 버전 및 URL 검사.
+  결과는 원문 발췌이며 개인화 추천/자격 적합성 판정이 아님.
+- Frontend: ChatPanel.tsx, chatApi.ts, chat.css, previewGateway.ts.
+  실제 검색 카드가 설정 변경안보다 먼저 표시. 출처와 자세히 보기 버튼.
+  검색 모드별 종류/결과 없음/제한/연결 불가 상태 구분. 가상 공지 명시 및 실제 링크 비활성.
+  최근 결과 ID/제목은 기존 대화 문맥과 함께 사용. 새로운 대화나 재접속 후 장기 복구는 미구현.
+- 변경안 수정 시 현재 활성 변경안만 트랜잭션에서 취소하고 새 변경안 생성. 이전 변경안 승인 거절.
+  조회만 하는 요청은 기존 대기 변경안을 바꾸지 않음. 다른 탭의 별도 대기안은 이 범위 외.
+- 과거 추천은 실제 core 이력 100건 내 recommend 항목에서 중복 ID 제거 후 최대 5건.
+  현재 추천은 기존 서비스가 활성화되어 있을 때만 제공. reason은 현 설정/원문 버전의 기존 판단만 조회.
+
+## 로컬 실행
+
+frontend 디렉터리에서 기존 의존성 설치 후:
+```powershell
+npm run dev:search
+npm run dev:claude:search
+npm run test:search
+```
+dev:search는 Mock Core + 가상 공지 + H2 메모리 DB, dev:claude:search는 실제 Claude + 가상 공지(유료, 기존 키/예산 설정 필요), test:search는 무과금 스모크 테스트.
+기존 dev:claude는 기본 동작 유지. 가상 모드는 loopback/H2 메모리/local-dev 사용자만 허용.
+
+실제 검색은 통합 Backend의 supabase 프로필, B_CHAT_NOTICE_SEARCH_ENABLED=true,
+JDBC 및 A 읽기 권한, 검증된 owner mapping, B_CORE_RANK_URL/기존 Core 설정이 필요하다.
+실제 사용자의 mapping은 현재 0건. 임의 매핑이나 운영 worker 활성화 금지.
+
+## 평가 및 한계
+
+[실행 기록](evidence/2026-11-27-chat-search.md).
+새 코드의 테스트 소스 작성과 테스트 통과는 별개. 과거 대화 평가 결과는 새 프롬프트 성능이 아니다.
+일회성 검색은 확정 설정/추천 이력/알림을 변경하지 않으며 검색+변경안은 pending만 기록한다.
+검색은 문자열 기반 후보 선별, BM25 정렬, 원문 발췌까지. 의미 기반 후보 보완, 자격/마감의
+정확한 판정, 원문에 근거한 자연어 합성, 장기 대화 저장, 실계정 다중 턴 품질 평가가 남았다.
+검색어가 잘못 생성되거나 원문 표현이 다르면 누락 가능. 게시일 필터는 신청 마감 필터가 아니다.

@@ -208,3 +208,14 @@ RecommendationNotificationPort.deliver를 Java로 직접 호출한다. 인증 ow
 확립하며 B/C 내부 HTTP 또는 서비스 JWT는 필수가 아니다. 기존 HTTP 경로는 사용자 인증
 진입점 또는 독립 검증용으로 유지한다. B→C HTTP 어댑터는 별도 standalone-notification-http
 프로필에서만 등록. 자세한 연결 예시는 [C 연동 가이드](C_RECOMMENDATION_INTEGRATION.md).
+
+### 대화형 공지 검색 (2026-11-27 개발 계약)
+
+기존 POST /api/chat 요청의 선택 필드 recent_notice_ids(최대 8개, 양의 정수 ID 문자열).
+Core interpret 요청에는 서버 설정 notice_search_enabled, today_kst 및 최근 ID가 추가된다.
+기존 decision과 함께 optional search_plan(mode, groups, notice_ids, posted_from, posted_to)을 반환.
+mode: search/refine/details/current/history/reason. groups 최대 4개, 그룹별 1~4개 키워드,
+AND 내부/OR 사이. 게시일 ISO 날짜. 검색 계획의 ID 및 범위를 Backend가 검증한다.
+Backend Reply optional search_result(status,items,limited,kind,synthetic), replaced_proposal_id.
+카드: notice_id, title, site_id, posted_at, source_url, excerpt. 기존 승인 API를 재사용한다.
+상세 [대화 탐색 문서](CHAT_CONVERSATIONAL_SEARCH.md). 신규 공개 검색 엔드포인트 없음.

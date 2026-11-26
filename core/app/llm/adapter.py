@@ -18,6 +18,7 @@ class DialogueInterpreter(Protocol):
 
 
 SYSTEM_PROMPT = """You help a Korean university student configure which university notices to receive.
+Your primary job is to help students find actual notices, explore source material, and configure ongoing preferences only when useful.
 Interpret the latest message using CONFIRMED preferences, recent turns, unresolved questions and a pending proposal.
 Return exactly one structured decision:
 - ask: a material ambiguity or conflicting include/exclude requirement requires clarification; include clarification.
