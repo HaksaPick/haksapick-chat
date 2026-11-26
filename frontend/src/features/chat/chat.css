@@ -133,3 +133,13 @@
 .hpc-source-actions button { background:transparent; border:1px solid rgba(127,127,127,.3); border-radius:7px; padding:5px 9px; cursor:pointer; }
 .hpc-source-actions button:disabled { opacity:.5; cursor:default; }
 .hpc-search-note { margin:2px 0; line-height:1.5; }
+
+/* One compact pending indicator beside the user's main interaction, not a repeated card. */
+.hpc-pending-strip{display:flex;align-items:center;gap:9px;margin:0 0 10px;padding:8px 10px;border:1px solid #dce3f7;border-radius:10px;background:#f6f8ff;color:#465aaf;min-width:0}
+.hpc-pending-strip>svg{flex:none}
+.hpc-pending-copy{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.hpc-pending-copy strong{font-size:12px;line-height:1.35;color:#36477e}
+.hpc-pending-copy small{font-size:11px;line-height:1.4;color:#64718d}
+.hpc-pending-strip .hpc-review-pending{flex:none;color:#4055bc;border-color:#b8c5ec;background:#fff}
+.hpc-pending-strip .hpc-review-pending:focus-visible{outline:2px solid #4055bc;outline-offset:2px}
+@media(max-width:380px){.hpc-pending-strip{gap:6px;padding:7px}.hpc-pending-strip .hpc-review-pending{padding:6px}}

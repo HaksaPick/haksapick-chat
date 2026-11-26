@@ -302,6 +302,12 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
           </div>
           <div className="hpc-composer-wrap">
             {error && <div className="hpc-error" role="alert">{error}</div>}
+            {pendingReview && <div className="hpc-pending-strip" aria-label="검토 대기 중인 관심 조건">
+              <ShieldCheck size={18} aria-hidden="true"/>
+              <div className="hpc-pending-copy"><strong>관심 조건 변경안 1건</strong><small>아직 저장되지 않았어요.</small></div>
+              <button type="button" className="hpc-btn hpc-review-pending" disabled={!available}
+                onClick={reviewPending}>변경안 확인 <ArrowRight size={14} aria-hidden="true"/></button>
+            </div>}
             <ComposerLight active={waitingForReply}>
             <form className="hpc-composer" onSubmit={onSubmit} aria-busy={waitingForReply}>
               <label className="hpc-sr-only" htmlFor="hpc-message-input">채팅 메시지</label>
@@ -349,9 +355,6 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
           <div className="hpc-side-tip">
             <div><Info size={16} aria-hidden="true"/><strong>알아두세요</strong></div>
             <p>채팅에서 “응”, “좋아”라고 답해도 조건이 자동 저장되지 않습니다. 변경안을 확인하고 <b>승인하고 적용</b>을 눌러야 합니다.</p>
-            {pendingReview && (pendingReview.proposalDisplayAt ?? pendingReview.id)!==lastReply?.id &&
-              <button type="button" className="hpc-btn hpc-review-pending" disabled={busy || loading}
-                onClick={reviewPending}>검토 중인 변경안 보기 <ArrowRight size={14} aria-hidden="true"/></button>}
           </div>
         </aside>
       </div>

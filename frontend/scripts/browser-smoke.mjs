@@ -150,7 +150,7 @@ try {
     await expect("document.querySelectorAll('.hpc-proposal').length===2 && !!document.querySelector('.hpc-proposal-actions .hpc-btn-subtle')",'second proposal available');
     await expect("Math.abs(window.scrollY-"+JSON.stringify(beforeSubmit)+")<2 && (()=>{const s=document.querySelector('.hpc-chat-scroll');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2})()",'reply scrolls conversation bottom without moving outer page');
     await click('.hpc-proposal-actions .hpc-btn-subtle');
-    await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2",'cancel leaves approved conditions unchanged');
+    await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2 && !document.querySelector('.hpc-pending-strip')",'cancel leaves approved conditions unchanged and clears pending strip');
     // Exercise native wheel scrolling on the actual nested chat and page.
     // A new gesture at a boundary must chain to the outer page.
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
@@ -203,7 +203,12 @@ try {
       await send('인턴 모집을 포함해줘');
       await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary')",'new pending proposal visible');
       await send('최근 장학금 공지도 찾아줘');
-      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !!document.querySelector('.hpc-review-pending')",'pending card stays in original reply during unrelated search');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !!document.querySelector('.hpc-composer-wrap .hpc-review-pending')",'pending card stays in original reply during unrelated search');
+      await expect("!!document.querySelector('.hpc-pending-strip') && !document.querySelector('.hpc-review-pending')?.disabled && !document.querySelector('.hpc-aside .hpc-review-pending')",'compact pending review action next to composer');
+      const beforeReviewNetwork=network.length;
+      await click('.hpc-review-pending');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'composer review action reveals same proposal without approval');
+      if(network.length!==beforeReviewNetwork){await diagnose('review action unexpectedly made a network request');throw Error('review action unexpectedly made a network request');}
       // The harness has already made two HTTP chat calls plus eight browser
       // calls for this owner. Let the real 60-second admission window expire.
       // Keep production/local rate limits unchanged; never retry a submission.
@@ -238,7 +243,7 @@ try {
           network.filter(r=>r.path.endsWith('/approve')).at(-1)?.status!==200){
         await diagnose('latest approval HTTP result');throw Error('latest approval HTTP result');
       }
-      await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2') && [...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인')",'latest approval action persists same pending proposal');
+      await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2') && [...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && !document.querySelector('.hpc-pending-strip')",'latest approval action persists same pending proposal and clears pending strip');
     }
   } else {
   const outcome = await retry(async () => {
