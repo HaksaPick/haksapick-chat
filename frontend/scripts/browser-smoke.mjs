@@ -204,10 +204,26 @@ try {
       await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary')",'new pending proposal visible');
       await send('최근 장학금 공지도 찾아줘');
       await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !!document.querySelector('.hpc-review-pending')",'pending card stays in original reply during unrelated search');
+      // The harness has already made two HTTP chat calls plus eight browser
+      // calls for this owner. Let the real 60-second admission window expire.
+      // Keep production/local rate limits unchanged; never retry a submission.
+      console.log('Waiting for chat admission window to reset (61 seconds)');
+      await pause(61000);
+      const freshChatReply=async (action,label)=>{
+        const previous=await evaluate("document.querySelectorAll('.hpc-message-assistant').length");
+        const previousResponses=network.filter(r=>r.path==='/api/tools/haksapick/chat'&&typeof r.status==='number').length;
+        await action();
+        try {
+          await retry(()=>network.filter(r=>r.path==='/api/tools/haksapick/chat'&&typeof r.status==='number').length>previousResponses,15000);
+        } catch {await diagnose(label+' response missing');throw Error(label+' response missing');}
+        const received=network.filter(r=>r.path==='/api/tools/haksapick/chat'&&typeof r.status==='number').slice(previousResponses);
+        if(received.length!==1 || received[0].status!==200){await diagnose(label+' HTTP result');throw Error(label+' HTTP result');}
+        await expect("document.querySelectorAll('.hpc-message-assistant').length==="+(previous+1)+" && !document.querySelector('#hpc-message-input')?.disabled",label+' fresh successful reply');
+      };
       await expect("!([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button'))?.disabled",'latest detail action ready');
-      await evaluate("([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button')).click()");
+      await freshChatReply(()=>evaluate("([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button')).click()"),'pending detail lookup');
       await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1",'pending card stays in place during detail lookup');
-      await send('앞으로도 이런 공지를 받고 싶어');
+      await freshChatReply(()=>send('앞으로도 이런 공지를 받고 싶어'),'explicit pending review');
       await expect("document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'existing approval controls move to latest reply without automatic approval');
       // The card can render before submit() clears its busy state. Do not
       // click a disabled button, retry an approval, or target an older card.
