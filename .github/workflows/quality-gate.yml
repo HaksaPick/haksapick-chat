@@ -18,9 +18,29 @@ jobs:
         with:
           python-version: '3.11'
       - name: Check repository policy and test boundaries
+        id: policy
         run: python quality/checks/verify.py
       - name: Negative tests for the policy checker
+        id: tests
         run: python -m unittest discover -s quality/tests -p 'test_*.py' -v
+      - name: Test evidence utilities
+        run: python -m unittest discover -s scripts -p 'test_evidence.py' -v
+      - name: Collect safe policy evidence
+        if: always()
+        continue-on-error: true
+        env:
+          POLICY_OUTCOME: ${{ steps.policy.outcome }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        run: python scripts/ci_evidence.py --job policy
+      - name: Upload safe policy evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-policy-evidence
+          path: evidence-ci/policy.json
+          retention-days: 30
+          if-no-files-found: warn
 
   core-tests:
     name: core-tests
@@ -31,6 +51,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Execute Core tests when source exists
+        id: tests
         shell: bash
         run: |
           set -euo pipefail
@@ -38,7 +59,7 @@ jobs:
             python -m pip install poetry
             cd core
             poetry install --no-interaction
-            poetry run pytest tests
+            poetry run pytest tests --junitxml=../core-test-report.xml
             # Offline draft diagnostic only: no Claude key, no quality threshold.
             poetry run python -m evaluation.run run --engine baseline --draft --out ci-pilot
             poetry run python -m evaluation.notice_run run --engine baseline --split development --out ci-notice-dev-v2
@@ -46,6 +67,22 @@ jobs:
           else
             echo "Core source not added yet. No Core tests were run."
           fi
+
+      - name: Collect safe core evidence
+        if: always()
+        continue-on-error: true
+        env:
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        run: python scripts/ci_evidence.py --job core --junit core-test-report.xml
+      - name: Upload safe core evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-core-evidence
+          path: evidence-ci/core.json
+          retention-days: 30
+          if-no-files-found: warn
 
   backend-tests:
     name: backend-tests
@@ -60,6 +97,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Execute Backend tests when source exists
+        id: tests
         shell: bash
         run: |
           set -euo pipefail
@@ -72,6 +110,7 @@ jobs:
           fi
 
       - name: Execute actual Spring-to-FastAPI HTTP contract (no Claude key)
+        id: contract
         shell: bash
         run: |
           set -euo pipefail
@@ -79,6 +118,23 @@ jobs:
           cd core
           poetry install --no-interaction
           poetry run python ../scripts/run_backend_core_contract.py
+
+      - name: Collect safe backend evidence
+        if: always()
+        continue-on-error: true
+        env:
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+          CONTRACT_OUTCOME: ${{ steps.contract.outcome }}
+        run: python scripts/ci_evidence.py --job backend --junit backend/build/test-results/test/TEST-*.xml
+      - name: Upload safe backend evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-backend-evidence
+          path: evidence-ci/backend.json
+          retention-days: 30
+          if-no-files-found: warn
 
   # Risk-based scope: quality/README.md and docs/DEVELOPMENT_PROCESS.md.
   # Required build and behavioral contracts stay blocking. Decorative visual
@@ -99,6 +155,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Execute Frontend build and tests when source exists
+        id: tests
         shell: bash
         run: |
           set -euo pipefail
@@ -114,6 +171,7 @@ jobs:
           fi
 
       - name: Connected browser contract (real Spring + FastAPI Mock)
+        id: contract
         shell: bash
         run: |
           set -euo pipefail
@@ -121,3 +179,23 @@ jobs:
           chmod +x backend/gradlew
           cd frontend
           npm run test:connected
+      - name: Verify committed evaluation figures
+        id: figures
+        run: node scripts/render_evidence.mjs --check
+      - name: Collect safe frontend evidence
+        if: always()
+        continue-on-error: true
+        env:
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+          CONTRACT_OUTCOME: ${{ steps.contract.outcome }}
+          FIGURE_OUTCOME: ${{ steps.figures.outcome }}
+        run: python scripts/ci_evidence.py --job frontend
+      - name: Upload safe frontend evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-frontend-evidence
+          path: evidence-ci/frontend.json
+          retention-days: 30
+          if-no-files-found: warn

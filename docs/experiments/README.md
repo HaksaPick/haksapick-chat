@@ -29,3 +29,16 @@ node scripts/render_evidence.mjs docs/experiments/metrics_YYYYMMDD.json
 - 검색: 21개 공개 공지 발췌, 동일 코퍼스의 개발/보류 15질의; draft gold.
 - cache: 단일 로컬 cold/warm 관측; 운영 API는 현재 cache 비활성.
 - 그래프의 마지막 값 강조는 마지막 기록이라는 뜻이며 최적 성능 판정이 아니다.
+
+## 기존 원본 JSON의 안전한 요약 추출
+
+원본은 로컬에만 보존하고, 명시적으로 검토한 합성/공개 발췌 실험만 다음 명령으로 숫자 요약을 만든다.
+
+```powershell
+python scripts/export_evaluation_evidence.py core/evaluation/results/notice-claude-dev-v6.json docs/experiments/notice-claude-dev-v6-summary.json --confirm-reviewed
+```
+
+원본 SHA256, 확인 가능한 코드/데이터/프롬프트 SHA, 고정 상태, 허용된 숫자 집계만 보존한다.
+원문, 사용자 정보, 리뷰어 이름, 사례별 응답, 자유 형식 오류 문자열은 출력하지 않는다.
+대화·공지·추천의 summary 및 검색의 original.summary를 지원한다. E2E 등 다른 구조는 별도 검토 필요.
+새 요약 파일은 자동 커밋하지 않으며 검토 후 metrics JSON에 반영하여 SVG를 생성한다.

@@ -27,3 +27,8 @@ backend/data/
 
 # Local synthetic evaluation review manifests and reports (not runtime data)
 /core/evaluation/results/
+
+# Local temporary test evidence; never commit raw CI reports
+/evidence-ci/
+/core-test-report.xml
+/b-core-test-report.xml
