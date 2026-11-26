@@ -168,3 +168,23 @@ cache 비활성화(권한 범위 계약 미확정). 요청마다 새 파이프�
 동기 개발용 3건 제한은 운영 성능 목표가 아니며 실제 Backend timeout 및
 비동기 실행 방식/캐시·저장·스냅샷 버전 재검증은 후속 협의.
 팀 공개 API 및 운영 계약 확정 아님.
+
+
+### B 내부 추천 결과 저장 및 C main 대응 (개발 계약)
+
+Backend 전용 `RecommendationExecutionService.execute(owner, AuthorizedNotices)`는
+서버가 권한을 확인한 게시판·공지에만 사용한다. 새 공개 HTTP 엔드포인트는 추가하지 않는다.
+Core의 기존 내부 추천 API는 그대로 사용하며 B_CORE_RECOMMEND_URL과 내부 토큰이 필요하다.
+기본 미설정 상태에서는 외부 호출을 하지 않는다.
+
+`RecommendationResultStore.readCurrent`는 현재 설정 및 원본 스냅샷의 분류/이유/마감/평가시각을 제공한다.
+`forC`는 C main의 기존 UI에 맞춰 현재 추천 가능 결과만 id/notice_version/reason으로 투영하고,
+알림 후보는 C의 기존 wire 이름으로 구성한다.
+
+```json
+{"user_id":"example-user","notice_id":"15","content_version":"example-content-hash","notify_candidate":true,"reason":"관심 조건과 관련된 공지입니다."}
+```
+
+위 값은 가상 예시이며 실제 content_version은 A content_hash(64자리)이다.
+C가 인증 사용자와 A 원본을 조회하여 NoticeResponse를 구성해야 한다.
+C 호출 및 화면 연결은 미구현, bucket 확장 계약은 팀 합의 전이다.

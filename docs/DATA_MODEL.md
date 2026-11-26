@@ -252,3 +252,16 @@ A의 schema_pg.sql 및 crawler.py를 기준으로 notice_id/site_id/title/body/u
 posted_at/content_hash를 B 내부 입력으로 매핑한다. 구체 매핑과 날짜/첨부/
 사용자 ID 불일치 등 제한은 [팀 연동 확인](B_TEAM_INTEGRATION.md) 참조.
 실제 배포 DB 및 샘플 행은 아직 미확인. 팀 DB 변경이나 계약 확정 없음.
+
+
+### B 개발용 개인화 추천 결과 저장 (2026-11-26)
+
+개발용 JPA 테이블 `b_recommendation_result`는 사용자 설정 버전과 공지 원본 스냅샷별
+최신 판단을 보존한다. id는 owner/설정 버전/공지 ID/content_hash/본문+URL digest/
+게시판/게시일의 SHA256이며, 별도 컬럼에도 실제 식별 정보를 둔다.
+bucket, 사용자 표시용 reason, reason_codes, 마감 종류/날짜/시각, 평가시각 및 lock_version을 저장한다.
+사용자 승인 조건이 바뀌거나 원본/게시판/게시일이 바뀌면 이전 판단은 현재 조회에서 제외한다.
+분석 실패는 analysis_error로 구분하며, 원문 전문이나 모델의 자유응답/학적 프로필은 저장하지 않는다.
+이는 전체 실행 감사 이력이나 공통 분석 영속 캐시가 아니다. 현재 C main용 읽기 투영은
+recommend 중 현재 마감 상태가 유효한 공지만 반환한다.
+테이블은 개발용 H2에서 검증할 예정이며 Supabase 적용 및 보존 기간/삭제·권한 계약은 미확정이다.

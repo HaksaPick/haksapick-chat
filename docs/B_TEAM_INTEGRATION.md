@@ -103,3 +103,47 @@ Core 및 Backend(제안/승인)와 시연 gateway에서 scope/polarity/strength 
 기존 중복 자동 삭제 금지, 혼합 변경안은 일부만 조용히 적용하지 않고 전체 차단. 의미상 유사 조건 탐지는 별도.
 실제 공지 조회와 표시, 추천 Backend 연결 및 Supabase 스키마 적용은 아직 미완료.
 신규 회귀 테스트 및 Claude 프롬프트 변경 후 품질 평가 대기. 기존 gold 및 과거 평가 결과는 변경하지 않는다.
+
+
+## 8. C main 표시 계약과 B 내부 저장 준비 (2026-11-26)
+
+C main `8253075701411d95797d09fa18e8422735f65a96` 기준으로 실제 소스를 재확인했다.
+`GET /api/tools/haksapick/me/notices`의 NoticeResponse는 id/title/category/department/
+publishedAt/sourceUrl/reason/tags를 사용한다. 현재 main의 NoticeService는 예시 두 건을
+반환하며 사용자별 분류 탭 및 bucket/checkItems/deadline은 아직 없다.
+알림 생성 API는 `user_id, notice_id, content_version, notify_candidate, reason`를 받으며
+중복 기준은 user/notice/version이다. 이 구현에 맞춰 C의 현재 wire 이름 content_version을 사용한다.
+회의 제안인 notice_version으로의 외부 이름 변경은 아직 반영하지 않는다.
+
+B 개발용 Backend에 RecommendationExecutionService, RecommendationHandoff,
+RecommendationResultStore 및 JPA b_recommendation_result를 추가했다.
+신뢰된 서버 코드가 소유자와 선택 게시판/공지 목록을 제공하고, Spring이 승인된 설정
+스냅샷을 읽은 뒤 Core 내부 API를 호출한다(최대 3건, 기본 URL 미설정, 재시도 없음).
+응답의 ID/버전/본문+URL digest/출처/설정 버전/처리 수/실패/조건 및 원문 근거를 검사하고
+결정 정책과 불일치하면 배치 전체를 거절한다. 저장 직전 설정 스냅샷을 재확인한다.
+학적 정보 제공자가 아직 없으므로 이 경로는 프로필 없이 호출하고 프로필 의존 자격 판정을 거절한다.
+추천 이력은 현재 설정·공지/게시판/게시일/원문 버전 단위의 최신 판단만 저장하며
+실패는 analysis_error로 남긴다. 원문 전문, 모델 자유응답, 개인 학적 정보는 저장하지 않는다.
+reason은 검증된 분류 및 사용자 승인 조건에 기반한 문장으로 구성한다.
+동일 스냅샷의 오래된 평가 시각이 최신 기록을 덮어쓰지 않도록 하고,
+동시 수정은 JPA 버전 충돌/트랜잭션으로 실패 처리한다.
+
+- readCurrent: 현재 소유자/설정 버전/승인된 공지의 판단(7개 분류)을 제공한다.
+- forC: 현재 C main이 분류를 표현하지 못하므로 recommend 중 현재 마감 상태가
+  open 또는 not_applicable인 공지만 id/notice_version/reason 및 C 알림 후보 DTO로 반환한다.
+  C는 공지 ID를 기준으로 A 원본의 제목·부서·게시일·링크 등을 결합한다.
+- category/tags는 현재 B 판단 DTO에 공통 분석 주제가 반환되지 않으므로 임의 생성하지 않는다.
+- 분석 결과 저장과 알림 전송은 구분한다. 알림 후보 DTO 반환은 전송 완료가 아니다.
+  실제 발송 직전 소유권/선택 범위/현재 버전을 다시 확인해야 하며 C의 중복 방지 계약을 재사용한다.
+  실행 트리거 및 데이터 공급 어댑터는 아직 연결되지 않았다.
+
+새 테이블은 기존 독립 개발용 H2에서 생성하는 개발 계약이며 Supabase에 SQL을 실행하지 않았다.
+영속 공통 분석 캐시, 전체 실행 이력, 보존/삭제 규칙, 운영 DB SQL/권한/RLS,
+실제 A 조회 및 C의 실제 조회/알림 전송은 후속 협의·검증 대상이다.
+새로운 공개 API, C 저장소 수정, 실제 유료 호출은 하지 않았다.
+
+검증 명령 (로컬 backend):
+```powershell
+.\gradlew.bat test --tests com.haksapick.chat.RecommendationHandoffTest
+```
+H2 + Mock Core 기반 신규 테스트를 추가했으나 현재 실행 및 CI 검증 대기.

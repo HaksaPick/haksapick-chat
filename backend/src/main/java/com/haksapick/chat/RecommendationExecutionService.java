@@ -1,0 +1,34 @@
+package com.haksapick.chat;
+
+import com.haksapick.chat.RecommendationHandoff.*;
+import org.springframework.stereotype.Service;
+
+/**
+ * Backend-only orchestration. The future trusted A source adapter must provide the
+ * authenticated owner's current allowed boards and rows; never deserialize this from FE.
+ * No automatic trigger, DB source lookup, or C notification call is registered.
+ */
+@Service
+public class RecommendationExecutionService {
+    private final PreferenceService preferences;
+    private final RecommendationCoreClient core;
+    private final RecommendationResultStore store;
+
+    RecommendationExecutionService(PreferenceService preferences, RecommendationCoreClient core,
+                                   RecommendationResultStore store) {
+        this.preferences = preferences;
+        this.core = core;
+        this.store = store;
+    }
+
+    public Execution execute(String owner, AuthorizedNotices source) {
+        RecommendationResultStore.requireOwner(owner);
+        var snapshot = preferences.read(owner);
+        var request = RecommendationHandoff.request(snapshot, source);
+        if (request.notices().isEmpty()) return new Execution("complete", 0, 0, 0);
+        // Model work is outside the persistence transaction.
+        var batch = RecommendationHandoff.validate(request, core.recommend(request));
+        store.save(owner, snapshot, batch);
+        return batch.execution();
+    }
+}
