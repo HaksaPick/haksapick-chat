@@ -14,7 +14,9 @@ export type ChangeOperation =
 export type ConfirmedSnapshot = { preference_version: number; conditions: Condition[] };
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
 /** Optional UI context hints. Backend independently verifies proposal ownership, state and version. */
-export type DialogueContext = { active_proposal_id?: string; unresolved_question?: string };
+export type DialogueContext = { active_proposal_id?: string; unresolved_question?: string; recent_notice_ids?: string[] };
+export type NoticeHit = {notice_id:string;title:string;site_id:string;posted_at:string;source_url:string;excerpt:string};
+export type SearchResult = {status:'found'|'empty'|'not_linked'|'no_sites';items:NoticeHit[];limited:boolean};
 export type ChatResponse = {
   decision: 'ask' | 'propose' | 'no_change';
   assistant_message: string;
@@ -22,6 +24,8 @@ export type ChatResponse = {
   proposed_changes: ChangeOperation[];
   proposal_id?: string;
   base_preference_version?: number;
+  search_result?: SearchResult;
+  replaced_proposal_id?: string;
 };
 export interface ChatGateway {
   getPreferences(signal?: AbortSignal): Promise<ConfirmedSnapshot>;
@@ -61,6 +65,30 @@ export function parsePreferences(value: unknown): ConfirmedSnapshot {
   return { preference_version: value.preference_version,
     conditions: value.confirmed_preferences.conditions as Condition[] };
 }
+function validNoticeId(id: unknown): id is string {
+  return typeof id === 'string' && /^[0-9]{1,19}$/.test(id) && BigInt(id) > 0n && BigInt(id) <= 9223372036854775807n;
+}
+function safeSourceUrl(value: unknown): value is string {
+  if (!nonempty(value, 2000)) return false;
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname) && !url.username && !url.password;
+  } catch { return false; }
+}
+function noticeHit(value: unknown): value is NoticeHit {
+  return record(value) && validNoticeId(value.notice_id) && nonempty(value.title,500)
+    && nonempty(value.site_id,128) && typeof value.posted_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.posted_at)
+    && safeSourceUrl(value.source_url) && typeof value.excerpt === 'string' && value.excerpt.length <= 902;
+}
+function parseSearch(value: unknown): SearchResult | undefined {
+  if (value == null) return undefined;
+  if (!record(value) || !['found','empty','not_linked','no_sites'].includes(String(value.status))
+      || typeof value.limited !== 'boolean' || !Array.isArray(value.items) || value.items.length > 5
+      || !value.items.every(noticeHit) || (value.status === 'found') !== (value.items.length > 0)
+      || new Set(value.items.map(i=>i.notice_id)).size !== value.items.length)
+    throw Error('공지 검색 응답 형식이 올바르지 않습니다.');
+  return { status: value.status as SearchResult['status'], items:value.items, limited:value.limited };
+}
 export function parseChatResponse(value: unknown): ChatResponse {
   if (!record(value) || !['ask', 'propose', 'no_change'].includes(String(value.decision))
     || !nonempty(value.assistant_message) || !Array.isArray(value.proposed_changes)
@@ -76,8 +104,15 @@ export function parseChatResponse(value: unknown): ChatResponse {
   } else if (changes.length || value.clarification != null) {
     throw Error('일반 대화 응답에 잘못된 변경안이 포함됐습니다.');
   }
+  const search = parseSearch(value.search_result);
+  if (search && value.decision === 'ask') throw Error('추가 질문에 잘못된 검색 결과가 포함됐습니다.');
+  if (value.replaced_proposal_id != null && (value.decision !== 'propose'
+    || !nonempty(value.replaced_proposal_id,128) || value.replaced_proposal_id === value.proposal_id))
+    throw Error('교체된 변경안 응답 형식이 올바르지 않습니다.');
   return {
     decision: value.decision as ChatResponse['decision'],
+    ...(search ? {search_result:search} : {}),
+    ...(typeof value.replaced_proposal_id === 'string' ? {replaced_proposal_id:value.replaced_proposal_id} : {}),
     assistant_message: value.assistant_message,
     clarification: typeof value.clarification === 'string' ? value.clarification : null,
     proposed_changes: changes,
@@ -118,10 +153,14 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
         || context?.unresolved_question !== undefined && !nonempty(context.unresolved_question, 500)) {
         throw Error('대화 상태 정보가 올바르지 않습니다.');
       }
+      const ids = context?.recent_notice_ids;
+      if (ids && (ids.length > 8 || !ids.every(validNoticeId) || new Set(ids).size !== ids.length))
+        throw Error('공지 검색 문맥이 올바르지 않습니다.');
       return parseChatResponse(await request('/chat', 'POST',
         { message, recent_history: turns,
           ...(context?.active_proposal_id ? { active_proposal_id: context.active_proposal_id } : {}),
-          ...(context?.unresolved_question ? { unresolved_question: context.unresolved_question } : {}) }, signal));
+          ...(context?.unresolved_question ? { unresolved_question: context.unresolved_question } : {}),
+          ...(ids?.length ? {recent_notice_ids:ids} : {}) }, signal));
     },
     async approve(proposalId, signal) {
       if (!nonempty(proposalId, 128)) throw Error('승인할 변경안 ID가 올바르지 않습니다.');

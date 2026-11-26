@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ChatPanel, ChangeCard } from './ChatPanel.tsx';
+import { ChatPanel, ChangeCard, SearchCards } from './ChatPanel.tsx';
 import { createPreviewGateway } from './previewGateway.ts';
 
 /* Rendered initial page has proper labels. Gateway tests exercise state transitions. */
@@ -105,4 +105,20 @@ test('notice lookup never changes preferences and confirms actual data is unavai
   }
   assert.equal((await gateway.getPreferences()).conditions.length, 1);
   assert.equal((await gateway.getPreferences()).preference_version, 1);
+});
+
+test('real notice cards render plain text and external source link',()=>{
+  const html=renderToStaticMarkup(createElement(SearchCards,{busy:false,onDetails:()=>{},result:{status:'found',limited:true,items:[{notice_id:'12',title:'AI 인턴',site_id:'school',posted_at:'2026-11-26',source_url:'https://example.edu/12',excerpt:'<script>not HTML</script>'}]}}));
+  assert.match(html,/https:\/\/example.edu\/12/);
+  assert.match(html,/이 공지 자세히 보기/);
+  assert.match(html,/&lt;script&gt;/);
+  assert.doesNotMatch(html,/<script>/);
+});
+test('explicitly replaced preview proposal cannot be approved',async()=>{
+  const gateway=createPreviewGateway();
+  const old=await gateway.send('장학금 관련',[]);
+  const next=await gateway.send('취업 관련',[],undefined,{active_proposal_id:old.proposal_id});
+  assert.equal(next.replaced_proposal_id,old.proposal_id);
+  await assert.rejects(gateway.approve(old.proposal_id!),/만료/);
+  assert.equal((await gateway.getPreferences()).preference_version,0);
 });

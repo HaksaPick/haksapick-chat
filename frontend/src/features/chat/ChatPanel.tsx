@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowRight, Check, CheckCircle2, CircleHelp, Info, LoaderCircle, MessageSquareText, Pencil, RotateCcw, Send, ShieldCheck, Sparkles, X } from './icons.tsx';
-import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot } from './chatApi.ts';
+import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot, SearchResult } from './chatApi.ts';
 import { CobaltSprite, ComposerLight } from './ChatMotion.tsx';
 
 export interface ChatPanelProps {
   gateway: ChatGateway;
   mode?: 'live' | 'preview' | 'local' | 'local-claude';
 }
-type ProposalStatus = 'pending' | 'approved' | 'cancelled' | 'verification-needed';
+type ProposalStatus = 'pending' | 'approved' | 'cancelled' | 'superseded' | 'verification-needed';
 type Entry = {
   id: number; role: 'user' | 'assistant'; text: string;
   answer?: ChatResponse; proposalStatus?: ProposalStatus;
 };
 const PROMPTS = [
-  '현장실습 모집 공지를 관심 조건에 추가해줘', '장학금 소식에 관심 있어', '인턴·취업 프로그램에 관심 있어',
+  'AI 인턴이랑 현장실습 공지를 받고 싶어', '최근 장학금 공지 찾아줘', '현장실습 모집 공지를 관심 조건에 추가해줘',
 ];
 function strengthLabel(condition: { polarity: 'include' | 'exclude'; strength: 'preferred' | 'required' }): string {
   if (condition.polarity === 'include') return condition.strength === 'required' ? '꼭 알려주기' : '우선 추천';
@@ -35,14 +35,14 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
       <div className="hpc-proposal-head">
         <span className="hpc-proposal-title"><ShieldCheck size={17} aria-hidden="true"/> 조건 변경안</span>
         <span className="hpc-proposal-status">
-          {status === 'pending' ? '검토 대기' : status === 'approved' ? '승인 확인' : status === 'cancelled' ? '취소됨' : '서버 재확인 필요'}
+          {status === 'pending' ? '검토 대기' : status === 'approved' ? '승인 확인' : status === 'cancelled' ? '취소됨' : status === 'superseded' ? '새 변경안으로 교체됨' : '서버 재확인 필요'}
         </span>
       </div>
       <p className="hpc-proposal-explainer">
         {status === 'pending' ? '아직 확정된 설정에 반영되지 않은 제안입니다.'
           : status === 'approved' ? '승인한 변경안입니다.'
           : status === 'cancelled' ? '취소한 변경안입니다.'
-          : '승인 후 서버 상태를 확인하지 못한 변경안입니다.'}
+          : status === 'superseded' ? '새로운 변경안으로 교체되어 더 이상 승인할 수 없습니다.' : '승인 후 서버 상태를 확인하지 못한 변경안입니다.'}
       </p>
       <ul className="hpc-proposal-rows">
         {answer.proposed_changes.map((change, index) => (
@@ -66,12 +66,29 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
       ) : <p className="hpc-proposal-ended">
         {status === 'approved' ? '서버에서 확정 조건을 다시 조회해 반영했습니다.'
           : status === 'cancelled' ? '변경안을 취소했으며 확정 조건에는 반영하지 않았습니다.'
-          : '승인 요청 결과를 확인하려면 최신 조건을 다시 조회하세요.'}
+          : status === 'superseded' ? '가장 최근 변경안을 확인해 주세요.' : '승인 요청 결과를 확인하려면 최신 조건을 다시 조회하세요.'}
       </p>}
     </section>
   );
 }
 
+/** Plain text source excerpts only; no model-generated HTML or unverified eligibility badges. */
+export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:boolean;onDetails:(id:string)=>void}) {
+  if(result.status!=='found') return null;
+  return <section className="hpc-search-results" aria-label="공지 검색 결과">
+    <div className="hpc-search-heading"><strong>찾은 공지 {result.items.length}건</strong><span>{result.limited ? '일부 검색 결과' : '검색 범위 내 결과'}</span></div>
+    {result.items.map(item => <article className="hpc-source-card" key={item.notice_id}>
+      <div className="hpc-source-meta">{item.site_id} · 게시일 {item.posted_at}</div>
+      <a className="hpc-source-title" href={item.source_url} target="_blank" rel="noopener noreferrer">{item.title}</a>
+      <p className="hpc-source-excerpt">{item.excerpt}</p>
+      <div className="hpc-source-actions">
+        <a href={item.source_url} target="_blank" rel="noopener noreferrer">공지 원문 <ArrowRight size={14}/></a>
+        <button type="button" disabled={busy} onClick={()=>onDetails(item.notice_id)}>이 공지 자세히 보기</button>
+      </div>
+    </article>)}
+    <p className="hpc-search-note">수집된 공지의 원문 일부입니다. 모집 중 여부와 지원 자격은 원문을 확인해 주세요.</p>
+  </section>;
+}
 export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
   const [snapshot, setSnapshot] = useState<ConfirmedSnapshot | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -124,16 +141,21 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     catch { setSnapshot(null); setLoadError('확정 조건을 다시 불러오지 못했습니다.'); }
     finally { setLoading(false); }
   }
-  async function submit(message: string) {
+  async function submit(message: string, explicitNoticeIds?: string[]) {
     const clean = message.trim();
     if (!clean || busy || !snapshot || clean.length > 2000) return;
-    const history: ChatTurn[] = entries.map(entry => ({ role: entry.role, content: entry.text })).slice(-12);
+    const history: ChatTurn[] = entries.map(entry => {
+      const sources=entry.answer?.search_result?.items.map(item=>`[공지 ID ${item.notice_id}] ${item.title}`).join('\n') ?? '';
+      return {role:entry.role, content:(entry.text+(sources?'\n'+sources:'')).slice(0,2000)};
+    }).slice(-12);
+    const latestSearch=[...entries].reverse().find(entry=>entry.answer?.search_result)?.answer?.search_result;
     // Use this tab's visible pending card, not an arbitrary proposal from another session.
     const latestAssistant = [...entries].reverse().find(entry => entry.role === 'assistant');
     const activeProposal = [...entries].reverse().find(entry => entry.proposalStatus === 'pending'
       && entry.answer?.base_preference_version === snapshot.preference_version);
     const context = {
       active_proposal_id: activeProposal?.answer?.proposal_id,
+      recent_notice_ids: explicitNoticeIds ?? latestSearch?.items.map(item=>item.notice_id),
       unresolved_question: latestAssistant?.answer?.decision === 'ask'
         ? latestAssistant.answer.clarification ?? undefined : undefined,
     };
@@ -147,7 +169,8 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
     try {
       const answer = await gateway.send(clean, history, controller.signal, context);
       if (controller.signal.aborted) return;
-      setEntries(prev => [...prev, {
+      setEntries(prev => [...prev.map(entry=>answer.replaced_proposal_id && entry.answer?.proposal_id===answer.replaced_proposal_id
+          ? {...entry,proposalStatus:'superseded' as const}:entry), {
         id: nextId.current++, role: 'assistant', text: answer.assistant_message, answer,
         ...(answer.decision === 'propose' ? { proposalStatus: 'pending' as const } : {}),
       }]);
@@ -213,14 +236,14 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
           <div className="hpc-chat-header">
             <div className="hpc-agent-logo"><MessageSquareText size={20} aria-hidden="true"/></div>
             <div className="hpc-agent-title"><strong>HaksaPick AI</strong><span>학사 소식을 위한 개인화 도우미</span></div>
-            <span className="hpc-status"><span className="hpc-status-dot"/> {isPreview ? '시연 모드' : mode === 'local-claude' ? 'Claude 연결' : mode === 'local' ? '로컬 연결' : '관심 조건 대화'}</span>
+            <span className="hpc-status"><span className="hpc-status-dot"/> {isPreview ? '시연 모드' : mode === 'local-claude' ? 'Claude 연결' : mode === 'local' ? '로컬 연결' : '공지 탐색 및 관심 설정'}</span>
           </div>
           <div ref={chatScroll} className="hpc-chat-scroll" role="log" aria-label="채팅 대화" aria-live="polite">
             <div className="hpc-intro">
               <div className="hpc-intro-icon hpc-intro-icon--orb"><CobaltSprite size="hero" shared /></div>
               <h2>어떤 학교 소식이 필요하세요?</h2>
-              <p>관심 있는 주제와 알림을 받고 싶지 않은 내용을 편하게 말씀해 주세요.
-                <br className="hpc-desktop-break"/> 필요한 내용은 제가 정리하고, 적용 전에는 꼭 확인받을게요.</p>
+              <p>필요한 공지를 찾아보거나 관심 있는 주제를 말씀해 주세요.
+                <br className="hpc-desktop-break"/> 앞으로도 받고 싶은 소식은 확인 후 관심 조건으로 저장할 수 있어요.</p>
               <div className="hpc-prompt-list" aria-label="예시 질문">
                 {PROMPTS.map(prompt =>
                   <button type="button" key={prompt} disabled={!available} onClick={() => void submit(prompt)}>
@@ -235,6 +258,8 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
                   <div className="hpc-bubble">{entry.text}</div>
                   {entry.answer?.decision === 'ask' &&
                     <p className="hpc-message-hint"><CircleHelp size={15} aria-hidden="true"/> 추가 확인이 필요한 질문입니다. 아직 어떤 조건도 바꾸지 않았어요.</p>}
+                  {entry.answer?.search_result && <SearchCards result={entry.answer.search_result} busy={busy}
+                    onDetails={id=>void submit('공지 ID '+id+'의 원문을 자세히 보여줘.',[id])}/>}
                   {entry.answer?.decision === 'propose' && entry.proposalStatus &&
                     <ChangeCard answer={entry.answer} status={entry.proposalStatus} snapshot={snapshot} busy={busy}
                       onApprove={id => void act(id, 'approve')} onCancel={id => void act(id, 'cancel')} onEdit={editProposal}/>}

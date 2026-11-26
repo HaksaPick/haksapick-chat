@@ -71,11 +71,14 @@ export function createPreviewGateway(): ChatGateway {
         decision: 'no_change', assistant_message: duplicateGuidance, clarification: null, proposed_changes: [],
       };
       const proposalId = 'sample-proposal-' + (++serial);
+      const replaced=context?.active_proposal_id && active?.version===version ? context.active_proposal_id : undefined;
+      if(replaced) pending.delete(replaced);
       pending.set(proposalId, { version, changes });
       return {
         decision: 'propose', assistant_message: '말씀하신 내용을 정리했어요. 적용 전에 변경 사항을 확인해 주세요.',
         clarification: null, proposed_changes: changes,
         proposal_id: proposalId, base_preference_version: version,
+        ...(replaced ? {replaced_proposal_id:replaced} : {}),
       };
     },
     async approve(proposalId) {

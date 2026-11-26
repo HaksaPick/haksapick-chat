@@ -79,3 +79,19 @@ test('rejects oversized/empty input before any network request', async () => {
   await assert.rejects(gateway.send('x'.repeat(2001), []), /메시지/);
   assert.equal(calls, 0);
 });
+
+const hit={notice_id:'12',title:'AI 인턴 공지',site_id:'school',posted_at:'2026-11-26',source_url:'https://example.edu/12',excerpt:'원문 일부'};
+test('accepts a mixed grounded result and review card, rejects unsafe source URL',()=>{
+  const response={...proposal,search_result:{status:'found',items:[hit],limited:false},replaced_proposal_id:'old'};
+  assert.equal(parseChatResponse(response).search_result?.items[0].title,hit.title);
+  assert.equal(parseChatResponse(response).replaced_proposal_id,'old');
+  assert.throws(()=>parseChatResponse({...response,search_result:{status:'found',items:[{...hit,source_url:'javascript:alert(1)'}],limited:false}}),/검색 응답/);
+  assert.throws(()=>parseChatResponse({...response,search_result:{status:'found',items:[],limited:false}}),/검색 응답/);
+});
+test('prior source references are sent as hints, never full notice text or identity',async()=>{
+  let body: unknown;
+  const gateway=createHttpChatGateway({requestApi:async(_url,options)=>{body=JSON.parse(String(options?.body));return data(proposal);},unwrap:value=>(value as {data:unknown}).data});
+  await gateway.send('그중 AI만',[],undefined,{recent_notice_ids:['12']});
+  assert.deepEqual(body,{message:'그중 AI만',recent_history:[],recent_notice_ids:['12']});
+  await assert.rejects(gateway.send('그중 AI만',[],undefined,{recent_notice_ids:['bad']}),/문맥/);
+});

@@ -119,3 +119,17 @@
 @media(max-width:580px) {
   .hpc-root .hpc-intro-icon--orb{width:114px;height:114px;margin-bottom:16px}
 }
+
+/* Grounded conversational notice results, existing neutral chat palette. */
+.hpc-search-results { display:grid; gap:8px; margin-top:10px; min-width:0; }
+.hpc-search-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
+.hpc-search-heading span,.hpc-source-meta,.hpc-search-note { font-size:11px; opacity:.72; }
+.hpc-source-card { border:1px solid rgba(127,127,127,.25); border-radius:12px; padding:12px; min-width:0; }
+.hpc-source-title { font-weight:650; color:inherit; text-decoration:none; display:block; margin-top:5px; overflow-wrap:anywhere; }
+.hpc-source-title:hover { text-decoration:underline; }
+.hpc-source-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.6; margin:8px 0; }
+.hpc-source-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:12px; }
+.hpc-source-actions a,.hpc-source-actions button { display:inline-flex; align-items:center; gap:4px; color:inherit; }
+.hpc-source-actions button { background:transparent; border:1px solid rgba(127,127,127,.3); border-radius:7px; padding:5px 9px; cursor:pointer; }
+.hpc-source-actions button:disabled { opacity:.5; cursor:default; }
+.hpc-search-note { margin:2px 0; line-height:1.5; }
