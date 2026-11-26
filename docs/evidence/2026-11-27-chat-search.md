@@ -99,3 +99,6 @@ Core 523 passed/1 skipped (7.11s), Frontend 42/42, typecheck/Vite 성공(690ms).
 
 ## 사용자 로컬 회귀 (2026-11-27 04:02 KST, 148d1be)
 Frontend 44/44, typecheck/Vite 성공(690ms). 기존 HTTP/브라우저 스크롤/저장/취소/검색 통과. 검토 대기 카드가 일반 검색 응답에 따라오지 않는 검증 통과. 이후 상세 요청 및 명시적 재검토 요청은 Backend admission HTTP 429로 Core에 도달하지 못함. 같은 사용자로 선행 HTTP 2건 + 브라우저 8건을 보내 기본 10회/60초 한도 도달. 상세 검증의 기존 DOM 조건이 직전 검색 응답에도 참이어서 429에도 PASS가 출력된 결함을 확인했다. 해당 PASS는 무효. 테스트에만 61초 요청 간격 및 새 HTTP 200/새 assistant 응답 확인을 추가. 제품 코드 및 보안 한도 변경 없음. 최종 재검토/승인 검증은 대기. Gradle/JDK/DEP0190 경고는 비차단이며 cd frontend 오류는 이미 해당 경로에 있었기 때문.
+
+## 사용자 로컬 재검증 성공 (2026-11-27 04:05 KST, a6aa342)
+사용자 제공 npm run test:search 로그: Gradle bootJar 성공(7s, cached), HTTP/브라우저 전 시나리오 통과 및 정상 프롬프트 복귀. 명시적 exit code 출력은 없음. 61초 경과 후 상세 조회/명시적 재검토 각각 새로운 HTTP 200 및 새 assistant 답변 확인, 일반 검색·상세 조회 중 기존 카드 유지, 명시적 재검토 시 동일 카드 하나 재표시, 버튼 활성화, 단일 승인 HTTP 200, 버전 2 및 승인 상태, 독립 JWT subject 격리 모두 PASS. 429 없음. 이전 148d1be의 Frontend 44/44 및 build, 32f9dab의 Core 523/1 skipped, 이전 Backend 회귀 결과와 함께 기록한다. 이번 환경은 Mock Core/H2/가상 공지이며 실제 Claude에서 수정된 표시 정책의 수동 재검증, 우측 검토 버튼 직접 클릭, 실제 Supabase 및 원문 URL, A/C 실연동과 CI는 별도 확인 필요. 첨부 분석은 범위 제외.
