@@ -27,3 +27,9 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 선택적으로 팀에서 확인된 테스트 JWT subject를 로컬 B_PREFLIGHT_OWNER에 지정하면 선택 게시판과 실제 조회 가능한 공지 수를 확인한다. ID 자체는 출력하지 않는다. 지정하지 않으면 사용자 범위는 미검증으로 표시. JDBC 연결은 PostgreSQL read-only 트랜잭션, 명시적인 SSL 모드(verify-full 권장), 관리자/RLS 우회 역할 거절, 15초 query timeout. SQL은 SELECT만 실행하고 rollback한다. 사용자/게시판/권한 생성 없음.
 
 이후 실제 Spring JDBC + Core rank + 실제 공지 카드/URL을 먼저 확인하고, 그다음 제한된 유료 추천 및 결과 저장, C 내부 계약을 검증한다. 첨부파일 분석과 별도 회원가입/로그인/로그아웃은 범위 제외.
+
+## 제한된 JDBC 계정 생성 (2026-11-27)
+사용자 승인 후 공유 DB에 migration `b_limited_jdbc_login_and_scoped_source_read` 적용. 기존 프로젝트/사용자/공지 데이터 변경 없음. `haksapick_b`: LOGIN, INHERIT, NOBYPASSRLS, 관리자 권한 없음, CONNECTION LIMIT 5, 초기 PASSWORD NULL(비밀번호 미등록 상태). 기존 b_recommendation_writer 그룹 상속. A의 notices/site/user_sites 중 B 조회에 필요한 열만 SELECT 허용. A 행 정책은 검증된 owner mapping의 선택 게시판 및 활성 사이트로 한정. users, attachments, crawl_logs 읽기 불가. B history는 SELECT/INSERT만, owner link SELECT만. 모든 public 테이블 DELETE/TRUNCATE 권한 없음. 카탈로그 권한 검사와 트랜잭션 내 실제 SET ROLE 조회 성공(관리 역할 전환 권한 일시 부여 후 rollback); 매핑 0건에서 A 조회 0건, B 설정 테이블 접근 성공. 기존 A RLS 정책 및 데이터 미변경. Security Advisor는 기존 users/crawl_logs RLS no policy INFO 2건만 표시. 실제 사용자 매핑과 매핑 후 양성 조회, 비밀번호 및 네트워크 JDBC 로그인은 아직 미검증.
+
+### 로컬 연결 준비
+비밀번호는 관리자 권한을 가진 팀원이 로컬 psql의 `\\password haksapick_b`로 설정하고 안전하게 보관한다. 채팅/저장소/명령줄 인자에 비밀번호를 넣지 않는다. Supabase Connect에서 Session pooler 호스트를 복사한다(지역으로 호스트 추측 금지). JDBC URL은 `jdbc:postgresql://<session-pooler-host>:5432/postgres?sslmode=verify-full`, 사용자명은 `haksapick_b.<project-ref>` (direct 연결은 haksapick_b). 로컬 인증서/네트워크 준비 후 실제 연결을 검증한다. 연결 제한 5에 맞춰 애플리케이션 실행 시 SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=4를 지정한다. Worker와 유료 호출은 초기 검증 중 비활성. 기존 사용자 매핑은 신뢰된 팀 확인 후 별도 등록한다.
