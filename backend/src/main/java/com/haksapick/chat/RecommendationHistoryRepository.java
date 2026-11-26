@@ -6,5 +6,5 @@ import org.springframework.data.repository.Repository;
 
 /** Append/read only: no history update or delete operation exposed to application code. */
 interface RecommendationHistoryRepository extends Repository<RecommendationHistoryRecord, String> {
-    List<RecommendationHistoryRecord> findByOwnerIdOrderByEvaluatedAtDescIdDesc(String ownerId, Pageable page);
+    List<RecommendationHistoryRecord> findByOwnerIdAndOriginOrderByEvaluatedAtDescIdDesc(String ownerId, String origin, Pageable page);
 }

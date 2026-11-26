@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Never leak Core exceptions, internal URLs, JWT values, or private message contents. */
-@RestControllerAdvice(assignableTypes = ChatController.class)
+@RestControllerAdvice(assignableTypes = {ChatController.class, RecommendationTriggerController.class})
 public class ChatErrors {
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<Object> expected(ResponseStatusException ex) {

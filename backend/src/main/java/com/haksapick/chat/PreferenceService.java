@@ -19,6 +19,10 @@ public class PreferenceService {
     private final ProposalRepository proposals;
     private final ObjectMapper json;
     private final Clock clock;
+    private RecommendationWorkStore recommendationJobs;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void setRecommendationJobs(RecommendationWorkStore jobs) { this.recommendationJobs=jobs; }
 
     @org.springframework.beans.factory.annotation.Autowired
     public PreferenceService(PreferenceRepository preferences, ProposalRepository proposals, ObjectMapper json) {
@@ -106,6 +110,7 @@ public class PreferenceService {
         preferences.saveAndFlush(state);
         proposal.apply();
         proposals.saveAndFlush(proposal);
+        if (recommendationJobs != null) recommendationJobs.enqueue(owner);
         return new Snapshot(before.preference_version() + 1, new Confirmed(List.copyOf(updated)));
     }
 

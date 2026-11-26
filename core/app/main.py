@@ -5,7 +5,7 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
-from threading import Lock
+from threading import Lock, BoundedSemaphore
 from typing import Callable
 
 from fastapi import FastAPI, HTTPException, Request
@@ -34,6 +34,7 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
 
     app.add_middleware(InternalRequestBoundary)
     slots = provider_slots()
+    rank_slots = BoundedSemaphore(2)
     recommendation_budget = None
     budget_lock = Lock()
     now = clock or (lambda: datetime.now(timezone.utc))
@@ -102,6 +103,8 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
 
     @app.post("/internal/haksapick/rank", response_model=RankResponse)
     def rank(request: RankRequest) -> RankResponse:
+        if not rank_slots.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="rank_capacity_limit")
         try:
             serialize_context(request)
             return rank_page(request)
@@ -109,6 +112,8 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
             raise HTTPException(status_code=413, detail="context_limit") from None
         except ValueError:
             raise HTTPException(status_code=422, detail="invalid_notice_batch") from None
+        finally:
+            rank_slots.release()
 
     @app.post("/internal/haksapick/recommend", response_model=RecommendationBatchResponse)
     def recommend(request: RecommendationBatchRequest) -> RecommendationBatchResponse:

@@ -45,7 +45,7 @@ public class RecommendationResultStore {
     void save(String owner, Snapshot snapshot, CheckedBatch batch, String runId, RecommendationWorkStore.Claim claim) {
         RecommendationWorkStore jobs = work.getIfAvailable();
         if (claim != null) {
-            if (jobs == null) throw new IllegalStateException("worker_not_enabled");
+            if (jobs == null || !owner.equals(claim.owner())) throw new IllegalStateException("worker_claim_mismatch");
             jobs.checkClaim(claim, snapshot, batch.items().stream().map(Item::source).toList());
         }
         if (!preferences.read(owner).equals(snapshot))
@@ -84,7 +84,7 @@ public class RecommendationResultStore {
         requireOwner(owner);
         if (page < 0 || page > 10000 || size < 1 || size > 100)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_history_page");
-        return history.findByOwnerIdOrderByEvaluatedAtDescIdDesc(owner, PageRequest.of(page, size))
+        return history.findByOwnerIdAndOriginOrderByEvaluatedAtDescIdDesc(owner, "core", PageRequest.of(page, size))
                 .stream().map(row -> row.toView(json)).toList();
     }
 

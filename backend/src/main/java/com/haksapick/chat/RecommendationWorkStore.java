@@ -162,13 +162,15 @@ class RecommendationWorkStore {
     }
 
     private void assertLease(Claim claim) {
-        Integer valid=db.queryForObject("""
-            SELECT count(*) FROM public.b_recommendation_job j
-            JOIN public.b_recommendation_worker_gate g ON g.id=1
-            WHERE j.owner_id=? AND j.lease_token=? AND j.lease_until>now()
-              AND g.lease_token=? AND g.lease_until>now()
-            """,Integer.class,claim.owner(),claim.token(),claim.token());
-        if (valid==null || valid!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"recommendation_lease_lost");
+        List<Integer> gate=db.query("""
+            SELECT id FROM public.b_recommendation_worker_gate
+            WHERE id=1 AND lease_token=? AND lease_until>clock_timestamp() FOR UPDATE
+            """,(rs,i)->rs.getInt(1),claim.token());
+        List<String> valid=gate.isEmpty()?List.of():db.query("""
+            SELECT owner_id FROM public.b_recommendation_job
+            WHERE owner_id=? AND lease_token=? AND lease_until>clock_timestamp() FOR UPDATE
+            """,(rs,i)->rs.getString(1),claim.owner(),claim.token());
+        if (valid.size()!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"recommendation_lease_lost");
     }
 
     /** Runs inside result/history/outbox transaction. Do not hold a DB transaction during LLM call. */
@@ -203,13 +205,16 @@ class RecommendationWorkStore {
 
     @Transactional
     void finish(Claim c,boolean more,String error,long delaySeconds) {
+        // Lock gate before job, in the same order as claim/checkClaim.
+        db.query("SELECT id FROM public.b_recommendation_worker_gate WHERE id=1 AND lease_token=? FOR UPDATE",
+                (rs,i)->rs.getInt(1),c.token());
         // New requests arriving while running have a higher generation and are not lost.
         db.update("""
             UPDATE public.b_recommendation_job SET
               completed_generation=CASE WHEN ? THEN completed_generation ELSE ? END,
               available_at=now()+(? * interval '1 second'),
               last_checked_at=now(), last_error=?,
-              attempts=CASE WHEN CAST(? AS varchar) IS NULL THEN 0 ELSE attempts+1 END,
+              attempts=CASE WHEN CAST(? AS varchar) IS NULL THEN 0 ELSE least(attempts+1,1000) END,
               lease_token=NULL,lease_until=NULL
             WHERE owner_id=? AND lease_token=?
             """,more,c.generation(),delaySeconds,error,error,c.owner(),c.token());
