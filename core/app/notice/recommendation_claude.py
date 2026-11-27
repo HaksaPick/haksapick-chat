@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from app.llm.budget import LocalBudget, MAX_RECOMMENDATION_OUTPUT_TOKENS, PINNED_MODEL
 from app.notice.recommendation import validate_request, validate_judgment, RecommendationError
-from app.notice.recommendation_constraints import reconcile_eligibility
+from app.notice.recommendation_constraints import reconcile_eligibility, INSTITUTION_CONTEXT
 from app.schemas.recommendation import RecommendationInput, RecommendationJudgment, RecommendationWireJudgment, RecommendationProviderJudgment
 from app.telemetry import record
 
@@ -53,7 +53,17 @@ If all exclude conditions are not_matched or there are no excludes, conflict is 
 Eligibility: met_stated_requirements only if all stated requirements are verified
 from supplied facts; unmet only if definitively disqualified; otherwise unknown.
 Respect AND, OR, negation. One satisfied OR alternative suffices when common
-requirements hold. Do not assume GPA scale, year, status, credits or other facts.
+requirements hold. The code-supplied institution_context describes this CNU-only
+service: the user's saved academic profile refers to Chungnam National University
+(충남대학교), in the Daejeon/Chungcheong region. It is not a fact inferred from the
+notice publisher. For an explicit regional university student requirement including
+enrolled/on-leave students, compare the supplied enrollment_status using this
+institution context. A posting on another department's board does not itself
+restrict eligibility to that department. met_stated_requirements means the
+requirements actually stated in the available source, not guaranteed acceptance
+or proof of the contents of an unseen attachment. If an attachment is explicitly
+required to establish additional eligibility, keep unknown. Never infer absent
+year, status, GPA scale, credits, nationality, income, or other user facts.
 For GPA thresholds with explicit scale, missing/different user scale means unknown.
 Use eligibility_requirement_ids, an array of integer IDs supplied in analysis.requirements.
 For met_stated_requirements reference ALL requirement IDs. For unmet reference at least
@@ -201,6 +211,7 @@ def build_context(request):
         "evidence_catalog": evidence_catalog(request),
         "conditions": [c.model_dump() for c in request.confirmed_preferences.conditions
                        if c.scope == "notices"],
+        "institution_context": INSTITUTION_CONTEXT,
         "profile": request.academic_profile.model_dump(exclude_none=True),
     }, ensure_ascii=False, separators=(",", ":"))
 

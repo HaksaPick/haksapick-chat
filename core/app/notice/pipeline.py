@@ -329,6 +329,6 @@ def build_claude_pipeline(*, budget: LocalBudget,
         raise ValueError("invalid_pipeline_adapter")
     common, personal = pairs[adapter]
     return RecommendationPipeline(common(budget=budget), personal(budget=budget),
-                                  analysis_revision=f"{PINNED_MODEL}:{PROMPT_SHA256}:notice-v1:{adapter}",
+                                  analysis_revision=f"{PINNED_MODEL}:{PROMPT_SHA256}:notice-v4:{adapter}",
                                   engine=engine, cache_capacity=cache_capacity, budget=budget,
                                   retrieval_strategy=retrieval_strategy)
