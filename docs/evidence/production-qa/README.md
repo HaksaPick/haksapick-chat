@@ -18,6 +18,8 @@ B 개발 저장소에서 관리하는 A/B/C 통합 출시 전 QA 이력입니다
 | 2026-11-27 | [Round 02: 회귀 QA 1차 결과](2026-11-27-round-02-part-01.md) | R01~16 PASS 9 / PARTIAL 7 |
 | 2026-11-27 | [Round 02: 회귀 QA 2차 결과](2026-11-27-round-02-part-02.md) | 전체 PASS 14 / PARTIAL 9 / 판정 대기 1, 추가 개선 및 운영 검증 필요 |
 
-[화면 증거 목록](screenshots/2026-11-27/README.md) — 이미지 55개는 별도 업로드 대기 상태.
+[Round 01 화면 증거](screenshots/2026-11-27/README.md) — PNG 55장 등록 확인.
+
+[Round 02 화면 증거](screenshots/2026-11-27-round-02/README.md) — PNG 24장 업로드 대기 (1·2차 통합 ZIP 준비).
 
 - [Round 02 개선 사항 회귀 검증 절차](2026-11-27-round-02-plan.md)
