@@ -81,19 +81,19 @@ notice_analysis_validation error evidence_not_in_source
 
 ## 화면 증거 인덱스
 
-사용자 제공 캡처 9장으로 별도 ZIP을 생성했다. 알림 화면 2장의 내부 공지 버전 해시만 가렸다. 경로: docs/evidence/production-qa/screenshots/2026-11-28-round-03/. 현재 PR에는 문서와 인덱스만 반영되었고 PNG 바이너리는 별도 ZIP으로 전달한다.
+사용자 제공 캡처 9장으로 별도 ZIP을 생성했다. 알림 화면 2장의 내부 공지 버전 해시만 가렸다. 경로: docs/evidence/production-qa/screenshots/2026-11-28-round-03/. PNG 9장이 해당 디렉터리에 등록되었다. [전체 화면 증거](screenshots/2026-11-28-round-03/README.md).
 
 | 파일 | 내용 |
 |---|---|
-| 01-before-review-duplicates.png | 수정 전 확인 필요 6건, 재능기부 중복 |
-| 02-before-empty-notifications.png | 수정 전 알림 0건 |
-| 03-before-feedback.png | 수정 전 피드백 선택 |
-| 04-before-empty-recommend.png | 수정 전 추천 0건 |
-| 05-after-pr4-empty.png | PR4 적용 후 새 요청 0건 |
-| 06-after-pr5-request.png | PR5 적용 후 요청 접수 |
-| 07-after-pr5-recommend.png | 정상 추천 1건 및 상단 알림 1 |
-| 08-after-pr5-notification.png | 알림 목록 미확인 |
-| 09-after-pr5-read.png | 읽음 표시, 배지 제거 |
+| [01-before-review-duplicates.png](screenshots/2026-11-28-round-03/01-before-review-duplicates.png) | 수정 전 확인 필요 6건, 재능기부 중복 |
+| [02-before-empty-notifications.png](screenshots/2026-11-28-round-03/02-before-empty-notifications.png) | 수정 전 알림 0건 |
+| [03-before-feedback.png](screenshots/2026-11-28-round-03/03-before-feedback.png) | 수정 전 피드백 선택 |
+| [04-before-empty-recommend.png](screenshots/2026-11-28-round-03/04-before-empty-recommend.png) | 수정 전 추천 0건 |
+| [05-after-pr4-empty.png](screenshots/2026-11-28-round-03/05-after-pr4-empty.png) | PR4 적용 후 새 요청 0건 |
+| [06-after-pr5-request.png](screenshots/2026-11-28-round-03/06-after-pr5-request.png) | PR5 적용 후 요청 접수 |
+| [07-after-pr5-recommend.png](screenshots/2026-11-28-round-03/07-after-pr5-recommend.png) | 정상 추천 1건 및 상단 알림 1 |
+| [08-after-pr5-notification.png](screenshots/2026-11-28-round-03/08-after-pr5-notification.png) | 알림 목록 미확인 |
+| [09-after-pr5-read.png](screenshots/2026-11-28-round-03/09-after-pr5-read.png) | 읽음 표시, 배지 제거 |
 
 ## 후속 사항
 
