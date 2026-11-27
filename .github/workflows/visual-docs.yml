@@ -1,0 +1,72 @@
+name: Visual documentation
+on:
+  pull_request:
+    paths:
+      - 'docs/figures/visual-explainers/**'
+      - '.github/workflows/visual-docs.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch pinned public renderer
+        run: |
+          git init /tmp/archify
+          git -C /tmp/archify remote add origin https://github.com/tt-a1i/archify.git
+          git -C /tmp/archify fetch --depth 1 origin d6b0f71f25a3337ed2fcd09c973cacf67be7baba
+          git -C /tmp/archify checkout --detach FETCH_HEAD
+      - name: Render architecture diagrams
+        run: |
+          mkdir -p /tmp/visual-archify
+          for name in dialogue recommendation; do
+            node /tmp/archify/archify/bin/archify.mjs finalize architecture "docs/figures/visual-explainers/$name.architecture.json" "/tmp/visual-archify/$name.html" --repo-root "$PWD" --quality showcase --json
+            test -s "/tmp/visual-archify/$name.html"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archify-diagrams
+          path: /tmp/visual-archify/
+          if-no-files-found: error
+          retention-days: 14
+  manim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/figures/visual-explainers
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install isolated public rendering tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libpango1.0-dev libcairo2-dev pkg-config xvfb xauth libgl1-mesa-dri fonts-noto-cjk
+          python -m venv /tmp/manim-docs
+          /tmp/manim-docs/bin/pip install 'git+https://github.com/3b1b/manim.git@fafa083a4fb274bba9cabde0b6e2f50ba6da0622'
+      - name: Render explanatory videos
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          mkdir -p /tmp/visual-manim
+          cd docs/figures/visual-explainers
+          for scene in RetrievalExplainer CacheExplainer; do
+            xvfb-run -a /tmp/manim-docs/bin/manimgl scenes.py "$scene" -w -r 1280x720 --video_dir /tmp/visual-manim
+          done
+          test "$(find /tmp/visual-manim -name '*.mp4' | wc -l)" -ge 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manim-videos
+          path: /tmp/visual-manim/**/*.mp4
+          if-no-files-found: error
+          retention-days: 14

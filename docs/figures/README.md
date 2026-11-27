@@ -70,3 +70,7 @@
 ![Dialogue workflow](dialogue-workflow.svg)
 
 시스템/워크플로우는 실제 코드에 근거한 도식이며 실행 화면 캡처가 아니다.
+
+## 인터랙티브 아키텍처 및 기술 설명 영상
+
+[시각 설명 자료](visual-explainers/README.md) — Archify 원본과 ManimGL 렌더링용 소스, 기존 실험 근거 및 재현 방법.

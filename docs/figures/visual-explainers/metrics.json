@@ -1,0 +1,56 @@
+{
+  "source_revision": "2aa59b73b17e9ef85d75ef13335a2513df63bbfe",
+  "source": "docs/experiments/metrics_20261126.json",
+  "retrieval": [
+    {
+      "label": "Keyword",
+      "found": 6,
+      "gold": 29,
+      "positive": 6
+    },
+    {
+      "label": "BM25 bigram",
+      "found": 27,
+      "gold": 29,
+      "positive": 95
+    },
+    {
+      "label": "Dictionary bigram",
+      "found": 28,
+      "gold": 29,
+      "positive": 115
+    },
+    {
+      "label": "Claude bigram",
+      "found": 28,
+      "gold": 29,
+      "positive": 158
+    }
+  ],
+  "cache": {
+    "latency_ms": [
+      [
+        "Cold (2 calls)",
+        12281
+      ],
+      [
+        "Warm (1 call)",
+        4875
+      ]
+    ],
+    "estimated_usd": [
+      [
+        "Cold (2 calls)",
+        0.010008
+      ],
+      [
+        "Warm (1 call)",
+        0.005135
+      ]
+    ],
+    "calls": [
+      2,
+      1
+    ]
+  }
+}

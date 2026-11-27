@@ -17,3 +17,5 @@
 
 각 항목: 문제 → 대안 → 선택 → 코드 흐름 → 측정 결과 → 한계.
 자료: [평가 그림](../figures/README.md), [실행 기록](../evidence/README.md).
+
+[시각 기술 설명 자료](../figures/visual-explainers/README.md): 대화·승인 경계, 검색 전략 비교, 추천 큐·공통 분석 캐시. 실제 소스 커밋 및 제한된 평가 근거와 연결한다.

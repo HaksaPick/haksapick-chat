@@ -2,7 +2,7 @@
 
 > **사용자 존재 전제 (2026-11-27 사용자 확정):** HaksaPick에는 별도의 회원가입·로그인·로그아웃 기능/화면/흐름을 구현하지 않는다. 이미 존재하고 서버에서 식별 가능한 사용자가 서비스를 이용한다고 가정한다. 최초 서비스 진입/기존 사용자 문맥에서 학적 정보 및 확정 관심 조건을 조회하고, 필요 시 설정 및 추천을 실행한다. 독립 검증에서는 명시적으로 격리된 가상 사용자 문맥을 사용한다. 사용자 식별·소유권·데이터 분리 및 기존 공통 Backend 인증 계약은 유지하며, 임의의 클라이언트 user_id 신뢰나 인증 우회로 해석하지 않는다.
 
-**현재 B 파트의 기준 개발 저장소**입니다. 기존 `HyunKN/HaksaPick`의 **코드·설계 문서·검증 체계 전체**를 이전했습니다. 메인 서비스는 [HaksaPick/haksapick](https://github.com/HaksaPick/haksapick)이며, **B 저장소 전체를 메인에 병합하지 않습니다.**
+**현재 B 파트의 기준 개발 저장소**입니다. 기존 `HyunKN/HaksaPick`의 **코드·설계 문서·검증 체계 전체**를 이전했습니다. 메인 서비스는 [HaksaPick/haksapick](https://github.com/HaksaPick/HaksaPick-Production)이며, **B 저장소 전체를 메인에 병합하지 않습니다.**
 
 ## 무엇을 개발하나?
 
@@ -50,7 +50,7 @@ GitHub Actions의 `Quality Gate`는 현재 Core·Frontend·Backend 실제 테스
 
 - B 저장소에서는 B 관련 코드·문서·QA 도구를 모두 개발·관리합니다.
 - 메인 저장소의 채팅 UI·인증 코드가 변경되면 `scripts/sync_main_reference.py`로 **필요한 8개 파일만 로컬 참고용 폴더**에 갱신합니다. 전체 `git pull upstream main` / `git merge upstream/main`을 사용하지 않습니다.
-- 메인 통합은 최신 `HaksaPick/haksapick`의 새 기능 브랜치에서 **B의 필요한 실행 코드 및 테스트만** 선택 반영해 PR로 만듭니다. B의 `docs/`, `quality/`, `.github/`와 임시 개발 기록은 자동 이전하지 않습니다.
+- 메인 통합은 최신 `HaksaPick-Production`의 새 기능 브랜치에서 **B의 필요한 실행 코드 및 테스트만** 선택 반영해 PR로 만듭니다. B의 `docs/`, `quality/`, `.github/`와 임시 개발 기록은 자동 이전하지 않습니다.
 - 통합 시 허용 파일 목록 검사기(`scripts/verify_integration_scope.py`)를 사용하고, 공통 `App.tsx`·`PreferencesPage.tsx` 수정은 별도 리뷰합니다. 상세: [INTEGRATION.md](INTEGRATION.md).
 
 **주의:** `.gitignore`는 이미 추적되는 파일의 이관을 막지 않습니다. 실제 통합 PR의 변경 경로를 검사하고 검증해야 합니다. 비밀키·토큰·사용자 개인정보는 저장소에 커밋하지 않습니다.
@@ -61,3 +61,7 @@ GitHub Actions의 `Quality Gate`는 현재 Core·Frontend·Backend 실제 테스
 - [실험 데이터 및 재현](docs/experiments/README.md)
 - [성능 그래프 및 아키텍처](docs/figures/README.md)
 - [테스트·CI 실행 기록](docs/evidence/README.md)
+
+> 위 독립 개발 설명은 당시 기록이다. B main 통합 전 검증은 PR #42에서 완료되었고, Production 통합은 별도 [PR #1](https://github.com/HaksaPick/HaksaPick-Production/pull/1)에서 진행한다.
+
+- [인터랙티브 아키텍처와 기술 설명 자료](docs/figures/visual-explainers/README.md) — 문서 전용 렌더링 원본 및 재현 방법
