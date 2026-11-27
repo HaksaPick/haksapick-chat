@@ -13,7 +13,7 @@
 
 ## 1. 대화: LLM 호출이 항상 필요한가?
 
-[실제 Archify 상세 구조도 및 Manim 영상](https://github.com/HaksaPick/haksapick-chat/actions/runs/45999364886) — Artifacts에서 확인 (14일 보관). 문서용 별도 웹 배포는 아직 준비 전이다.
+[실제 Archify 상세 구조도 및 Manim 영상](https://github.com/HaksaPick/haksapick-chat/actions/runs/45999364886) — Artifacts에서 확인 (14일 보관). [별도 기술 탐색 사이트 배포 구성](../../visual-site/README.md)을 준비했다. 실제 Vercel URL은 배포 확인 후 연결한다.
 
 ```mermaid
 flowchart TD

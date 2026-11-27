@@ -1,0 +1,36 @@
+name: Visual site build
+on:
+  pull_request:
+    paths:
+      - 'docs/visual-site/**'
+      - '.github/workflows/visual-site.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/visual-site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node build.mjs
+        working-directory: docs/visual-site
+      - run: |
+          test -s dist/index.html
+          test -s dist/diagrams/dialogue.html
+          test -s dist/diagrams/recommendation.html
+          test -s dist/assets/retrieval.gif
+          test -s dist/assets/cache.gif
+          find dist -type f -printf '%P\n' | sort
+        working-directory: docs/visual-site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-site-dist
+          path: docs/visual-site/dist
+          if-no-files-found: error
