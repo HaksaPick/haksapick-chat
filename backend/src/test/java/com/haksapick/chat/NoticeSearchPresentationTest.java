@@ -16,7 +16,7 @@ class NoticeSearchPresentationTest {
     @Test void groupsSimilarCrossPostsButRetainsChangedDeadlinesAndSameBoard() {
         String text="운영개요 대학생을 대상으로 학업 장려 장학금을 지원합니다. 지원 대상 학부 재학생이며 장학금 신청은 학교 학사지원시스템을 통해 접수합니다. ".repeat(5)+"신청 기간 11월 30일까지.";
         var a=row(1,"a","「장학금 모집」",text,"2026-11-26");
-        var b=row(2,"b","[안내] 장학금 모집",text+" 관심 있는 학생은 신청 바랍니다.","2026-11-25");
+        var b=row(2,"b","[안내] 장학금 모집",text+" 신청 바랍니다.","2026-11-25");
         var c=row(3,"c","장학금 모집",text.replace("30일","29일"),"2026-11-25");
         var d=row(4,"a","장학금 모집",text,"2026-11-25");
         var group=NoticeSearchPresentation.group(List.of(a,b,c,d));

@@ -133,7 +133,7 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
                 RankRequest rank=request(prefs,page);
                 rows=RecommendationHandoff.ranked(rank,core.rank(rank));
                 // Keep full title-group matches ahead of incidental body mentions.
-                // Stable sorting preserves BM25 order within each tier.
+                // Latest posting date first; stable sorting preserves BM25 order within each date and tier.
                 rows=rows.stream().sorted(Comparator.<NoticeRow>comparingInt(r->titleGroupMatch(r.title(),plan.groups())?0:1)
                         .thenComparing(NoticeRow::posted_at,Comparator.reverseOrder())).toList();
             } else return new SearchResult("empty",List.of(),true,plan.mode());

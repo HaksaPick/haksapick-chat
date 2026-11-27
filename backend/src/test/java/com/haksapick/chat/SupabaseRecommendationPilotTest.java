@@ -1,0 +1,98 @@
+package com.haksapick.chat;
+
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.haksapick.chat.RecommendationHandoff.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Explicit paid local pilot, never run in CI or with the worker. Commits development results only. */
+@EnabledIfEnvironmentVariable(named="B_RUN_REAL_RECOMMENDATION_PILOT",matches="1")
+@ActiveProfiles("supabase")
+@SpringBootTest(properties={
+    "spring.datasource.url=${B_JDBC_URL}",
+    "spring.datasource.username=${B_DB_USER}",
+    "spring.datasource.password=${B_DB_PASSWORD}",
+    "spring.datasource.hikari.maximum-pool-size=2",
+    "spring.jpa.hibernate.ddl-auto=validate",
+    "spring.sql.init.mode=never",
+    "haksapick.recommendation.worker-enabled=false",
+    "haksapick.chat.notice-search-enabled=false",
+    "haksapick.core.token=${HAKSAPICK_CORE_INTERNAL_TOKEN}",
+    "haksapick.core.recommend-url=${B_CORE_RECOMMEND_URL}"
+})
+class SupabaseRecommendationPilotTest {
+    private static final String OWNER="b-dev-supabase-20261127";
+    @Autowired JdbcTemplate db;
+    @Autowired PreferenceService preferences;
+    @Autowired RecommendationExecutionService execution;
+    @Autowired RecommendationResultStore results;
+    @Autowired org.springframework.core.env.Environment env;
+
+    @Test void evaluateThreeReviewedPublicNoticesAndPersistRealResults() {
+        assertNull(System.getenv("CI"),"Local pilot only");
+        assertEquals("haksapick_b",db.queryForObject("SELECT current_user",String.class));
+        assertTrue(Boolean.TRUE.equals(db.queryForObject("SELECT NOT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname=current_user",Boolean.class)));
+        assertTrue(env.getRequiredProperty("haksapick.core.recommend-url").matches("http://127\\.0\\.0\\.1:[0-9]+/internal/haksapick/recommend"));
+        assertEquals(0L,count("b_recommendation_result"));
+        assertEquals(0L,count("b_recommendation_history"));
+        assertEquals(0L,count("b_recommendation_job"));
+        assertEquals(0L,count("b_recommendation_outbox"));
+        var snapshot=preferences.read(OWNER);
+        assertEquals(1L,snapshot.preference_version());
+        var conditions=snapshot.confirmed_preferences().conditions();
+        assertEquals(2,conditions.size());
+        assertTrue(conditions.stream().anyMatch(c->c.polarity().equals("include") && c.strength().equals("preferred") && c.text().equals("장학금 모집 또는 신청 안내 공지")));
+        assertTrue(conditions.stream().anyMatch(c->c.polarity().equals("exclude") && c.strength().equals("required") && c.text().equals("장학생 선발 결과 발표 공지")));
+        var work=new RecommendationWorkStore(db);
+        Map<Long,String> hashes=Map.of(
+            3738L,"b43fce5f5c4bdef9313a8a58a77cdce3a80a35842c29cad6ac30bc4f0c84c407",
+            3683L,"bba057eb1fc43c1f750747b6e554eb3fd1da84cba94a16d63fc5ba397ed56164",
+            3783L,"21d43630f34b4798519dacd68af9ce067e8d8ee02cb30922fea1ce236f1d37be");
+        List<NoticeRow> rows=new ArrayList<>();
+        for(long id:List.of(3738L,3683L,3783L)) {
+            var row=work.current(OWNER,id).orElseThrow();
+            assertEquals(hashes.get(id),row.content_hash(),"Reviewed source changed; stop before paid call");
+            rows.add(row);
+        }
+        var source=new AuthorizedNotices(rows.stream().map(NoticeRow::site_id).distinct().toList(),rows);
+        var run=execution.execute(OWNER,source);
+        System.out.println("PILOT execution="+run.status()+" succeeded="+run.succeeded()+" failed="+run.failed());
+        var saved=results.readCurrent(OWNER,source);
+        var history=results.readHistory(OWNER,0,10);
+        assertEquals(3,saved.size());
+        assertEquals(3,history.size());
+        assertEquals(3L,count("b_recommendation_result"));
+        assertEquals(3L,count("b_recommendation_history"));
+        assertEquals(0L,count("b_recommendation_outbox"));
+        assertEquals(0L,count("b_recommendation_job"));
+        assertEquals(snapshot,preferences.read(OWNER));
+        assertTrue(results.readCurrent("unmapped-"+UUID.randomUUID(),source).isEmpty());
+        Map<String,String> expected=Map.of("3738","review","3683","past","3783","not_relevant");
+        Map<String,String> actual=new TreeMap<>();
+        for(var item:history) {
+            assertEquals(run.runId(),item.run_id());
+            assertEquals(1L,item.preference_version());
+            assertEquals("core",item.origin());
+            assertTrue(expected.containsKey(item.notice_id()));
+            var original=rows.stream().filter(r->r.id().equals(item.notice_id())).findFirst().orElseThrow();
+            assertEquals(original.content_hash(),item.notice_version());
+            assertEquals(original,work.current(OWNER,original.notice_id()).orElseThrow());
+            actual.put(item.notice_id(),item.bucket());
+            System.out.println("PILOT notice="+item.notice_id()+" expected="+expected.get(item.notice_id())+" actual="+item.bucket()+" reasons="+item.reason_codes());
+            if(item.details()!=null) {
+                System.out.println("PILOT relevance="+item.details().relevance()+" eligibility="+item.details().eligibility()+" deadline="+item.details().deadline_status()+" matches="+item.details().condition_matches().stream().map(DecisionDetailsMatch -> DecisionDetailsMatch.match()).toList());
+            }
+        }
+        assertEquals("complete",run.status(),"Provider failure is explicitly stored; inspect before retry");
+        assertEquals(expected,actual,"Pilot semantic judgment mismatch; results retained for review");
+    }
+    private long count(String table) {
+        // Only constant B table names from this test.
+        return db.queryForObject("SELECT count(*) FROM public."+table+" WHERE owner_id=?",Long.class,OWNER);
+    }
+}
