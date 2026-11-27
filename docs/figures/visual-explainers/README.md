@@ -11,6 +11,13 @@
 
 ## 1. 대화: LLM 호출이 항상 필요한가?
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="rendered/dialogue-dark.svg">
+  <img alt="대화 및 승인 경계" src="rendered/dialogue-light.svg" width="100%">
+</picture>
+
+[Archify 인터랙티브 HTML 다운로드](https://github.com/HaksaPick/haksapick-chat/actions/runs/45999185070) — 실행 페이지 Artifacts의 archify-diagrams (14일 보관). 아래 SVG는 저장소에 보존한다.
+
 ```mermaid
 flowchart TD
   S[입력과 확정 상태] --> R[state_router]
@@ -27,6 +34,11 @@ flowchart TD
 실제 [workflow.py](https://github.com/HaksaPick/haksapick-chat/blob/2aa59b73b17e9ef85d75ef13335a2513df63bbfe/core/app/dialogue/workflow.py#L80-L119) 기준. ask/propose/no_change는 출력 분류이며 검색 계획은 별도 필드이다. LangGraph 자체는 영속 사용자 상태를 저장하지 않는다.
 
 ## 2. 검색: 원래 구현에서 무엇이 달라졌는가?
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="rendered/recommendation-dark.svg">
+  <img alt="추천 큐·검색·공통 분석·개인화 판단·결과 저장" src="rendered/recommendation-light.svg" width="100%">
+</picture>
 
 ```mermaid
 flowchart LR

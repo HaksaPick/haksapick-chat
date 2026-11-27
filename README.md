@@ -55,6 +55,15 @@ GitHub Actions의 `Quality Gate`는 현재 Core·Frontend·Backend 실제 테스
 
 **주의:** `.gitignore`는 이미 추적되는 파일의 이관을 막지 않습니다. 실제 통합 PR의 변경 경로를 검사하고 검증해야 합니다. 비밀키·토큰·사용자 개인정보는 저장소에 커밋하지 않습니다.
 
+## B 아키텍처 한눈에 보기
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/visual-explainers/rendered/dialogue-dark.svg">
+  <img alt="대화·변경안 승인·설정 저장 아키텍처" src="docs/figures/visual-explainers/rendered/dialogue-light.svg" width="100%">
+</picture>
+
+[추천 실행 구조 및 기술 설명 더 보기](docs/figures/visual-explainers/README.md)
+
 ## 개발 증거 및 기술 회고
 
 - [사용자 흐름 기술 회고](docs/technical-review/README.md)
