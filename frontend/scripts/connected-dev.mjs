@@ -121,7 +121,7 @@ try{
       const path=req.url||'';
       if(!path.startsWith('/api/'))return next();
       const valid=(req.method==='GET'&&path===api+'/preferences')||
-        (req.method==='POST'&&(path===api+'/chat'||(!test&&path===api+'/preferences/profile')||new RegExp('^'+api+'/proposals/[a-f0-9-]{36}/(approve|cancel)$').test(path)));
+        (req.method==='POST'&&(path===api+'/chat'||((!test||!supabase)&&path===api+'/preferences/profile')||new RegExp('^'+api+'/proposals/[a-f0-9-]{36}/(approve|cancel)$').test(path)));
       if(req.headers.host!=='127.0.0.1:'+port||
         (req.headers.origin&&req.headers.origin!==origin)||
         (req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))||

@@ -132,16 +132,19 @@ try {
     };
     await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await expect("!!document.querySelector('.hpc-nav-chat')",'connected preview booted');
+    await expect("!!document.querySelector('[aria-label=\"초기 학적 정보 설정\"] button[type=submit]')",'initial academic profile form is displayed');
+    await evaluate("document.querySelector('[aria-label=\"초기 학적 정보 설정\"] button[type=submit]').click()");
+    await expect("!document.querySelector('[aria-label=\"초기 학적 정보 설정\"]')",'optional empty profile saved through Spring');
     await openChat();
-    await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 0')",'initial preferences loaded from Spring');
+    await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'initial preferences loaded from Spring');
     await send('현장실습 모집은 포함하고 국가장학금 신청 안내는 제외해줘');
-    await expect("document.querySelectorAll('.hpc-proposal-rows li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 0')",'FastAPI proposal returned; before approval confirmed DB remains unchanged');
+    await expect("document.querySelectorAll('.hpc-proposal-rows li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'FastAPI proposal returned; before approval confirmed DB remains unchanged');
     if(!network.some(r=>r.path==='/api/tools/haksapick/chat'&&r.status===200&&r.trace)){
       await diagnose('trace header missing');throw Error('trace header missing');
     }
     console.log('PASS: server trace header reaches browser');
     await click('.hpc-proposal .hpc-btn-primary');
-    await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
+    await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
     // Verify that submitting from a visible composer preserves the user's page position.
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
     await evaluate("window.scrollTo(0,0)");

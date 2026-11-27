@@ -28,7 +28,7 @@ try{
   let ready=false;
   for(let i=0;i<120;i++){
     if(child.exitCode!==null||child.signalCode)throw Error('Core exited');
-    try {const r=await fetch('http://127.0.0.1:'+port+'/openapi.json',{signal:AbortSignal.timeout(1000)});if(r.ok&&(await r.json()).info.title==='HaksaPick B Core - LOCAL CLAUDE ONLY'){ready=true;break;}}catch{}
+    try {const r=await fetch('http://127.0.0.1:'+port+'/openapi.json',{signal:AbortSignal.timeout(1000)});if(r.ok&&(await r.json()).info.title==='HaksaPick B Core - LOCAL CLAUDE ONLY'){ready=true;break;}}catch{/* Core startup in progress */}
     await sleep(250);
   }
   if(!ready)throw Error('Core readiness failed');
