@@ -13,7 +13,7 @@
 
 ## 1. 대화: LLM 호출이 항상 필요한가?
 
-[실제 Archify 상세 구조도 및 Manim 영상](https://github.com/HaksaPick/haksapick-chat/actions/runs/45999364886) — Artifacts에서 확인 (14일 보관). [별도 기술 탐색 사이트 배포 구성](../../visual-site/README.md)을 준비했다. 실제 Vercel URL은 배포 확인 후 연결한다.
+[기술 탐색 사이트](https://haksapick-technical-docs.vercel.app) — 다운로드 없이 구조도와 설명 애니메이션을 확인할 수 있다. Vercel 인증이 필요하다. 원본 산출물은 [렌더링 CI](https://github.com/HaksaPick/haksapick-chat/actions/runs/45999364886)의 Artifacts에서 확인한다(14일 보관).
 
 ```mermaid
 flowchart TD
@@ -69,7 +69,7 @@ flowchart LR
 
 도구 버전: [Archify 3.3.2](https://github.com/tt-a1i/archify/tree/d6b0f71f25a3337ed2fcd09c973cacf67be7baba) (Apache-2.0), [ManimGL](https://github.com/3b1b/manim/tree/fafa083a4fb274bba9cabde0b6e2f50ba6da0622) (MIT). 외부 도구는 별도의 환경에 설치하며 서비스 의존성은 수정하지 않는다.
 
-[문서 렌더링 workflow](../../../.github/workflows/visual-docs.yml)에서 HTML과 MP4를 artifact로 보관한다. 성공한 실행의 artifact를 다운로드해 오프라인에서 확인한다. JSON은 코드에 근거해 작성한 아키텍처 표현이며 자동 의존성 분석 결과가 아니다. HTML·SVG·MP4·GIF 렌더링 CI는 통과했다. 사람의 시각 검수와 별도 웹 배포는 아직 진행 전이다.
+[문서 렌더링 workflow](../../../.github/workflows/visual-docs.yml)에서 HTML과 MP4를 artifact로 보관한다. 성공한 실행의 artifact를 다운로드해 오프라인에서 확인한다. JSON은 코드에 근거해 작성한 아키텍처 표현이며 자동 의존성 분석 결과가 아니다. HTML·SVG·MP4·GIF 렌더링 CI는 통과했다. 별도 웹 배포와 각 HTML·GIF의 HTTP 200 응답을 확인했다. 사람의 시각 검수는 남아 있다.
 
 ### 로컬 코드 구조 진단 (선택)
 

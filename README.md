@@ -64,4 +64,5 @@ GitHub Actions의 `Quality Gate`는 현재 Core·Frontend·Backend 실제 테스
 
 > 위 독립 개발 설명은 당시 기록이다. B main 통합 전 검증은 PR #42에서 완료되었고, Production 통합은 별도 [PR #1](https://github.com/HaksaPick/HaksaPick-Production/pull/1)에서 진행한다.
 
-- [인터랙티브 아키텍처와 기술 설명 자료](docs/figures/visual-explainers/README.md) — 상세 구조 탐색·설명 영상 (선택)
+- [기술 탐색 사이트](https://haksapick-technical-docs.vercel.app) — 인터랙티브 구조도 및 Manim 설명 애니메이션 (선택, Vercel 인증 필요)
+- [시각화 원본 및 재현 방법](docs/figures/visual-explainers/README.md)

@@ -97,4 +97,4 @@ c05c0e8: 공통 Spring 내부 호출 기본화, C 포트 구현 예제, 직접 �
 포트 미등록 시 outbox 보존 및 확인되지 않은 응답의 재시도 테스트 작성.
 기존 HTTP 송신은 명시적 독립 검증 프로필로 제한. Java 테스트 미실행.
 
-[추천 실행 아키텍처 상세 탐색 (선택)](../figures/visual-explainers/README.md#2-검색-원래-구현에서-무엇이-달라졌는가)
+[추천 실행 아키텍처 상세 탐색 (선택)](https://haksapick-technical-docs.vercel.app/diagrams/recommendation.html) · [공통 분석 캐시 애니메이션](https://haksapick-technical-docs.vercel.app/#cache) — Vercel 인증 필요.
