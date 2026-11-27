@@ -92,3 +92,7 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 ### 3차 pilot 부분 성공 (2026-11-27 19:33 KST)
 - f32b742: 공통 분석 캐시 3683 재사용, 3783 마감 문구만 unknown 하향 성공. 3783 not_relevant 및 3738 기존 review 유지, 3683 conditions dict_type 재발. 3회 호출 추정 $0.023846, 보수 내부 $0.035257. DB current 3개/history 8개 확인(run f09f9e7c-ed54-4d09-976b-04ca270b7a1c). 정확한 조건 원본 타입 미확인.
 - Provider tool schema를 명시 condition_id가 있는 고정 객체 배열로 변경(동적 키 제거). 기존 내부 map/domain 계약 및 evidence/coverage 검증 유지. 단일 제한 JSON 문자열 역직렬화 지원, 중복 키/유효하지 않은 JSON/누락/추가/위조 근거 거부. 조건 타입만 로그로 추가. 실제 형태와 성공 여부는 재실행 전 미확정. B_RETRY_LAST_RECOMMENDATION_PILOT=1은 history 8개 및 이전 두 성공 유지 확인 후 3683만 재평가. 최대 2회, 공통 분석 캐시 유효하면 1회. 원문/성공 결과/이력 보존. 신규 코드 로컬 테스트 미실행.
+
+### 4차 pilot 근거 오류 및 참조 기반 개선 (2026-11-27 19:37 KST)
+- 456cc46: 공통 캐시 적중, 실제 호출 1회, 12.297초, 추정 $0.009504 (보수 내부 $0.013828). conditions shape=list, dict_type 해소. judgment_evidence_not_in_source로 실패. 정확한 불일치 인용문은 로그에서 알 수 없음. DB current 3개(2개 정상, 3683 실패), history 9개, 최신 실패 run 38449710-5412-4039-8db8-63883778d117 직접 확인.
+- Provider 전용 근거 필드를 정수 ID 배열로 교체. 코드가 제목/검증된 공통 분석 근거/제한된 원문 구간을 카탈로그로 제공하고 ID를 정확한 원문 인용으로 복원. 잘못된 ID/중복/문자열 ID/위조 기존 인용 거부. 기존 도메인/DB 계약과 원문 근거 검증 유지. 참조 일치가 의미적 타당성까지 보장하지는 않음. 3683만 재평가하도록 기존 last 플래그의 선행 이력 검증을 9건으로 갱신. 성공 결과/이력 보존. 로컬 회귀 및 실제 평가 미실행.

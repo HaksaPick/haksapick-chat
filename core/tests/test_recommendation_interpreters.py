@@ -10,7 +10,7 @@ from app.notice.recommendation import apply_policy, RecommendationError
 from app.notice.recommendation_baseline import LexicalRecommendationInterpreter
 from app.notice.recommendation_claude import (
     LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter,
-    TOOL_NAME, DATA_PREFIX, PROMPT,
+    TOOL_NAME, DATA_PREFIX, PROMPT, evidence_catalog,
 )
 from app.schemas.recommendation import RecommendationJudgment, RecommendationWireJudgment, RecommendationProviderJudgment
 from test_recommendation_policy import inputs, judgment, NOW
@@ -102,7 +102,7 @@ def test_provider_contract_and_budget(provider):
     assert apply_policy(req, result, NOW).primary_bucket == "recommend"
     assert state.messages[0] == ("system", PROMPT)
     context = json.loads(state.messages[1][1][len(DATA_PREFIX):])
-    assert set(context) == {"notice", "analysis", "conditions", "profile"}
+    assert set(context) == {"notice", "analysis", "conditions", "profile", "evidence_catalog"}
     assert set(context["notice"]) == {"notice_id", "title", "content"}
     assert context["profile"] == {"year": 4, "enrollment_status": "enrolled"}
     assert context["analysis"]["requirements"][0]["requirement_id"] == 1
@@ -328,5 +328,37 @@ def test_json_encoded_conditions_are_losslessly_decoded(provider, shape):
 def test_invalid_encoded_conditions_fail_closed(provider, invalid):
     adapter, state, _ = provider
     state.output["conditions"] = invalid
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_provider_reference_schema():
+    schema = RecommendationProviderJudgment.model_json_schema()
+    assert schema["properties"]["relevance_evidence"]["items"]["type"] == "integer"
+    assert schema["$defs"]["ProviderCondition"]["properties"]["evidence"]["items"]["type"] == "integer"
+
+
+def test_reference_catalog_contains_only_exact_bounded_source_spans():
+    req = inputs()
+    entries = evidence_catalog(req)
+    assert entries[0] == {"id": 1, "field": "title", "quote": req.notice.title}
+    assert len(entries) <= 64
+    for e in entries:
+        assert e["quote"] in (req.notice.title if e["field"] == "title" else req.notice.content)
+
+
+def test_reference_transport_reconstructs_exact_quotes(provider):
+    adapter, state, _ = provider
+    state.output["relevance_evidence"] = [1]
+    state.output["conditions"]["i"]["evidence"] = [1]
+    result = adapter.interpret(inputs())
+    assert result.relevance_evidence[0].quote == inputs().notice.title
+    assert result.conditions[0].evidence == result.relevance_evidence
+
+
+@pytest.mark.parametrize("bad", [[999], [0], [True], ["1"], [1, 1]])
+def test_invalid_evidence_reference_rejected(provider, bad):
+    adapter, state, _ = provider
+    state.output["conditions"]["i"]["evidence"] = bad
     with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
         adapter.interpret(inputs())

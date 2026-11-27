@@ -112,13 +112,18 @@ class RecommendationWireJudgment(NoticeModel):
     condition_conflict: bool = Field(strict=True)
 
 
+EvidenceId = Annotated[int, Field(strict=True, ge=1, le=100)]
+
+
 class ProviderCondition(WireCondition):
     condition_id: str = Field(min_length=1, max_length=128)
+    evidence: tuple[EvidenceId, ...] = Field(max_length=3, description="IDs from evidence_catalog; never copy quotation text")
 
 
 class RecommendationProviderJudgment(RecommendationWireJudgment):
     """Fixed provider tool schema; internal keyed/domain contracts are unchanged."""
     conditions: tuple[ProviderCondition, ...] = Field(max_length=100)
+    relevance_evidence: tuple[EvidenceId, ...] = Field(default_factory=tuple, max_length=4, description="IDs from evidence_catalog")
 
 
 class RecommendationResult(NoticeModel):

@@ -42,7 +42,7 @@ class SupabaseRecommendationPilotTest {
         boolean partial="1".equals(System.getenv("B_RETRY_PARTIAL_RECOMMENDATION_PILOT"));
         boolean last="1".equals(System.getenv("B_RETRY_LAST_RECOMMENDATION_PILOT"));
         assertTrue((retry?1:0)+(partial?1:0)+(last?1:0)<=1);
-        long oldHistory=last?8L:partial?6L:retry?3L:0L;
+        long oldHistory=last?9L:partial?6L:retry?3L:0L;
         assertEquals(retry||partial||last?3L:0L,count("b_recommendation_result"));
         assertEquals(oldHistory,count("b_recommendation_history"));
         if(retry) {
@@ -71,6 +71,11 @@ class SupabaseRecommendationPilotTest {
                 """,Long.class,OWNER));
         }
         if(last) {
+            assertEquals(1L,db.queryForObject("""
+                SELECT count(*) FROM public.b_recommendation_history WHERE owner_id=? AND preference_version=1
+                    AND run_id='38449710-5412-4039-8db8-63883778d117'
+                    AND notice_id='3683' AND bucket='analysis_error'
+                """,Long.class,OWNER));
             assertEquals(3L,db.queryForObject("""
                 SELECT count(*) FROM public.b_recommendation_result WHERE owner_id=? AND preference_version=1 AND origin='core'
                   AND ((notice_id='3738' AND bucket='review')
