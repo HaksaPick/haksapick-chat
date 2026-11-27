@@ -260,3 +260,6 @@ A 데이터는 전체 활성 sites/notices를 읽기 전용으로 사용하며 �
 ## 16. 최종 통합 저장소 및 남은 범위 수정 (2026-11-27 사용자 확정)
 C 및 통합 대상은 HaksaPick/HaksaPick-Production (main a210092), A는 Database-Crawler, B는 haksapick-chat feat/team-integration. Production 최신 C 코드는 추천 Source 경계, 초기 refresh, 피드백 API/DB 저장, 분류 화면 및 SSE 목록 갱신을 준비했다. [최신 C 계약](C_RECOMMENDATION_INTEGRATION.md#7-최종-통합-대상-변경-및-최신-계약-2026-11-27).
 통합 전 1~3: 초기 학적 폼/저장 및 개인화, C 분류·확인사항·마감·전체 개수, 정확한 공지 ID 조회 코드 구현. 4: 신규/전체 회귀와 실제 PostgreSQL rollback 검증 대상. B 피드백 중복 수신/저장 개발 제외; C 기존 데이터 사용, 후속 품질 개선/추가 평가/임베딩 비교/첨부 분석은 추후 개발. 자동 트리거/Worker 코드 구현 및 기존 rollback 검증은 완료, 실제 통합 시 활성화 검증. Production/A 저장소는 변경하지 않았다. 신규 코드 실행 결과는 아직 미확인.
+
+### 통합 전 1~4 검증 종료 (2026-11-27 20:31 KST)
+학적 정보, C 표시 계약, 정확한 공지 ID 조회, 신규 및 기존 회귀/실DB rollback을 독립 B 범위에서 검증했다. d9f09f8 CI 전체 success; 증거는 [실행 기록](SUPABASE_READ_PREFLIGHT.md). 신규 학적 정보가 적용된 실제 Claude 평가 및 자동 Worker와 A/C 실제 통합은 후속 통합 검증. Draft PR #42는 병합하지 않았으며 Production/A 미변경. 다음은 5번 제출/통합 준비 및 이후 실제 통합이다.
