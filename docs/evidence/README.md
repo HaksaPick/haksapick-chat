@@ -28,3 +28,5 @@ Frontend는 현재 개별 테스트 수 대신 기존 테스트/빌드와 연결
 - [2026-11-27 추천 큐·캐시·발송 DB SQL 검증](2026-11-27-recommendation-queue.md)
 
 - [2026-11-27 대화 탐색 개발 및 SQL 검증](2026-11-27-chat-search.md)
+
+- [통합 전 Production QA (실제 통합 QA 회차별 기록)](production-qa/README.md)
