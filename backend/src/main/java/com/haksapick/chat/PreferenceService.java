@@ -169,6 +169,7 @@ public class PreferenceService {
     public Snapshot saveProfile(String owner,long baseVersion,AcademicProfile profile) {
         RecommendationResultStore.requireOwner(owner);
         if (profile==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"profile_required");
+        profile=AcademicProfileValidation.parse(json.valueToTree(profile));
         var before=read(owner);
         if (before.preference_version()!=baseVersion) throw conflict();
         if (profile.equals(before.academic_profile())) return before;

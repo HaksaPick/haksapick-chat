@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ChatPanel, ChangeCard, SearchCards } from './ChatPanel.tsx';
+import { AcademicProfileForm } from './AcademicProfileForm.tsx';
 import { createPreviewGateway } from './previewGateway.ts';
 import { shouldResurfacePendingProposal } from './proposalPresentation.ts';
 import { boundaryWheelDelta, canScrollInDirection } from './scrollBoundary.ts';
@@ -159,4 +160,14 @@ test('explicit review or immediate acknowledgement reopens existing proposal onl
   assert.equal(shouldResurfacePendingProposal('좋아',reply,false),false);
   assert.equal(shouldResurfacePendingProposal('기존 변경안 다시 보여줘',reply,false),true);
   assert.equal(shouldResurfacePendingProposal('국가장학금 제외해줘',{...reply,decision:'propose'},true),false);
+});
+
+test('initial profile form offers optional facts and explicit skip; saved profile remains editable',()=>{
+  const initial=renderToStaticMarkup(createElement(AcademicProfileForm,{profile:null,disabled:false,save:async()=>{}}));
+  assert.match(initial,/기본 학적 정보/);
+  assert.match(initial,/나중에 입력/);
+  assert.match(initial,/학적 상태/);
+  const existing=renderToStaticMarkup(createElement(AcademicProfileForm,{profile:{year:4},disabled:false,save:async()=>{}}));
+  assert.match(existing,/4학년/);
+  assert.match(existing,/기본 정보 수정/);
 });

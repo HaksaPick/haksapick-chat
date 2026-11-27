@@ -5,13 +5,12 @@ from typing import Literal
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
+from app.schemas.notice import NoticeModel
 
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", revalidate_instances="always")
 
-
-from app.schemas.notice import NoticeModel
 
 class AcademicProfile(NoticeModel):
     department: str | None = Field(default=None, min_length=1, max_length=120)

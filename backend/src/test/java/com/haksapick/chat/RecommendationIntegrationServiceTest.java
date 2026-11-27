@@ -35,7 +35,7 @@ class RecommendationIntegrationServiceTest {
             "https://example.edu/123","이유",List.of(),"version",Instant.now(),"review",List.of("확인 필요"),null,null);
         when(jobs.card("alice","test-v1",123L)).thenReturn(java.util.Optional.of(card));
         var detail=new RecommendationHandoff.NoticeDetails("123","공지","본문","학사","학과","2026-11-26","https://example.edu/123","newversion");
-        when(jobs.historicalNotice("alice",123L)).thenReturn(java.util.Optional.of(detail));
+        when(jobs.noticeDetails("alice","test-v1",123L)).thenReturn(java.util.Optional.of(detail));
         assertEquals(card,service.currentById("alice",123).orElseThrow());
         assertEquals(detail,service.noticeById("alice",123).orElseThrow());
         assertTrue(service.noticeById("bob",123).isEmpty());

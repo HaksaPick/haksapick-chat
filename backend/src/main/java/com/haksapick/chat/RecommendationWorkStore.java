@@ -267,26 +267,27 @@ class RecommendationWorkStore {
                 (rs,i)->displayCard(rs,now),owner,revision,noticeId).stream().findFirst();
     }
 
-    /** A previously recommended notice can be resolved even after it leaves the current list.
+    /** A currently visible or previously recommended notice can be resolved even after the latter leaves the current list.
      * No arbitrary owner/ID enumeration or inactive sources. Return current source version explicitly.
      */
     @Transactional(readOnly=true)
-    Optional<NoticeDetails> historicalNotice(String owner,long noticeId) {
+    Optional<NoticeDetails> noticeDetails(String owner,String revision,long noticeId) {
         return db.query("""
             SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash,s.category,s.name
             FROM public.b_recommendation_owner_link l
             JOIN public.sites s ON s.is_active
             JOIN public.notices n ON n.site_id=s.site_id
             WHERE l.owner_id=? AND n.notice_id=?
-              AND EXISTS (SELECT 1 FROM public.b_recommendation_history h WHERE h.owner_id=l.owner_id
+              AND (EXISTS (SELECT 1 FROM public.b_recommendation_history h WHERE h.owner_id=l.owner_id
                     AND h.notice_id=n.notice_id::text AND h.origin='core' AND h.bucket='recommend')
-            """,(rs,i)->{
+                   OR EXISTS (SELECT 1
+            """+DISPLAY_FROM+" AND n.notice_id=?))",(rs,i)->{
                 try {
                     NoticeRow row=NOTICE.mapRow(rs,i);
                     return new NoticeDetails(row.id(),row.title(),row.body(),rs.getString("category"),
                         rs.getString("name"),row.posted_at(),row.url(),row.content_hash());
                 } catch(ResponseStatusException ex) {return null;}
-            },owner,noticeId).stream().filter(Objects::nonNull).findFirst();
+            },owner,noticeId,owner,revision,noticeId).stream().filter(Objects::nonNull).findFirst();
     }
 
     private void assertLease(Claim claim) {

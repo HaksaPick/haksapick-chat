@@ -52,11 +52,11 @@ public class RecommendationIntegrationService {
         return jobs.card(authenticatedOwner,revision,noticeId);
     }
 
-    /** Current raw source of a historically recommended notice, independent of current settings. */
+    /** Current raw source of a visible card or historically recommended notice. */
     public java.util.Optional<RecommendationHandoff.NoticeDetails> noticeById(String authenticatedOwner,long noticeId) {
         requireOwner(authenticatedOwner);
         requireNoticeId(noticeId);
-        return jobs.historicalNotice(authenticatedOwner,noticeId);
+        return jobs.noticeDetails(authenticatedOwner,revision,noticeId);
     }
     private static void requireNoticeId(long id) {
         if(id<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"invalid_notice_id");

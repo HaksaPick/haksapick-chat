@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChatPanel } from './ChatPanel.tsx';
-import type { ChatGateway } from './chatApi.ts';
+import type { ChatGateway, ConfirmedSnapshot } from './chatApi.ts';
+import { AcademicProfileForm } from './AcademicProfileForm.tsx';
 
 type Page = 'notifications' | 'notices' | 'chat';
 const PAGES: { page: Page; label: string }[] = [
@@ -78,6 +79,21 @@ export function ChatExperience({ gateway, mode = 'preview', initialPage = 'notif
 }) {
   const [route, setRoute] = useState({ page: initialPage, chatVisited: initialPage === 'chat' });
   const contentRef = useRef<HTMLElement>(null);
+  const [initialProfile,setInitialProfile]=useState<ConfirmedSnapshot|null>(null);
+  const [profileLoaded,setProfileLoaded]=useState(!gateway.saveProfile);
+  const [profileError,setProfileError]=useState(false);
+  const [profileRetry,setProfileRetry]=useState(0);
+  useEffect(()=>{
+    if(!gateway.saveProfile){setProfileLoaded(true);return;}
+    const controller=new AbortController();
+    setInitialProfile(null);setProfileLoaded(false);setProfileError(false);
+    gateway.getPreferences(controller.signal).then(value=>{
+      if(!controller.signal.aborted){setInitialProfile(value);setProfileLoaded(true);}
+    }).catch(()=>{if(!controller.signal.aborted)setProfileError(true);});
+    return ()=>controller.abort();
+  },[gateway,profileRetry]);
+  const needsProfile=Boolean(gateway.saveProfile && initialProfile && initialProfile.academic_profile==null);
+  const profileGate=Boolean(gateway.saveProfile && (!profileLoaded || needsProfile));
   const focusOnChange = useRef(false);
 
   function navigate(page: Page) {
@@ -111,10 +127,16 @@ export function ChatExperience({ gateway, mode = 'preview', initialPage = 'notif
         <PreviewNavigation page={route.page} onNavigate={navigate} />
       </header>
       <main className="hp-preview-content" ref={contentRef} tabIndex={-1}>
-        {route.page !== 'chat' && <NoticePreview key={route.page} page={route.page} onNavigate={navigate} />}
-        {route.chatVisited && <div hidden={route.page !== 'chat'}>
-          <ChatPanel gateway={gateway} mode={mode} />
-        </div>}
+        {profileGate ? <section className="hp-base-preview" aria-label="초기 학적 정보 설정">
+          {profileError ? <><p role="alert">기본 정보를 불러오지 못했어요.</p><button type="button" className="hp-base-action" onClick={()=>setProfileRetry(v=>v+1)}>다시 조회</button></> :
+            needsProfile && initialProfile ? <AcademicProfileForm key={initialProfile.preference_version} profile={null} disabled={false}
+              save={async profile=>{setInitialProfile(await gateway.saveProfile!(initialProfile.preference_version,profile));}}/> : <p>기본 정보를 확인하는 중이에요.</p>}
+        </section> : <>
+          {route.page !== 'chat' && <NoticePreview key={route.page} page={route.page} onNavigate={navigate} />}
+          {route.chatVisited && <div hidden={route.page !== 'chat'}>
+            <ChatPanel gateway={gateway} mode={mode} />
+          </div>}
+        </>}
       </main>
       <footer className="hp-preview-footer">{(mode === "local" || mode === "local-claude") ? "B 파트 로컬 연결 · 채팅 조건은 임시 테스트 DB에 저장되며 알림·맞춤 공지는 예시 화면입니다." : "B 파트 화면 미리보기 · 알림·맞춤 공지는 예시 화면이며 실제 계정이나 서버 저장과 연결되어 있지 않습니다."}</footer>
     </div>

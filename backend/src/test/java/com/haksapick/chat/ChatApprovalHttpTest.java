@@ -335,4 +335,46 @@ class ChatApprovalHttpTest {
         mvc.perform(authenticated(get(ROOT + "/preferences"), owner))
                 .andExpect(jsonPath("$.preference_version").value(0));
     }
+
+    @Test void profileFormUsesOwnerVersionAndPreservesApprovedConditions() throws Exception {
+        String alice=newUser(),bob=newUser();
+        String id=staged(alice,"현장실습");
+        mvc.perform(authenticated(post(ROOT+"/proposals/"+id+"/approve"),alice)).andExpect(status().isOk());
+        String old=staged(alice,"장학금");
+        var payload=Map.of("preference_version",1,"academic_profile",Map.of("department","컴퓨터융합학부","year",4,"enrollment_status","enrolled"));
+        mvc.perform(authenticated(post(ROOT+"/preferences/profile").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(payload)),alice))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.preference_version").value(2))
+            .andExpect(jsonPath("$.academic_profile.year").value(4))
+            .andExpect(jsonPath("$.confirmed_preferences.conditions",hasSize(1)));
+        mvc.perform(authenticated(post(ROOT+"/proposals/"+old+"/approve"),alice)).andExpect(status().isConflict());
+        mvc.perform(authenticated(post(ROOT+"/preferences/profile").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(payload)),alice)).andExpect(status().isConflict());
+        mvc.perform(authenticated(get(ROOT+"/preferences"),bob)).andExpect(jsonPath("$.preference_version").value(0));
+        mvc.perform(authenticated(get(ROOT+"/preferences"),alice)).andExpect(jsonPath("$.academic_profile.department").value("컴퓨터융합학부"));
+        clearInvocations(core);
+        when(core.interpret(any())).thenReturn(new CoreReply("no_change","안내",List.of(),null,"trace"));
+        mvc.perform(send(alice,"안녕")).andExpect(status().isOk());
+        verify(core).interpret(argThat(request->request.academic_profile()!=null && request.academic_profile().year()==4 && request.preference_version()==2));
+        String next=staged(alice,"인턴");
+        mvc.perform(authenticated(post(ROOT+"/proposals/"+next+"/approve"),alice))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.preference_version").value(3))
+            .andExpect(jsonPath("$.academic_profile.year").value(4)).andExpect(jsonPath("$.confirmed_preferences.conditions",hasSize(2)));
+    }
+
+    @Test void profileSkipAndInvalidValuesAndForgedOwner() throws Exception {
+        String user=newUser();
+        var path=ROOT+"/preferences/profile";
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        for(String profile:List.of("{\"year\":\"4\"}","{\"year\":true}","{\"year\":11}","{\"department\":\" \"}","{\"previous_term_gpa\":4.4,\"gpa_scale\":4.3}","{\"user_id\":\"other\"}","null")){
+            mvc.perform(authenticated(post(path).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"preference_version\":0,\"academic_profile\":"+profile+"}"),user)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(authenticated(post(path).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"preference_version\":0,\"academic_profile\":{},\"owner_id\":\"other\"}"),user)).andExpect(status().isBadRequest());
+        mvc.perform(authenticated(get(ROOT+"/preferences"),user)).andExpect(jsonPath("$.preference_version").value(0));
+        mvc.perform(authenticated(post(path).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"preference_version\":0,\"academic_profile\":{}}"),user)).andExpect(status().isOk()).andExpect(jsonPath("$.preference_version").value(1));
+        mvc.perform(authenticated(post(path).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"preference_version\":1,\"academic_profile\":{}}"),user)).andExpect(status().isOk()).andExpect(jsonPath("$.preference_version").value(1));
+    }
+
 }

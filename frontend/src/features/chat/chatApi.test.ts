@@ -95,3 +95,17 @@ test('prior source references are sent as hints, never full notice text or ident
   assert.deepEqual(body,{message:'그중 AI만',recent_history:[],recent_notice_ids:['12']});
   await assert.rejects(gateway.send('그중 AI만',[],undefined,{recent_notice_ids:['bad']}),/문맥/);
 });
+
+test('profile form sends only owner-independent data and the base preference version',async()=>{
+  let body: unknown; let path: string|undefined;
+  const profile={year:4,enrollment_status:'enrolled' as const};
+  const gateway=createHttpChatGateway({requestApi:async(url,options)=>{
+    path=url;body=JSON.parse(String(options?.body));return data({...snapshot,preference_version:4,academic_profile:profile});
+  },unwrap:value=>(value as {data:unknown}).data});
+  const saved=await gateway.saveProfile!(3,profile);
+  assert.equal(path,CHAT_BASE+'/preferences/profile');
+  assert.deepEqual(body,{preference_version:3,academic_profile:profile});
+  assert.deepEqual(saved.academic_profile,profile);
+  assert.throws(()=>parsePreferences({...snapshot,academic_profile:{year:'4'}}),/학적 정보/);
+  assert.throws(()=>parsePreferences({...snapshot,academic_profile:{previous_term_gpa:4.5,gpa_scale:4.0}}),/학적 정보/);
+});

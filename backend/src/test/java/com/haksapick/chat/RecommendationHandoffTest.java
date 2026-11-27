@@ -275,4 +275,49 @@ class RecommendationHandoffTest {
         node.fieldNames().forEachRemaining(names::add);
         return names;
     }
+
+    @Test void profileBasedEligibilityIsBoundToStoredSnapshotAndMissingFieldsAreRejected() {
+        String user=owner();
+        add(user,"현장실습");
+        var before=preferences.read(user);
+        var updated=preferences.saveProfile(user,before.preference_version(),new AcademicProfile("컴퓨터융합학부",1,"enrolled",null,null,null));
+        String title="현장실습 모집",body="3학년 이상 재학생";
+        var row=new NoticeRow(55,"board-a",title,body,"https://example.edu/55","2026-11-25",RecommendationHandoff.hash(title+"\n"+body));
+        var authorized=source(row);
+        doAnswer(call->{
+            CoreRequest request=call.getArgument(0);
+            assertEquals(updated.academic_profile(),request.academic_profile());
+            var batch=response(request,false);
+            var item=(ObjectNode)batch.path("results").get(0);
+            item.put("primary_bucket","ineligible").put("eligibility","unmet");
+            item.putArray("reason_codes").add("eligibility_unmet");
+            var j=(ObjectNode)item.path("judgment");
+            j.put("eligibility","unmet");
+            j.putArray("profile_fields").add("year");
+            j.putArray("eligibility_evidence").addObject().put("field","content").put("quote",body);
+            ((ObjectNode)item.path("deadline")).putArray("evidence").addObject().put("field","title").put("quote",title);
+            return batch;
+        }).when(core).recommend(any());
+        assertEquals("complete",service.execute(user,authorized).status());
+        var current=store.readCurrent(user,authorized).get(0);
+        assertEquals("ineligible",current.bucket());
+        assertTrue(current.reason().contains(body));
+        assertTrue(store.forC(user,authorized).notices().isEmpty());
+        // Changing academic information invalidates prior judgment just like condition changes.
+        preferences.saveProfile(user,updated.preference_version(),new AcademicProfile(null,null,null,null,null,null));
+        assertTrue(store.readCurrent(user,authorized).isEmpty());
+        // Verify the actual handoff rejects a provider's nonexistent profile reference.
+        var request=RecommendationHandoff.request(preferences.read(user),authorized);
+        var batch=response(request,false);
+        var item=(ObjectNode)batch.path("results").get(0);
+        item.put("primary_bucket","ineligible").put("eligibility","unmet");
+        item.putArray("reason_codes").add("eligibility_unmet");
+        var judgment=(ObjectNode)item.path("judgment");
+        judgment.put("eligibility","unmet");
+        judgment.putArray("profile_fields").add("year");
+        judgment.putArray("eligibility_evidence").addObject().put("field","content").put("quote",body);
+        ((ObjectNode)item.path("deadline")).putArray("evidence").addObject().put("field","title").put("quote",title);
+        assertEquals(502,assertThrows(ResponseStatusException.class,()->RecommendationHandoff.validate(request,batch)).getStatusCode().value());
+    }
+
 }

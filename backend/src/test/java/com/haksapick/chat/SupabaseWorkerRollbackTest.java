@@ -55,6 +55,7 @@ class SupabaseWorkerRollbackTest {
     private Long initialResults, initialHistory;
     private Integer initialBudget;
     private boolean baselineCaptured;
+    private com.haksapick.chat.ChatContract.Snapshot initialSnapshot;
     private long count(String sql) { return db.queryForObject(sql,Long.class); }
     private int budget() {
         return db.queryForObject("SELECT coalesce((SELECT attempts FROM public.b_recommendation_daily_budget WHERE day=(now() AT TIME ZONE 'Asia/Seoul')::date),0)",Integer.class);
@@ -76,6 +77,15 @@ class SupabaseWorkerRollbackTest {
         baselineCaptured=true;
         int cap=initialBudget+1;
         var snapshot=prefs.read(OWNER);
+        initialSnapshot=snapshot;
+        var actual=new RecommendationIntegrationService(jobs,results,"2026-11-27-v1");
+        var actualPage=actual.current(OWNER,0,10);
+        assertEquals(2L,actualPage.totalCount());
+        assertEquals(Set.of("3683","3738"),actualPage.items().stream().map(RecommendationCard::id).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(actualPage.items().stream().allMatch(c->"review".equals(c.bucket()) && !c.checkItems().isEmpty()));
+        assertTrue(actual.currentById(OWNER,3783L).isEmpty());
+        assertTrue(actual.noticeById(OWNER,3683L).isPresent());
+        assertTrue(actual.noticeById("unmapped-smoke-owner",3683L).isEmpty());
         assertEquals(1L,snapshot.preference_version());
         assertEquals(2,snapshot.confirmed_preferences().conditions().size());
         assertTrue(snapshot.confirmed_preferences().conditions().stream().anyMatch(c->"include".equals(c.polarity()) && "preferred".equals(c.strength())));
@@ -121,6 +131,17 @@ class SupabaseWorkerRollbackTest {
         assertEquals(1L,count("SELECT count(*) FROM public.b_recommendation_outbox WHERE state='sent'"));
         assertTrue(jobs.claimDelivery().isEmpty());
         assertEquals(snapshot,prefs.read(OWNER));
+        long noticeId=Long.parseLong(card.id());
+        assertEquals(1L,page.totalCount());
+        assertEquals(card,cService.currentById(OWNER,noticeId).orElseThrow());
+        assertEquals(card.title(),cService.noticeById(OWNER,noticeId).orElseThrow().title());
+        var updated=prefs.saveProfile(OWNER,snapshot.preference_version(),new com.haksapick.chat.ChatContract.AcademicProfile("검증 학과",4,"enrolled",120,null,null));
+        assertEquals(2L,updated.preference_version());
+        assertEquals(snapshot.confirmed_preferences(),updated.confirmed_preferences());
+        assertEquals(updated,prefs.read(OWNER));
+        assertEquals(0L,cService.current(OWNER,0,10).totalCount());
+        assertTrue(cService.currentById(OWNER,noticeId).isEmpty());
+        assertTrue(cService.noticeById(OWNER,noticeId).isPresent());
         System.out.println("PASS: real PostgreSQL queue, generation, gate, budget, persistence, C current/history and mock C receipt");
     }
     @AfterTransaction
@@ -131,6 +152,7 @@ class SupabaseWorkerRollbackTest {
         assertEquals(initialResults.longValue(),count("SELECT count(*) FROM public.b_recommendation_result"));
         assertEquals(initialHistory.longValue(),count("SELECT count(*) FROM public.b_recommendation_history"));
         assertEquals(initialBudget.intValue(),budget());
+        if(initialSnapshot!=null) assertEquals(initialSnapshot,prefs.read(OWNER));
         assertEquals(0L,count("SELECT count(*) FROM public.b_recommendation_result WHERE policy_revision='rollback-worker-smoke-v1'"));
         System.out.println("PASS: rollback confirmed; no persistent synthetic recommendation, job, outbox or budget change");
     }
