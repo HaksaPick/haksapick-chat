@@ -44,7 +44,7 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
         if (!Boolean.TRUE.equals(sites)) return new SearchResult("no_sites",List.of(),false,plan.mode());
         if ("current".equals(plan.mode())) return savedCurrent(owner);
         StringBuilder sql=new StringBuilder("""
-            SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
+            SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash,s.name
             FROM public.b_recommendation_owner_link l
             JOIN public.sites s ON s.is_active
             JOIN public.notices n ON n.site_id=s.site_id
@@ -88,16 +88,24 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
         }
         sql.append(" ORDER BY ");
         if (!titleGroups.isEmpty()) sql.append("CASE WHEN (").append(String.join(" OR ",titleGroups)).append(") THEN 0 ELSE 1 END,");
-        sql.append("n.posted_at DESC,n.notice_id DESC LIMIT 31");
+        boolean listMode=Set.of("search","refine").contains(plan.mode());
+        sql.append("n.posted_at DESC,n.notice_id DESC LIMIT ").append(listMode?61:31);
+        Map<String,String> sourceNames=new HashMap<>();
         List<NoticeRow> rows=db.query(sql.toString(),args,(rs,i)-> {
             try {
-                return new NoticeRow(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),
+                var row=new NoticeRow(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),
                         rs.getString(5),rs.getString(6),rs.getString(7));
+                sourceNames.put(row.id(),NoticeSearchPresentation.sourceName(rs.getString(8),row.site_id()));
+                return row;
             } catch (ResponseStatusException ex) { return null; }
         });
-        boolean limited=rows.size()>30 || rows.stream().anyMatch(Objects::isNull)
+        boolean limited=rows.size()>(listMode?60:30) || rows.stream().anyMatch(Objects::isNull)
                 || ("search".equals(plan.mode()) && plan.posted_from()==null && plan.posted_to()!=null);
-        rows=rows.stream().filter(Objects::nonNull).limit(30).toList();
+        rows=rows.stream().filter(Objects::nonNull).limit(listMode?60:30).toList();
+        // Group only in the result list. Exact references and persisted source rows are unchanged.
+        var grouped=listMode?NoticeSearchPresentation.group(rows):new NoticeSearchPresentation.Grouped(rows,Map.of());
+        limited=limited || grouped.rows().size()>30;
+        rows=grouped.rows().stream().limit(30).toList();
         if (rows.isEmpty()) return new SearchResult("empty",List.of(),limited,plan.mode());
         if ("reason".equals(plan.mode())) return savedReasons(owner,rows,limited);
         if (Set.of("search","refine").contains(plan.mode()) && !plan.groups().isEmpty()) {
@@ -126,14 +134,17 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
                 rows=RecommendationHandoff.ranked(rank,core.rank(rank));
                 // Keep full title-group matches ahead of incidental body mentions.
                 // Stable sorting preserves BM25 order within each tier.
-                rows=rows.stream().sorted(Comparator.comparingInt(r->titleGroupMatch(r.title(),plan.groups())?0:1)).toList();
+                rows=rows.stream().sorted(Comparator.<NoticeRow>comparingInt(r->titleGroupMatch(r.title(),plan.groups())?0:1)
+                        .thenComparing(NoticeRow::posted_at,Comparator.reverseOrder())).toList();
             } else return new SearchResult("empty",List.of(),true,plan.mode());
         }
         int cap="details".equals(plan.mode())?3:5;
         limited=limited || rows.size()>cap;
         List<String> focus=plan.groups().stream().flatMap(Collection::stream).toList();
         List<NoticeHit> hits=rows.stream().limit(cap).map(r->new NoticeHit(r.id(),r.title(),r.site_id(),
-                r.posted_at(),r.url(),excerpt(r.body(),focus,"details".equals(plan.mode())?900:240))).toList();
+                r.posted_at(),r.url(),excerpt(NoticeSearchPresentation.cleanBody(r.title(),r.body()),focus,"details".equals(plan.mode())?900:240),
+                sourceNames.get(r.id()),grouped.alternates().getOrDefault(r.id(),List.of()).stream().limit(5)
+                    .map(a->new AlternateSource(sourceNames.get(a.id()),a.url())).toList())).toList();
         return new SearchResult("found",hits,limited,plan.mode());
     }
     private SearchResult savedCurrent(String owner) {

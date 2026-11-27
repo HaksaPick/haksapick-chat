@@ -33,7 +33,13 @@ public final class ChatContract {
     public record SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids,String posted_from,String posted_to) {
         public SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids) {this(mode,groups,notice_ids,null,null);}
     }
-    public record NoticeHit(String notice_id,String title,String site_id,String posted_at,String source_url,String excerpt) {}
+    public record AlternateSource(String site_name,String source_url) {}
+    public record NoticeHit(String notice_id,String title,String site_id,String posted_at,String source_url,String excerpt,
+                            String site_name,List<AlternateSource> alternate_sources) {
+        public NoticeHit(String notice_id,String title,String site_id,String posted_at,String source_url,String excerpt) {
+            this(notice_id,title,site_id,posted_at,source_url,excerpt,null,List.of());
+        }
+    }
     public record SearchResult(String status,List<NoticeHit> items,boolean limited,String kind,boolean synthetic) {
         public SearchResult(String status,List<NoticeHit> items,boolean limited) {this(status,items,limited,"search",false);}
         public SearchResult(String status,List<NoticeHit> items,boolean limited,String kind) {this(status,items,limited,kind,false);}

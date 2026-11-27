@@ -15,7 +15,7 @@ export type ConfirmedSnapshot = { preference_version: number; conditions: Condit
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
 /** Optional UI context hints. Backend independently verifies proposal ownership, state and version. */
 export type DialogueContext = { active_proposal_id?: string; unresolved_question?: string; recent_notice_ids?: string[] };
-export type NoticeHit = {notice_id:string;title:string;site_id:string;posted_at:string;source_url:string;excerpt:string};
+export type NoticeHit = {notice_id:string;title:string;site_id:string;posted_at:string;source_url:string;excerpt:string;site_name?:string|null;alternate_sources?:{site_name:string;source_url:string}[]};
 export type SearchResult = {status:'found'|'empty'|'not_linked'|'no_sites'|'unavailable';items:NoticeHit[];limited:boolean;synthetic?:boolean;kind?:'search'|'refine'|'details'|'current'|'history'|'reason'};
 export type ChatResponse = {
   decision: 'ask' | 'propose' | 'no_change';
@@ -78,7 +78,10 @@ function safeSourceUrl(value: unknown): value is string {
 function noticeHit(value: unknown): value is NoticeHit {
   return record(value) && validNoticeId(value.notice_id) && nonempty(value.title,500)
     && nonempty(value.site_id,128) && typeof value.posted_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.posted_at)
-    && safeSourceUrl(value.source_url) && typeof value.excerpt === 'string' && value.excerpt.length <= 902;
+    && safeSourceUrl(value.source_url) && typeof value.excerpt === 'string' && value.excerpt.length <= 902
+    && (value.site_name == null || nonempty(value.site_name,128))
+    && (value.alternate_sources == null || (Array.isArray(value.alternate_sources) && value.alternate_sources.length <= 5
+      && value.alternate_sources.every(s => record(s) && nonempty(s.site_name,128) && safeSourceUrl(s.source_url))));
 }
 function parseSearch(value: unknown): SearchResult | undefined {
   if (value == null) return undefined;
