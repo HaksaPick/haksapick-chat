@@ -16,10 +16,4 @@ BasicDialogueRunner도 같은 규칙과 검증을 사용한다. 단순 if문으�
 현재 checkpointer 미사용: 중단된 요청의 영속 복구, graph interrupt/resume 없음. 실제 승인과 저장은 Backend 책임.
 [PR #24](https://github.com/HaksaPick/haksapick-chat/pull/24), [모듈화 설계](../B_MODULE_ARCHITECTURE.md), [평가](../B_DIALOGUE_EVALUATION_RESULT.md).
 
-
-## 대화와 Backend 승인 경계
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../figures/visual-explainers/rendered/dialogue-dark.svg">
-  <img alt="대화 아키텍처" src="../figures/visual-explainers/rendered/dialogue-light.svg" width="100%">
-</picture>
+[대화 아키텍처 상세 탐색 (선택)](../figures/visual-explainers/README.md#1-대화-llm-호출이-항상-필요한가)

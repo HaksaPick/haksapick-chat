@@ -9,14 +9,11 @@
 | 검색 전략 선택 | [검색 회고](../../technical-review/04_RETRIEVAL.md) | [ManimGL scene](scenes.py) · [평가 수치](metrics.json) |
 | 공통 분석 캐싱 | [기존 실험](../../B_RECOMMENDATION_PIPELINE.md) | [ManimGL scene](scenes.py) |
 
+정적 구조도: [대화 (밝은)](rendered/dialogue-light.svg) · [대화 (어두운)](rendered/dialogue-dark.svg) · [추천 (밝은)](rendered/recommendation-light.svg) · [추천 (어두운)](rendered/recommendation-dark.svg)
+
 ## 1. 대화: LLM 호출이 항상 필요한가?
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="rendered/dialogue-dark.svg">
-  <img alt="대화 및 승인 경계" src="rendered/dialogue-light.svg" width="100%">
-</picture>
-
-[Archify 인터랙티브 HTML 다운로드](https://github.com/HaksaPick/haksapick-chat/actions/runs/45999185070) — 실행 페이지 Artifacts의 archify-diagrams (14일 보관). 아래 SVG는 저장소에 보존한다.
+[실제 Archify 상세 구조도 및 Manim 영상](https://github.com/HaksaPick/haksapick-chat/actions/runs/45999364886) — Artifacts에서 확인 (14일 보관). 문서용 별도 웹 배포는 아직 준비 전이다.
 
 ```mermaid
 flowchart TD
@@ -34,11 +31,6 @@ flowchart TD
 실제 [workflow.py](https://github.com/HaksaPick/haksapick-chat/blob/2aa59b73b17e9ef85d75ef13335a2513df63bbfe/core/app/dialogue/workflow.py#L80-L119) 기준. ask/propose/no_change는 출력 분류이며 검색 계획은 별도 필드이다. LangGraph 자체는 영속 사용자 상태를 저장하지 않는다.
 
 ## 2. 검색: 원래 구현에서 무엇이 달라졌는가?
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="rendered/recommendation-dark.svg">
-  <img alt="추천 큐·검색·공통 분석·개인화 판단·결과 저장" src="rendered/recommendation-light.svg" width="100%">
-</picture>
 
 ```mermaid
 flowchart LR
@@ -77,7 +69,7 @@ flowchart LR
 
 도구 버전: [Archify 3.3.2](https://github.com/tt-a1i/archify/tree/d6b0f71f25a3337ed2fcd09c973cacf67be7baba) (Apache-2.0), [ManimGL](https://github.com/3b1b/manim/tree/fafa083a4fb274bba9cabde0b6e2f50ba6da0622) (MIT). 외부 도구는 별도의 환경에 설치하며 서비스 의존성은 수정하지 않는다.
 
-[문서 렌더링 workflow](../../../.github/workflows/visual-docs.yml)에서 HTML과 MP4를 artifact로 보관한다. 성공한 실행의 artifact를 다운로드해 오프라인에서 확인한다. JSON은 코드에 근거해 작성한 아키텍처 표현이며 자동 의존성 분석 결과가 아니다. 최초 렌더 및 시각 검수 전에는 산출물 완성을 주장하지 않는다.
+[문서 렌더링 workflow](../../../.github/workflows/visual-docs.yml)에서 HTML과 MP4를 artifact로 보관한다. 성공한 실행의 artifact를 다운로드해 오프라인에서 확인한다. JSON은 코드에 근거해 작성한 아키텍처 표현이며 자동 의존성 분석 결과가 아니다. HTML·SVG·MP4·GIF 렌더링 CI는 통과했다. 사람의 시각 검수와 별도 웹 배포는 아직 진행 전이다.
 
 ### 로컬 코드 구조 진단 (선택)
 
