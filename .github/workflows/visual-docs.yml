@@ -31,7 +31,7 @@ jobs:
           for name in dialogue recommendation; do
             node /tmp/archify/archify/bin/archify.mjs finalize architecture "docs/figures/visual-explainers/$name.architecture.json" "/tmp/visual-archify/$name.html" --repo-root "$PWD" --quality showcase --json
             test -s "/tmp/visual-archify/$name.html"
-            node /tmp/archify/archify/bin/archify.mjs export-svg architecture "docs/figures/visual-explainers/$name.architecture.json" "/tmp/visual-archify/$name" --theme both --json
+            node /tmp/archify/archify/bin/archify.mjs export-svg architecture "docs/figures/visual-explainers/$name.architecture.json" "/tmp/visual-archify/$name" --theme both --repo-root "$PWD" --quality showcase --json
             for theme in light dark; do
               file="/tmp/visual-archify/$name-$theme.svg"
               test -s "$file"
