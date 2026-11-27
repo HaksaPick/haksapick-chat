@@ -38,8 +38,22 @@ class SupabaseRecommendationPilotTest {
         assertEquals("haksapick_b",db.queryForObject("SELECT current_user",String.class));
         assertTrue(Boolean.TRUE.equals(db.queryForObject("SELECT NOT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname=current_user",Boolean.class)));
         assertTrue(env.getRequiredProperty("haksapick.core.recommend-url").matches("http://127\\.0\\.0\\.1:[0-9]+/internal/haksapick/recommend"));
-        assertEquals(0L,count("b_recommendation_result"));
-        assertEquals(0L,count("b_recommendation_history"));
+        boolean retry="1".equals(System.getenv("B_RETRY_FAILED_RECOMMENDATION_PILOT"));
+        long oldHistory=retry?3L:0L;
+        assertEquals(retry?3L:0L,count("b_recommendation_result"));
+        assertEquals(oldHistory,count("b_recommendation_history"));
+        if(retry) {
+            assertEquals(3L,db.queryForObject("""
+                SELECT count(*) FROM public.b_recommendation_result WHERE owner_id=? AND preference_version=1
+                    AND origin='core' AND bucket='analysis_error' AND reason_codes='analysis_failed'
+                    AND notice_id IN ('3738','3683','3783')
+                """,Long.class,OWNER));
+            assertEquals(3L,db.queryForObject("""
+                SELECT count(*) FROM public.b_recommendation_history WHERE owner_id=? AND preference_version=1
+                    AND run_id='2090f272-71aa-4eae-a467-5bcd4eb89d58' AND bucket='analysis_error'
+                    AND notice_id IN ('3738','3683','3783')
+                """,Long.class,OWNER));
+        }
         assertEquals(0L,count("b_recommendation_job"));
         assertEquals(0L,count("b_recommendation_outbox"));
         var snapshot=preferences.read(OWNER);
@@ -65,17 +79,19 @@ class SupabaseRecommendationPilotTest {
         var saved=results.readCurrent(OWNER,source);
         var history=results.readHistory(OWNER,0,10);
         assertEquals(3,saved.size());
-        assertEquals(3,history.size());
+        assertEquals(3+oldHistory,history.size());
         assertEquals(3L,count("b_recommendation_result"));
-        assertEquals(3L,count("b_recommendation_history"));
+        assertEquals(3L+oldHistory,count("b_recommendation_history"));
         assertEquals(0L,count("b_recommendation_outbox"));
         assertEquals(0L,count("b_recommendation_job"));
         assertEquals(snapshot,preferences.read(OWNER));
         assertTrue(results.readCurrent("unmapped-"+UUID.randomUUID(),source).isEmpty());
-        Map<String,String> expected=Map.of("3738","review","3683","past","3783","not_relevant");
+        Map<String,String> expected=Map.of("3738","review","3683","review","3783","not_relevant");
         Map<String,String> actual=new TreeMap<>();
+        if(retry) assertEquals(3,history.stream().filter(i->i.run_id().equals("2090f272-71aa-4eae-a467-5bcd4eb89d58") && i.bucket().equals("analysis_error")).count());
+        assertEquals(3,history.stream().filter(i->i.run_id().equals(run.runId())).count());
         for(var item:history) {
-            assertEquals(run.runId(),item.run_id());
+            if(!item.run_id().equals(run.runId())) continue;
             assertEquals(1L,item.preference_version());
             assertEquals("core",item.origin());
             assertTrue(expected.containsKey(item.notice_id()));

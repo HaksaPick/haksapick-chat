@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from app.llm.budget import LocalBudget, RESERVE_MICRO_USD, PINNED_MODEL, MAX_OUTPUT_TOKENS
+from app.llm.budget import LocalBudget, reservation_for, PINNED_MODEL, MAX_NOTICE_OUTPUT_TOKENS
 from app.notice.analysis import analyze_notice, NoticeAnalysisError
 from app.notice.claude import (LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter,
                                NOTICE_PROMPT, DATA_PREFIX, TOOL_NAME)
@@ -47,8 +47,8 @@ def provider(request, monkeypatch):
     class FakeChain:
         def __init__(self, **kwargs):
             state.kwargs = kwargs
-        def with_structured_output(self, schema, **kwargs):
-            assert schema is NoticeInterpretation and kwargs == {"include_raw": True}
+        def bind_tools(self, schemas, **kwargs):
+            assert schemas == [NoticeInterpretation] and kwargs == {"tool_choice": TOOL_NAME}
             return self
         def invoke(self, messages):
             state.messages = messages
@@ -56,8 +56,7 @@ def provider(request, monkeypatch):
             raw = NS(usage_metadata={"input_tokens": state.input_tokens, "output_tokens": state.output_tokens},
                      tool_calls=[{"name": state.name, "args": parsed}] * state.calls,
                      invalid_tool_calls=[{}] if state.invalid else [], response_metadata={"stop_reason": state.stop})
-            return {"raw": raw, "parsed": None if state.parser_failed else parsed,
-                    "parsing_error": ValueError("private") if state.invalid or state.parser_failed else None}
+            return raw
 
     class FakeSDK:
         def __init__(self, **kwargs):
@@ -92,7 +91,7 @@ def test_both_paths_use_only_notice_and_same_contract(provider):
     payload = state.messages[1][1]
     assert payload.startswith(DATA_PREFIX)
     assert json.loads(payload[len(DATA_PREFIX):]) == {"notice_id": "n1", "title": notice().title, "content": notice().content}
-    assert state.kwargs["model"] == PINNED_MODEL and state.kwargs["max_tokens"] == MAX_OUTPUT_TOKENS
+    assert state.kwargs["model"] == PINNED_MODEL and state.kwargs["max_tokens"] == MAX_NOTICE_OUTPUT_TOKENS
     assert state.kwargs["max_retries"] == 0 and state.kwargs["timeout"] == 20
     assert state.tracing == [{"enabled": False}]
     assert budget.snapshot()["attempts"] == 1 and budget.snapshot()["reserved_micro_usd"] == 450
@@ -126,7 +125,7 @@ def test_failure_keeps_reserve_and_no_payload_logged(provider, caplog):
     with caplog.at_level("INFO", logger="haksapick.trace"):
         with pytest.raises(NoticeAnalysisError, match="^interpreter_failed$"):
             analyze_notice(notice(), adapter)
-    assert state.invoked == 1 and budget.snapshot()["reserved_micro_usd"] == RESERVE_MICRO_USD
+    assert state.invoked == 1 and budget.snapshot()["reserved_micro_usd"] == reservation_for(MAX_NOTICE_OUTPUT_TOKENS)
     assert "PRIVATE_SYNTHETIC_PAYLOAD" not in caplog.text and notice().content not in caplog.text
 
 
@@ -143,7 +142,7 @@ def test_missing_usage_keeps_reserve(provider):
     adapter, state, budget = provider
     state.input_tokens = None
     analyze_notice(notice(), adapter)
-    assert budget.snapshot()["reserved_micro_usd"] == RESERVE_MICRO_USD
+    assert budget.snapshot()["reserved_micro_usd"] == reservation_for(MAX_NOTICE_OUTPUT_TOKENS)
 
 
 
@@ -178,17 +177,15 @@ def test_safe_parse_diagnostic(provider, caplog, field, value, reason):
 
 
 
-def test_langchain_parser_failure_uses_only_validated_tool_arguments(provider):
+def test_langchain_raw_tool_arguments_are_validated(provider):
     adapter, state, _ = provider
     if isinstance(adapter, DirectClaudeNoticeInterpreter):
-        pytest.skip("LangChain parser specific")
-    state.parser_failed = True
+        pytest.skip("LangChain tool binding specific")
     assert analyze_notice(notice(), adapter).interpretation == NoticeInterpretation.model_validate(result())
 
 
-def test_langchain_parser_failure_does_not_bypass_schema(provider, caplog):
+def test_langchain_raw_tool_arguments_do_not_bypass_schema(provider, caplog):
     adapter, state, _ = provider
-    state.parser_failed = True
     state.output = result(eligibility_kind="unknown")
     with caplog.at_level("INFO", logger="haksapick.trace"):
         with pytest.raises(NoticeAnalysisError, match="interpreter_failed"):
