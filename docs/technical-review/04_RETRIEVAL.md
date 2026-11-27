@@ -9,3 +9,5 @@
 보류만 보면 Claude word 후보가 더 적으며 동일 코퍼스의 분리 질의, draft gold, 실제 전체 본문 미검증.
 현재 허용 공지를 전부 처리하므로 BM25는 순위만 지정, 후보 제거·비용 절감 미입증. 벡터/임베딩/Hybrid 보류.
 [검색 실험](../B_RETRIEVAL_EXPERIMENTS.md), [그래프](../figures/README.md).
+
+[검색 기술 설명 애니메이션 (선택)](https://haksapick-technical-docs.vercel.app/#retrieval) — Vercel 인증 필요.

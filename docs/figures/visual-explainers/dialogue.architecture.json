@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "HaksaPick B · 요청에서 확정 설정까지",
+    "subtitle": "독립 B 코드 기준 · 실제 플랫폼 인증 및 C 연동은 Production에서 확인",
+    "output": "dialogue.architecture.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/HaksaPick/haksapick-chat",
+      "revision": "2aa59b73b17e9ef85d75ef13335a2513df63bbfe"
+    }
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "채팅 화면",
+      "sublabel": "ChatPanel · API Gateway",
+      "pos": [
+        0,
+        150
+      ],
+      "size": [
+        190,
+        76
+      ],
+      "sources": [
+        {
+          "path": "frontend/src/features/chat/ChatPanel.tsx",
+          "line": 98,
+          "label": "채팅 화면"
+        }
+      ]
+    },
+    {
+      "id": "backend",
+      "type": "backend",
+      "label": "Spring Backend",
+      "sublabel": "인증 사용자 · 변경안 검증",
+      "pos": [
+        290,
+        150
+      ],
+      "size": [
+        210,
+        76
+      ],
+      "sources": [
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/ChatController.java",
+          "line": 47,
+          "label": "채팅 진입"
+        },
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/PreferenceService.java",
+          "line": 84,
+          "label": "명시적 승인"
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "사용자별 설정",
+      "sublabel": "확정 조건 · 학적 정보 · 대기 제안",
+      "pos": [
+        290,
+        325
+      ],
+      "size": [
+        210,
+        76
+      ],
+      "sources": [
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/PreferenceService.java",
+          "line": 39,
+          "label": "확정 상태 조회"
+        },
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/PreferenceService.java",
+          "line": 169,
+          "label": "학적 정보 저장"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "FastAPI Core",
+      "sublabel": "LangGraph · 규칙 라우팅 · 검증",
+      "pos": [
+        600,
+        150
+      ],
+      "size": [
+        235,
+        76
+      ],
+      "sources": [
+        {
+          "path": "core/app/main.py",
+          "line": 62,
+          "label": "내부 해석 API"
+        },
+        {
+          "path": "core/app/dialogue/workflow.py",
+          "line": 80,
+          "label": "LangGraph 실행 그래프"
+        }
+      ]
+    },
+    {
+      "id": "llm",
+      "type": "external",
+      "label": "Claude",
+      "sublabel": "LangChain 구조화 응답",
+      "pos": [
+        600,
+        325
+      ],
+      "size": [
+        235,
+        76
+      ],
+      "sources": [
+        {
+          "path": "core/app/llm/adapter.py",
+          "line": 55,
+          "label": "Claude 어댑터"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "request",
+      "from": "browser",
+      "to": "backend",
+      "label": "REST · Bearer",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "id": "internal",
+      "from": "backend",
+      "to": "core",
+      "label": "내부 토큰 · JSON",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "security"
+    },
+    {
+      "id": "store",
+      "from": "backend",
+      "to": "db",
+      "label": "승인 후에만 확정",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    },
+    {
+      "id": "model",
+      "from": "core",
+      "to": "llm",
+      "label": "규칙 처리 불가 시 호출",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "승인 경계",
+      "items": [
+        "모델은 변경안을 제안한다.",
+        "Backend에서 소유권과 버전을 확인한다."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "검증 범위",
+      "items": [
+        "고정된 B 커밋을 기반으로 작성한 설명도.",
+        "실제 요청 추적 또는 전체 의존성 분석 결과가 아니다."
+      ]
+    }
+  ]
+}

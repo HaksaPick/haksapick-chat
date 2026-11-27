@@ -15,3 +15,5 @@ BasicDialogueRunner도 같은 규칙과 검증을 사용한다. 단순 if문으�
 도입 이유는 명시적인 상태/흐름 관리와 향후 확장이다. 유지보수 비용 개선이나 프레임워크 단독 정확도 개선은 미측정.
 현재 checkpointer 미사용: 중단된 요청의 영속 복구, graph interrupt/resume 없음. 실제 승인과 저장은 Backend 책임.
 [PR #24](https://github.com/HaksaPick/haksapick-chat/pull/24), [모듈화 설계](../B_MODULE_ARCHITECTURE.md), [평가](../B_DIALOGUE_EVALUATION_RESULT.md).
+
+[대화 아키텍처 상세 탐색 (선택)](https://haksapick-technical-docs.vercel.app/diagrams/dialogue.html) — Vercel 인증 필요.

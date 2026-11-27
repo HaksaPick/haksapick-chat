@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "HaksaPick B · 요청에서 확정 설정까지",
+    "subtitle": "대화와 사용자 승인 경계",
+    "output": "dialogue.architecture.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "채팅 화면",
+      "sublabel": "ChatPanel · API Gateway",
+      "pos": [
+        0,
+        150
+      ],
+      "size": [
+        190,
+        76
+      ]
+    },
+    {
+      "id": "backend",
+      "type": "backend",
+      "label": "Spring Backend",
+      "sublabel": "사용자 식별 · 변경안 검증",
+      "pos": [
+        290,
+        150
+      ],
+      "size": [
+        210,
+        76
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "사용자별 설정",
+      "sublabel": "확정 조건 · 학적 정보 · 대기 제안",
+      "pos": [
+        290,
+        325
+      ],
+      "size": [
+        210,
+        76
+      ]
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "FastAPI Core",
+      "sublabel": "LangGraph · 규칙 라우팅 · 검증",
+      "pos": [
+        600,
+        150
+      ],
+      "size": [
+        235,
+        76
+      ]
+    },
+    {
+      "id": "llm",
+      "type": "external",
+      "label": "Claude",
+      "sublabel": "LangChain 구조화 응답",
+      "pos": [
+        600,
+        325
+      ],
+      "size": [
+        235,
+        76
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "request",
+      "from": "browser",
+      "to": "backend",
+      "label": "REST · Bearer",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "id": "internal",
+      "from": "backend",
+      "to": "core",
+      "label": "서버 내부 API",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "security"
+    },
+    {
+      "id": "store",
+      "from": "backend",
+      "to": "db",
+      "label": "승인 후에만 확정",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    },
+    {
+      "id": "model",
+      "from": "core",
+      "to": "llm",
+      "label": "규칙 처리 불가 시 호출",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "승인 경계",
+      "items": [
+        "모델은 변경안을 제안한다.",
+        "Backend에서 소유권과 버전을 확인한다."
+      ]
+    }
+  ]
+}

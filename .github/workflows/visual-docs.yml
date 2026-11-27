@@ -1,0 +1,100 @@
+name: Visual documentation
+on:
+  pull_request:
+    paths:
+      - 'docs/figures/visual-explainers/**'
+      - '.github/workflows/visual-docs.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch pinned public renderer
+        run: |
+          git init /tmp/archify
+          git -C /tmp/archify remote add origin https://github.com/tt-a1i/archify.git
+          git -C /tmp/archify fetch --depth 1 origin d6b0f71f25a3337ed2fcd09c973cacf67be7baba
+          git -C /tmp/archify checkout --detach FETCH_HEAD
+      - name: Render architecture diagrams
+        run: |
+          mkdir -p /tmp/visual-archify
+          for name in dialogue recommendation; do
+            node /tmp/archify/archify/bin/archify.mjs finalize architecture "docs/figures/visual-explainers/$name.architecture.json" "/tmp/visual-archify/$name.html" --repo-root "$PWD" --quality showcase --json
+            test -s "/tmp/visual-archify/$name.html"
+            node /tmp/archify/archify/bin/archify.mjs export-svg architecture "docs/figures/visual-explainers/$name.architecture.json" "/tmp/visual-archify/$name" --theme both --repo-root "$PWD" --quality showcase --json
+            for theme in light dark; do
+              file="/tmp/visual-archify/$name-$theme.svg"
+              test -s "$file"
+              # Small text assets only; recover them through the authenticated private CI log.
+              echo "ASSET_BEGIN $name-$theme.svg"
+              base64 -w 120 "$file"
+              echo "ASSET_END $name-$theme.svg"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archify-diagrams
+          path: /tmp/visual-archify/
+          if-no-files-found: error
+          retention-days: 14
+  manim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/figures/visual-explainers
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install isolated public rendering tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libpango1.0-dev libcairo2-dev pkg-config xvfb xauth libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers vulkan-tools fonts-noto-cjk
+          python -m venv /tmp/manim-docs
+          /tmp/manim-docs/bin/pip install 'git+https://github.com/3b1b/manim.git@fafa083a4fb274bba9cabde0b6e2f50ba6da0622' 'av==16.1.0'
+      - name: Render explanatory videos
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          WGPU_BACKEND_TYPE: Vulkan
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -f "$VK_ICD_FILENAMES"
+          vulkaninfo --summary
+          /tmp/manim-docs/bin/python -c 'import wgpu; a=wgpu.gpu.request_adapter_sync(power_preference="high-performance"); print(a.info); a.request_device_sync()'
+          mkdir -p /tmp/visual-manim
+          cd docs/figures/visual-explainers
+          for scene in RetrievalExplainer CacheExplainer; do
+            xvfb-run -a /tmp/manim-docs/bin/manimgl scenes.py "$scene" -w -r 1280x720 --video_dir /tmp/visual-manim
+          done
+          test "$(find /tmp/visual-manim -name '*.mp4' | wc -l)" -ge 2
+          for scene in RetrievalExplainer CacheExplainer; do
+            file="$(find /tmp/visual-manim -name "$scene.mp4" -print -quit)"
+            test -s "$file"
+            ffmpeg -v error -y -i "$file" -vf "fps=6,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse" -loop 0 "/tmp/visual-manim/$scene.gif"
+            test -s "/tmp/visual-manim/$scene.gif"
+            echo "ASSET_BEGIN $scene.gif"
+            base64 -w 120 "/tmp/visual-manim/$scene.gif"
+            echo "ASSET_END $scene.gif"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manim-videos
+          path: |
+            /tmp/visual-manim/**/*.mp4
+            /tmp/visual-manim/*.gif
+          if-no-files-found: error
+          retention-days: 14

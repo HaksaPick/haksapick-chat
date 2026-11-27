@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "HaksaPick B · 추천 실행과 저장",
+    "subtitle": "검색 순위 ≠ 추천 여부 · 공통 분석만 재사용",
+    "output": "recommendation.architecture.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/HaksaPick/haksapick-chat",
+      "revision": "2aa59b73b17e9ef85d75ef13335a2513df63bbfe"
+    }
+  },
+  "components": [
+    {
+      "id": "input",
+      "type": "external",
+      "label": "추천 실행 계기",
+      "sublabel": "A 이벤트 · 설정 승인 · 수동 요청",
+      "pos": [
+        0,
+        100
+      ],
+      "size": [
+        205,
+        74
+      ],
+      "sources": [
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/PreferenceService.java",
+          "line": 84,
+          "label": "조건 승인"
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "type": "messagebus",
+      "label": "PostgreSQL 작업 큐",
+      "sublabel": "lease · generation · 일일 상한",
+      "pos": [
+        290,
+        100
+      ],
+      "size": [
+        210,
+        74
+      ],
+      "sources": [
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/RecommendationWorkStore.java",
+          "line": 1,
+          "label": "작업 저장소"
+        }
+      ]
+    },
+    {
+      "id": "rank",
+      "type": "backend",
+      "label": "검색 순위",
+      "sublabel": "관련어 확장 · Bigram · BM25",
+      "pos": [
+        650,
+        100
+      ],
+      "size": [
+        220,
+        74
+      ],
+      "sources": [
+        {
+          "path": "core/app/notice/retrieval.py",
+          "line": 25,
+          "label": "검색 전략"
+        }
+      ]
+    },
+    {
+      "id": "common",
+      "type": "backend",
+      "label": "공지 공통 분석",
+      "sublabel": "원문 근거 · 자격 · 마감",
+      "pos": [
+        650,
+        270
+      ],
+      "size": [
+        220,
+        74
+      ],
+      "sources": [
+        {
+          "path": "core/app/notice/pipeline.py",
+          "line": 167,
+          "label": "공통 분석 단계"
+        }
+      ]
+    },
+    {
+      "id": "cache",
+      "type": "database",
+      "label": "공통 분석 캐시",
+      "sublabel": "원문 버전 · 분석 revision",
+      "pos": [
+        290,
+        270
+      ],
+      "size": [
+        210,
+        74
+      ],
+      "sources": [
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/RecommendationAnalysisCache.java",
+          "line": 1,
+          "label": "영속 캐시 계약"
+        }
+      ]
+    },
+    {
+      "id": "personal",
+      "type": "backend",
+      "label": "개인화 판단",
+      "sublabel": "관심 조건 · 학적 정보 · 정책",
+      "pos": [
+        650,
+        440
+      ],
+      "size": [
+        220,
+        74
+      ],
+      "sources": [
+        {
+          "path": "core/app/notice/pipeline.py",
+          "line": 252,
+          "label": "추천 실행"
+        }
+      ]
+    },
+    {
+      "id": "result",
+      "type": "database",
+      "label": "최신 결과 · 이력",
+      "sublabel": "검증 후 저장 · outbox",
+      "pos": [
+        290,
+        440
+      ],
+      "size": [
+        210,
+        74
+      ],
+      "sources": [
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/RecommendationResultStore.java",
+          "line": 53,
+          "label": "동일 트랜잭션 저장"
+        }
+      ]
+    },
+    {
+      "id": "c",
+      "type": "external",
+      "label": "C 연동 계약",
+      "sublabel": "목록 · 알림 후보",
+      "pos": [
+        0,
+        440
+      ],
+      "size": [
+        205,
+        74
+      ],
+      "sources": [
+        {
+          "path": "backend/src/main/java/com/haksapick/chat/RecommendationIntegrationService.java",
+          "line": 1,
+          "label": "C 조회·큐 계약"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "enqueue",
+      "from": "input",
+      "to": "queue",
+      "label": "비동기 등록",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ranking",
+      "from": "queue",
+      "to": "rank",
+      "label": "후보 순위",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "id": "analyze",
+      "from": "rank",
+      "to": "common",
+      "label": "허용 후보",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    },
+    {
+      "id": "reuse",
+      "from": "cache",
+      "to": "common",
+      "label": "검증된 분석 재사용",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "dashed"
+    },
+    {
+      "id": "judge",
+      "from": "common",
+      "to": "personal",
+      "label": "근거 포함",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    },
+    {
+      "id": "save",
+      "from": "personal",
+      "to": "result",
+      "label": "결과 검증",
+      "fromSide": "left",
+      "toSide": "right",
+      "variant": "emphasis"
+    },
+    {
+      "id": "deliver",
+      "from": "result",
+      "to": "c",
+      "label": "저장 이후 전달",
+      "fromSide": "left",
+      "toSide": "right",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "공통 분석과 개인화의 분리",
+      "items": [
+        "캐시에 사용자 조건 또는 개인화 결과를 저장하지 않는다.",
+        "낮은 검색 점수만으로 공지를 영구 제외하지 않는다."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "통합 경계",
+      "items": [
+        "독립 B의 owner mapping을 사용하는 기준 커밋.",
+        "Production PR에서는 C 사용자 ID를 사용하도록 변경 중."
+      ]
+    }
+  ]
+}
