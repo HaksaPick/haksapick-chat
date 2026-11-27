@@ -335,7 +335,11 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
               requestAbort.current=controller;
               setBusy(true);
               try { const saved=await gateway.saveProfile!(snapshot.preference_version,profile,controller.signal);
-                if(!controller.signal.aborted) setSnapshot(saved);
+                if(!controller.signal.aborted) {
+                  setSnapshot(saved);
+                  if(saved.preference_version!==snapshot.preference_version)
+                    setEntries(prev=>prev.map(entry=>entry.proposalStatus==='pending'?{...entry,proposalStatus:'superseded'}:entry));
+                }
               } finally { if(!controller.signal.aborted) setBusy(false); }
             }}/>}
           <div className="hpc-side-card">

@@ -221,3 +221,10 @@ AND 내부/OR 사이. 게시일 ISO 날짜. 검색 계획의 ID 및 범위를 Ba
 Backend Reply optional search_result(status,items,limited,kind,synthetic), replaced_proposal_id.
 카드: notice_id, title, site_id, posted_at, source_url, excerpt. 기존 승인 API를 재사용한다.
 상세 [대화 탐색 문서](CHAT_CONVERSATIONAL_SEARCH.md). 신규 공개 검색 엔드포인트 없음.
+
+## 2026-11-27: 초기 학적 폼 및 C 최신 계약 보완 (B 개발)
+- GET /api/tools/haksapick/preferences: 기존 preference_version/confirmed_preferences에 academic_profile 추가. null은 초기 입력 미완료, 빈 객체(실제 반환은 필드 null 가능)는 명시적 건너뛰기. 학교는 현재 CNU 단일 수집 범위, 별도 계정 관리/학교 인증 없음.
+- POST /api/tools/haksapick/preferences/profile: JWT subject 소유자, 정확히 {preference_version,academic_profile}. 프로필 필드는 department(최대120), year(1~10 정수), enrollment_status(enrolled/on_leave/graduated/other), completed_credits(0~500 정수), previous_term_gpa(0~5), gpa_scale(0 초과~5). 모두 선택. 평점은 만점 이하. 실제 사용자 입력을 학적 기관에서 검증한 사실로 간주하지 않는다. null 또는 누락 필드는 미입력; 전체 교체이며 명시적 빈 객체 허용. 400 형식, 401 인증, 409 버전 충돌. 동일 최신 프로필 재저장은 버전 증가 없음. 기존 관심 조건 불변. LLM은 프로필 변경 권한 없음. 변경은 사용자 폼으로만 가능.
+- GET /me/recommendations/current: 기존 items/page/size/hasMore + totalCount(현재 설정·정책·원문 일치하는 표시 대상 전체, past 포함). 카드에 bucket/checkItems/deadline/originalBucket 추가. recommend/review/ineligible/past 표시, excluded/not_relevant/analysis_error 미표시. 마감 경과는 현재 KST 기준 past로 전환, 이전 분류가 확인될 때만 originalBucket. 날짜만 있고 오늘인 마감은 review. 알림은 기존 안전한 recommend만 유지. C Backend/Frontend 매핑 변경 필요.
+- 내부 Java RecommendationIntegrationService.currentById(owner,id)는 같은 현재 표시 계약/소유권, 첫 페이지 제한 없이 조회. noticeById(owner,id)는 현재 표시 또는 과거 실제 recommend 이력이 있는 사용자·활성 출처의 현재 원문/버전 조회. GET /me/recommendations/notices/{noticeId}는 후자에 대응, 404 미소유/삭제·비활성/불량 원문. 과거 버전 원문 스냅샷 복원 아님.
+- Production C main a210092: C가 PUT/DELETE /me/notices/{noticeId}/feedback 및 c_notice_feedback을 소유. B 중복 저장/API 없음. 사용자별·공지별 최신 평가 보존, 변경·취소 전 이력과 추천 품질 개선은 후속 범위. 공유 DB에 C 스키마 실제 적용 여부 별도 확인.

@@ -29,6 +29,7 @@ export function AcademicProfileForm({profile,disabled,save}:{profile:AcademicPro
         {numeric('completed_credits','취득 학점',0,500,1)}
         {numeric('previous_term_gpa','직전 학기 평점',0,5,0.01)}
         {numeric('gpa_scale','평점 만점',0.01,5,0.01)}
+        <small>평점 만점이 없으면 만점이 필요한 지원 조건은 확인 필요로 처리할 수 있어요.</small>
         <button className="hpc-btn" type="submit">기본 정보 저장</button>
         {profile===null?<button className="hpc-btn" type="button" onClick={()=>void submit({})}>나중에 입력</button>:
           <button className="hpc-btn" type="button" onClick={()=>{setDraft(profile);setEditing(false);}}>취소</button>}

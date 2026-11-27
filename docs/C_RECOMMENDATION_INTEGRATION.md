@@ -184,3 +184,11 @@ ORDER BY evaluated_at DESC, id DESC;
 
 ## 6. 인계 시 유의 (2026-11-27 19:48 KST)
 독립 B에서 C 내부 서비스 current/history 및 mock C receipt 경계를 실제 PostgreSQL rollback으로 검증했다. DB에 합성 결과·이력·queue/outbox가 남지 않았음을 확인했다. 실제 C NotificationService Bean 및 UI 연동은 미완료. 제한 JDBC 권한과 개발 owner 매핑 1개는 검증 완료, 운영 subject 매핑은 별도. 실제 관심 조건 v1 결과는 review 2/not_relevant 1이므로 current의 recommend 전용 정책상 빈 목록이 정상이다. review를 사용자에게 별도로 보여주는 UI 정책은 합의 필요하며, 이를 recommend나 알림으로 임의 승격하지 않는다. 이전 5절의 미검증 상태 중 독립 B 테스트 관련 항목은 이 절이 대체한다.
+
+## 7. 최종 통합 대상 변경 및 최신 계약 (2026-11-27)
+최종 대상은 [HaksaPick-Production main a210092](https://github.com/HaksaPick/HaksaPick-Production/tree/a210092ea88bc16fc1eddffbe442a1caf5b747bd). 기존 haksapick main 8253075는 과거 참조. Production의 INTEGRATION_C.md, RecommendationSource, NoticeFeedbackController/Service/Entity, NoticeResponse, noticeBuckets.ts, NoticesPage, PreferencesPage 및 schema.sql을 확인했다.
+- C는 기존 추천 Source 인터페이스/refresh/SSE 목록 재조회/피드백 저장을 구현했다. B 어댑터 등록 시 ExampleRecommendationSource 제거, C NoticeResponse에 bucket/checkItems/deadline/originalBucket 추가 및 withMyFeedback에서 보존, current 페이지의 totalCount 전달. C의 탭별 전체 개수·후속 페이지 로딩 정책은 별도 연결. 표시 대상 전체 totalCount는 past 포함이며 현재 받은 페이지의 항목 수와 다르다.
+- C의 피드백 소유권 확인은 현재 첫 100개 조회에 의존한다. 통합 시 B currentById(owner,id)로 교체. 알림 정보는 noticeById(owner,id)를 사용해 현재 목록에서 제외된 과거 추천의 활성 원문을 조회할 수 있다. 과거 notification version과 현재 source version 구분; 원문 삭제/비활성 시 정보 없음 처리. B는 C 알림 port 기존 방식 유지.
+- C 피드백 테이블 c_notice_feedback (owner_id, notice_id PK; notice_version, helpful/not_relevant, created_at, updated_at) 재사용. B에 중복 피드백 수신/저장 구현 없음. 품질 개선 및 평가 변경 이력 추가는 후속 개발. C DB 적용 및 실제 통합 검증 전.
+- B AcademicProfileForm + ChatGateway.saveProfile을 C 최초 진입에서 호스트 인증 컨텍스트로 연결하고 미입력 시 건너뛰기 가능. 기존 B ChatPanel은 설정 화면에서 편집 가능. B의 ChatExperience는 독립 개발용 첫 진입 폼이며 C의 화면 전체를 복사하지 않는다.
+- 공통 SecurityConfiguration의 넓은 internal/** notice:notify 규칙 앞에 A notices-changed 추천 실행 scope를 배치. C/B 단일 Spring, JWT subject 및 기존 C 응답 계약 유지. Production 저장소 직접 변경 없음. 신규 테스트 실행/CI 확인 전.

@@ -159,7 +159,7 @@ public class PreferenceService {
             List<Condition> values=json.convertValue(conditions,new TypeReference<List<Condition>>() {});
             AcademicProfile profile=node.isArray()?null:AcademicProfileValidation.parse(node.path("academic_profile"));
             return new Snapshot(state.stateVersion(),new Confirmed(List.copyOf(values)),profile);
-        } catch (JsonProcessingException | IllegalArgumentException e) { throw new IllegalStateException("stored_settings_invalid"); }
+        } catch (JsonProcessingException | IllegalArgumentException | ResponseStatusException e) { throw new IllegalStateException("stored_settings_invalid"); }
     }
     private String encodeSettings(List<Condition> conditions,AcademicProfile profile) {
         return profile==null?encode(conditions):encode(Map.of("conditions",conditions,"academic_profile",profile));

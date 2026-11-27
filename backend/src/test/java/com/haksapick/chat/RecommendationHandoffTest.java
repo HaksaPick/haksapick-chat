@@ -285,7 +285,7 @@ class RecommendationHandoffTest {
         var row=new NoticeRow(55,"board-a",title,body,"https://example.edu/55","2026-11-25",RecommendationHandoff.hash(title+"\n"+body));
         var authorized=source(row);
         doAnswer(call->{
-            CoreRequest request=call.getArgument(0);
+            RecommendationHandoff.CoreRequest request=call.getArgument(0);
             assertEquals(updated.academic_profile(),request.academic_profile());
             var batch=response(request,false);
             var item=(ObjectNode)batch.path("results").get(0);

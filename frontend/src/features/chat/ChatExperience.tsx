@@ -83,6 +83,7 @@ export function ChatExperience({ gateway, mode = 'preview', initialPage = 'notif
   const [profileLoaded,setProfileLoaded]=useState(!gateway.saveProfile);
   const [profileError,setProfileError]=useState(false);
   const [profileRetry,setProfileRetry]=useState(0);
+  const profileSaveAbort=useRef<AbortController|null>(null);
   useEffect(()=>{
     if(!gateway.saveProfile){setProfileLoaded(true);return;}
     const controller=new AbortController();
@@ -90,7 +91,7 @@ export function ChatExperience({ gateway, mode = 'preview', initialPage = 'notif
     gateway.getPreferences(controller.signal).then(value=>{
       if(!controller.signal.aborted){setInitialProfile(value);setProfileLoaded(true);}
     }).catch(()=>{if(!controller.signal.aborted)setProfileError(true);});
-    return ()=>controller.abort();
+    return ()=>{controller.abort();profileSaveAbort.current?.abort();};
   },[gateway,profileRetry]);
   const needsProfile=Boolean(gateway.saveProfile && initialProfile && initialProfile.academic_profile==null);
   const profileGate=Boolean(gateway.saveProfile && (!profileLoaded || needsProfile));
@@ -130,7 +131,12 @@ export function ChatExperience({ gateway, mode = 'preview', initialPage = 'notif
         {profileGate ? <section className="hp-base-preview" aria-label="초기 학적 정보 설정">
           {profileError ? <><p role="alert">기본 정보를 불러오지 못했어요.</p><button type="button" className="hp-base-action" onClick={()=>setProfileRetry(v=>v+1)}>다시 조회</button></> :
             needsProfile && initialProfile ? <AcademicProfileForm key={initialProfile.preference_version} profile={null} disabled={false}
-              save={async profile=>{setInitialProfile(await gateway.saveProfile!(initialProfile.preference_version,profile));}}/> : <p>기본 정보를 확인하는 중이에요.</p>}
+              save={async profile=>{
+                const controller=new AbortController();
+                profileSaveAbort.current=controller;
+                const saved=await gateway.saveProfile!(initialProfile.preference_version,profile,controller.signal);
+                if(!controller.signal.aborted)setInitialProfile(saved);
+              }}/> : <p>기본 정보를 확인하는 중이에요.</p>}
         </section> : <>
           {route.page !== 'chat' && <NoticePreview key={route.page} page={route.page} onNavigate={navigate} />}
           {route.chatVisited && <div hidden={route.page !== 'chat'}>
