@@ -83,3 +83,8 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 - 원문 직접 재확인: 3683 마감 '11/26(목) 12:00까지' 연도 없음, 3738 종료 '12. 2.(수) 18:00' 연도 없음, 3783 종료 '12. 18.(금)' 연도 없음. 기존 엄격한 날짜 계약상 3683 기대값 past→review로 정정(사용자 자격 및 마감 확인 필요). 이는 마감 판정 성공으로 보지 않음. 별도 명시 연도 과거 공지 검증 필요.
 - 공통 출력 한도 1024→3072, 예산 reserve/settle/사전 검사 동일한 한도 적용, 대화 및 개인 판단 한도 불변. LangChain bind_tools raw 호출 후 자체 schema/source 검증으로 교체하여 eager parser traceback 방지. 프롬프트에 부분 날짜·짧은 원문 근거 사례 추가, 기존 날짜/근거 가드 유지. 고정 오류코드 로깅 추가. 새 코드 로컬 검증 전. 
 - 명시 B_RETRY_FAILED_RECOMMENDATION_PILOT=1 에서만 기존 3건/이력 run 정확히 일치하는 상태에서 한 차례 재평가 허용. 최신 결과 갱신 + 새 이력 3건, 이전 이력 유지. 다른 데이터/설정/worker/알림 변경 없음. 재실행 6회/$1 제한 동일. 실패 시 무조건 반복 금지.
+
+### 2차 pilot 부분 성공 (2026-11-27 19:30 KST)
+- a017550: 공통 분석 2/3, 개인 판단 1/3, 호출 5회(추정 $0.041094, 보수 내부 $0.060288). 3738 review(관련 high, 자격/마감 unknown, 포함 matched 제외 not_matched), 3683 conditions dict_type, 3783 deadline_text_not_in_evidence. DB current 3개 및 이력 6개 확인(run 0f599b28-4d24-4bf6-b2a1-60867b643c64 및 기존 run). 실제 결제 미확인.
+- provider conditions 배열이 명시 ID와 완전한 항목을 가진 경우에만 map 변환하고 기존 schema, 중복/누락/범위/근거 검증 유지. raw tool binding으로 eager parser 방지. 배열 형태였는지는 원본 미기록으로 미확정. 공통 분석의 모든 원문 인용이 정확하고 raw_text만 근거와 불일치할 경우 해당 마감의 날짜/시각/문구를 폐기하고 unknown으로 보수적 하향, 인용 근거와 나머지 검증 유지. 원문에 없는 인용은 여전히 실패. 성공/실패 사례 회귀 추가.
+- B_RETRY_PARTIAL_RECOMMENDATION_PILOT=1에서만 두 번째 run/현재 3행 및 history 6행 검증 후 3683,3783만 재평가. 3738 성공 current 그대로 유지, 기존 이력 보존, 신규 2행 기대. worker/알림 비활성, 캐시 사용 가능. 로컬 상한 6회/$1 유지, 실제 대상 2건 최대 4회. 신규 코드 실행 전.

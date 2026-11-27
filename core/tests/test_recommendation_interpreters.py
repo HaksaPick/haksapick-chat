@@ -64,16 +64,15 @@ def provider(request, monkeypatch):
     class FakeLC:
         def __init__(self, **kwargs):
             state.kwargs = kwargs
-        def with_structured_output(self, schema, **kwargs):
-            assert schema is RecommendationWireJudgment and kwargs == {"include_raw": True}
+        def bind_tools(self, schemas, **kwargs):
+            assert schemas == [RecommendationWireJudgment] and kwargs == {"tool_choice": TOOL_NAME}
             return self
         def invoke(self, messages):
             state.messages = messages
             output = response()
-            return {"raw": NS(tool_calls=[{"name": state.name, "args": output}] * state.count,
-                              invalid_tool_calls=[], response_metadata={"stop_reason": state.stop},
-                              usage_metadata={"input_tokens": 100, "output_tokens": 50}),
-                    "parsed": None}
+            return NS(tool_calls=[{"name": state.name, "args": output}] * state.count,
+                      invalid_tool_calls=[], response_metadata={"stop_reason": state.stop},
+                      usage_metadata={"input_tokens": 100, "output_tokens": 50})
     class FakeSDK:
         def __init__(self, **kwargs):
             state.kwargs = kwargs
@@ -282,3 +281,28 @@ def test_met_requires_all_requirement_references(provider):
     req = req.model_copy(update={"analysis": analyze_notice(req.notice, FixedCommonAnalysis(interp))})
     with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
         adapter.interpret(req)
+
+
+def test_equivalent_condition_array_is_validated(provider):
+    adapter, state, _ = provider
+    state.output["conditions"] = [{"condition_id": cid, **value}
+                                  for cid, value in state.output["conditions"].items()]
+    assert adapter.interpret(inputs()).conditions[0].condition_id == "i"
+
+
+@pytest.mark.parametrize("mode", ["duplicate", "missing", "wrong", "bad_evidence"])
+def test_condition_array_rejects_invalid_identity_or_evidence(provider, mode):
+    adapter, state, _ = provider
+    item = {"condition_id": "i", **state.output["conditions"]["i"]}
+    entries = [item]
+    if mode == "duplicate":
+        entries.append(dict(item))
+    elif mode == "missing":
+        item.pop("condition_id")
+    elif mode == "wrong":
+        item["condition_id"] = "other"
+    else:
+        item["evidence"] = [{"field": "title", "quote": "원문에 없는 근거"}]
+    state.output["conditions"] = entries
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())

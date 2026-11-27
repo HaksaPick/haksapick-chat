@@ -131,6 +131,24 @@ def build_context(request):
     }, ensure_ascii=False, separators=(",", ":"))
 
 
+def normalize_condition_transport(value):
+    """Accept an equivalent explicitly identified array, never infer IDs by position."""
+    entries = value.get("conditions")
+    if not isinstance(entries, list):
+        return value, False
+    if not entries or len(entries) > 100:
+        raise RecommendationError("condition_coverage_mismatch")
+    mapped = {}
+    for item in entries:
+        if not isinstance(item, dict):
+            raise RecommendationError("condition_coverage_mismatch")
+        cid = item.get("condition_id")
+        if not isinstance(cid, str) or not cid.strip() or cid in mapped:
+            raise RecommendationError("condition_coverage_mismatch")
+        mapped[cid] = {k: v for k, v in item.items() if k != "condition_id"}
+    return {**value, "conditions": mapped}, True
+
+
 def to_domain_judgment(request, wire):
     """Bind keyed provider judgments to the established internal contract.
 
@@ -219,10 +237,8 @@ class LangChainClaudeRecommendationInterpreter:
             model = ChatAnthropic(model=self.model_id, temperature=0,
                                   max_tokens=MAX_RECOMMENDATION_OUTPUT_TOKENS,
                                   timeout=30, max_retries=0)
-            response = model.with_structured_output(
-                RecommendationWireJudgment, include_raw=True).invoke(
+            raw = model.bind_tools([RecommendationWireJudgment], tool_choice=TOOL_NAME).invoke(
                     [("system", PROMPT), ("human", DATA_PREFIX + context)])
-        raw = response.get("raw")
         usage = getattr(raw, "usage_metadata", None) or {}
         metadata = getattr(raw, "response_metadata", None) or {}
         value, issue = _parse(metadata.get("stop_reason"), getattr(raw, "tool_calls", None) or [],
@@ -263,8 +279,11 @@ class LangChainClaudeRecommendationInterpreter:
             record(trace, "recommendation_parse", "error", reason=issue, **meta)
             raise RecommendationError("invalid_recommendation_output")
         try:
+            value, normalized = normalize_condition_transport(value)
             wire = RecommendationWireJudgment.model_validate(value)
             result, adjustments = to_domain_judgment(request, wire)
+            if normalized:
+                adjustments.append("condition_array_to_keyed_object")
         except ValidationError as exc:
             record(trace, "recommendation_parse", "error", reason="schema_validation_failed",
                    schema_errors=safe_schema_errors(exc), **meta)

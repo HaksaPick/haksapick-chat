@@ -300,3 +300,20 @@ def test_application_with_unstated_eligibility_and_unknown_deadline(provider, ra
     assert result_value.eligibility_kind == "unknown" and not result_value.requirements
     assert result_value.deadline.kind == "unknown" and result_value.deadline.date is None
     assert result_value.deadline.raw_text == raw_text
+
+
+def test_unsupported_deadline_phrase_downgrades_only_deadline(provider):
+    adapter, state, _ = provider
+    state.output["deadline"]["raw_text"] = "2026-11-30"
+    deadline = analyze_notice(notice(), adapter).interpretation.deadline
+    assert deadline.kind == "unknown"
+    assert deadline.date is None and deadline.local_time is None and deadline.raw_text is None
+    assert deadline.evidence[0].quote == "신청 마감 2026년 11월 30일"
+
+
+def test_deadline_downgrade_never_hides_fabricated_quote(provider):
+    adapter, state, _ = provider
+    state.output["deadline"]["raw_text"] = "2026-11-30"
+    state.output["deadline"]["evidence"] = [{"field": "content", "quote": "없는 마감 근거"}]
+    with pytest.raises(NoticeAnalysisError, match="evidence_not_in_source"):
+        analyze_notice(notice(), adapter)

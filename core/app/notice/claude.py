@@ -9,7 +9,8 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from app.llm.budget import LocalBudget, MAX_NOTICE_OUTPUT_TOKENS, PINNED_MODEL
-from app.schemas.notice import NoticeInput, NoticeInterpretation
+from app.schemas.notice import Deadline, NoticeInput, NoticeInterpretation
+from app.notice.analysis import NoticeAnalysisError, validate_interpretation
 from app.telemetry import record
 
 
@@ -211,6 +212,19 @@ class LangChainClaudeNoticeInterpreter:
             record(trace, "notice_provider_parse", "error", reason="schema_validation_failed", **meta)
             raise ValueError("invalid_notice_output") from None
         record(trace, "notice_provider_parse", "ok", **meta)
+        # All source quotes must match first. If only the redundant raw deadline
+        # phrase is unsupported, discard the claimed date/time, not the valid facts.
+        # A downgrade cannot make an uncertain deadline eligible for recommendation.
+        try:
+            validate_interpretation(notice, result)
+        except NoticeAnalysisError as exc:
+            if str(exc) == "deadline_text_not_in_evidence":
+                result = result.model_copy(update={"deadline": Deadline(
+                    kind="unknown", evidence=result.deadline.evidence)})
+                validate_interpretation(notice, result)
+                record(trace, "notice_analysis_adjustment", "ok",
+                       reason="unsupported_deadline_phrase_downgraded", **meta)
+            # Other errors are rejected by analyze_notice, the strict boundary.
         return result
 
 

@@ -39,8 +39,10 @@ class SupabaseRecommendationPilotTest {
         assertTrue(Boolean.TRUE.equals(db.queryForObject("SELECT NOT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname=current_user",Boolean.class)));
         assertTrue(env.getRequiredProperty("haksapick.core.recommend-url").matches("http://127\\.0\\.0\\.1:[0-9]+/internal/haksapick/recommend"));
         boolean retry="1".equals(System.getenv("B_RETRY_FAILED_RECOMMENDATION_PILOT"));
-        long oldHistory=retry?3L:0L;
-        assertEquals(retry?3L:0L,count("b_recommendation_result"));
+        boolean partial="1".equals(System.getenv("B_RETRY_PARTIAL_RECOMMENDATION_PILOT"));
+        assertFalse(retry && partial);
+        long oldHistory=partial?6L:retry?3L:0L;
+        assertEquals(retry||partial?3L:0L,count("b_recommendation_result"));
         assertEquals(oldHistory,count("b_recommendation_history"));
         if(retry) {
             assertEquals(3L,db.queryForObject("""
@@ -52,6 +54,19 @@ class SupabaseRecommendationPilotTest {
                 SELECT count(*) FROM public.b_recommendation_history WHERE owner_id=? AND preference_version=1
                     AND run_id='2090f272-71aa-4eae-a467-5bcd4eb89d58' AND bucket='analysis_error'
                     AND notice_id IN ('3738','3683','3783')
+                """,Long.class,OWNER));
+        }
+        if(partial) {
+            assertEquals(3L,db.queryForObject("""
+                SELECT count(*) FROM public.b_recommendation_result WHERE owner_id=? AND preference_version=1 AND origin='core'
+                  AND ((notice_id='3738' AND bucket='review')
+                    OR (notice_id='3683' AND bucket='analysis_error' AND reason_codes='recommendation_failed')
+                    OR (notice_id='3783' AND bucket='analysis_error' AND reason_codes='analysis_failed'))
+                """,Long.class,OWNER));
+            assertEquals(3L,db.queryForObject("""
+                SELECT count(*) FROM public.b_recommendation_history WHERE owner_id=? AND preference_version=1
+                    AND run_id='0f599b28-4d24-4bf6-b2a1-60867b643c64'
+                    AND ((notice_id='3738' AND bucket='review') OR (notice_id IN ('3683','3783') AND bucket='analysis_error'))
                 """,Long.class,OWNER));
         }
         assertEquals(0L,count("b_recommendation_job"));
@@ -74,22 +89,28 @@ class SupabaseRecommendationPilotTest {
             rows.add(row);
         }
         var source=new AuthorizedNotices(rows.stream().map(NoticeRow::site_id).distinct().toList(),rows);
-        var run=execution.execute(OWNER,source);
+        var before=results.readCurrent(OWNER,source);
+        List<NoticeRow> target=partial?rows.stream().filter(r->!r.id().equals("3738")).toList():rows;
+        var run=execution.execute(OWNER,new AuthorizedNotices(target.stream().map(NoticeRow::site_id).distinct().toList(),target));
+        int evaluated=target.size();
         System.out.println("PILOT execution="+run.status()+" succeeded="+run.succeeded()+" failed="+run.failed());
         var saved=results.readCurrent(OWNER,source);
         var history=results.readHistory(OWNER,0,10);
         assertEquals(3,saved.size());
-        assertEquals(3+oldHistory,history.size());
+        assertEquals(evaluated+oldHistory,history.size());
+        if(partial) assertEquals(before.stream().filter(i->i.id().equals("3738")).findFirst().orElseThrow(),
+                saved.stream().filter(i->i.id().equals("3738")).findFirst().orElseThrow());
         assertEquals(3L,count("b_recommendation_result"));
-        assertEquals(3L+oldHistory,count("b_recommendation_history"));
+        assertEquals(evaluated+oldHistory,count("b_recommendation_history"));
         assertEquals(0L,count("b_recommendation_outbox"));
         assertEquals(0L,count("b_recommendation_job"));
         assertEquals(snapshot,preferences.read(OWNER));
         assertTrue(results.readCurrent("unmapped-"+UUID.randomUUID(),source).isEmpty());
         Map<String,String> expected=Map.of("3738","review","3683","review","3783","not_relevant");
         Map<String,String> actual=new TreeMap<>();
+        if(partial) actual.put("3738",saved.stream().filter(i->i.id().equals("3738")).findFirst().orElseThrow().bucket());
         if(retry) assertEquals(3,history.stream().filter(i->i.run_id().equals("2090f272-71aa-4eae-a467-5bcd4eb89d58") && i.bucket().equals("analysis_error")).count());
-        assertEquals(3,history.stream().filter(i->i.run_id().equals(run.runId())).count());
+        assertEquals(evaluated,history.stream().filter(i->i.run_id().equals(run.runId())).count());
         for(var item:history) {
             if(!item.run_id().equals(run.runId())) continue;
             assertEquals(1L,item.preference_version());
