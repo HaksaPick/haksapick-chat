@@ -12,7 +12,7 @@ from app.notice.recommendation_claude import (
     LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter,
     TOOL_NAME, DATA_PREFIX, PROMPT,
 )
-from app.schemas.recommendation import RecommendationJudgment, RecommendationWireJudgment
+from app.schemas.recommendation import RecommendationJudgment, RecommendationWireJudgment, RecommendationProviderJudgment
 from test_recommendation_policy import inputs, judgment, NOW
 
 
@@ -65,7 +65,7 @@ def provider(request, monkeypatch):
         def __init__(self, **kwargs):
             state.kwargs = kwargs
         def bind_tools(self, schemas, **kwargs):
-            assert schemas == [RecommendationWireJudgment] and kwargs == {"tool_choice": TOOL_NAME}
+            assert schemas == [RecommendationProviderJudgment] and kwargs == {"tool_choice": TOOL_NAME}
             return self
         def invoke(self, messages):
             state.messages = messages
@@ -84,7 +84,7 @@ def provider(request, monkeypatch):
         def create(self, **kwargs):
             state.kwargs.update(kwargs)
             state.messages = [("system", kwargs["system"]), ("human", kwargs["messages"][0]["content"])]
-            assert kwargs["tools"][0]["input_schema"] == RecommendationWireJudgment.model_json_schema()
+            assert kwargs["tools"][0]["input_schema"] == RecommendationProviderJudgment.model_json_schema()
             assert kwargs["tool_choice"]["disable_parallel_tool_use"] is True
             output = response()
             return NS(content=[NS(type="tool_use", name=state.name, input=output)] * state.count,
@@ -304,5 +304,29 @@ def test_condition_array_rejects_invalid_identity_or_evidence(provider, mode):
     else:
         item["evidence"] = [{"field": "title", "quote": "원문에 없는 근거"}]
     state.output["conditions"] = entries
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_provider_schema_declares_fixed_condition_array():
+    schema = RecommendationProviderJudgment.model_json_schema()
+    assert schema["properties"]["conditions"]["type"] == "array"
+    assert "condition_id" in schema["$defs"]["ProviderCondition"]["required"]
+
+
+@pytest.mark.parametrize("shape", ["object", "array"])
+def test_json_encoded_conditions_are_losslessly_decoded(provider, shape):
+    adapter, state, _ = provider
+    entries = state.output["conditions"]
+    if shape == "array":
+        entries = [{"condition_id": cid, **item} for cid, item in entries.items()]
+    state.output["conditions"] = json.dumps(entries)
+    assert adapter.interpret(inputs()).conditions[0].condition_id == "i"
+
+
+@pytest.mark.parametrize("invalid", ['{"i":{},"i":{}}', 'null', '"[]"', 'not json', '[]'])
+def test_invalid_encoded_conditions_fail_closed(provider, invalid):
+    adapter, state, _ = provider
+    state.output["conditions"] = invalid
     with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
         adapter.interpret(inputs())

@@ -112,6 +112,15 @@ class RecommendationWireJudgment(NoticeModel):
     condition_conflict: bool = Field(strict=True)
 
 
+class ProviderCondition(WireCondition):
+    condition_id: str = Field(min_length=1, max_length=128)
+
+
+class RecommendationProviderJudgment(RecommendationWireJudgment):
+    """Fixed provider tool schema; internal keyed/domain contracts are unchanged."""
+    conditions: tuple[ProviderCondition, ...] = Field(max_length=100)
+
+
 class RecommendationResult(NoticeModel):
     notice_id: str
     notice_version: str

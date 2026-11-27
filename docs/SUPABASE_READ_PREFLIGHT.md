@@ -88,3 +88,7 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 - a017550: 공통 분석 2/3, 개인 판단 1/3, 호출 5회(추정 $0.041094, 보수 내부 $0.060288). 3738 review(관련 high, 자격/마감 unknown, 포함 matched 제외 not_matched), 3683 conditions dict_type, 3783 deadline_text_not_in_evidence. DB current 3개 및 이력 6개 확인(run 0f599b28-4d24-4bf6-b2a1-60867b643c64 및 기존 run). 실제 결제 미확인.
 - provider conditions 배열이 명시 ID와 완전한 항목을 가진 경우에만 map 변환하고 기존 schema, 중복/누락/범위/근거 검증 유지. raw tool binding으로 eager parser 방지. 배열 형태였는지는 원본 미기록으로 미확정. 공통 분석의 모든 원문 인용이 정확하고 raw_text만 근거와 불일치할 경우 해당 마감의 날짜/시각/문구를 폐기하고 unknown으로 보수적 하향, 인용 근거와 나머지 검증 유지. 원문에 없는 인용은 여전히 실패. 성공/실패 사례 회귀 추가.
 - B_RETRY_PARTIAL_RECOMMENDATION_PILOT=1에서만 두 번째 run/현재 3행 및 history 6행 검증 후 3683,3783만 재평가. 3738 성공 current 그대로 유지, 기존 이력 보존, 신규 2행 기대. worker/알림 비활성, 캐시 사용 가능. 로컬 상한 6회/$1 유지, 실제 대상 2건 최대 4회. 신규 코드 실행 전.
+
+### 3차 pilot 부분 성공 (2026-11-27 19:33 KST)
+- f32b742: 공통 분석 캐시 3683 재사용, 3783 마감 문구만 unknown 하향 성공. 3783 not_relevant 및 3738 기존 review 유지, 3683 conditions dict_type 재발. 3회 호출 추정 $0.023846, 보수 내부 $0.035257. DB current 3개/history 8개 확인(run f09f9e7c-ed54-4d09-976b-04ca270b7a1c). 정확한 조건 원본 타입 미확인.
+- Provider tool schema를 명시 condition_id가 있는 고정 객체 배열로 변경(동적 키 제거). 기존 내부 map/domain 계약 및 evidence/coverage 검증 유지. 단일 제한 JSON 문자열 역직렬화 지원, 중복 키/유효하지 않은 JSON/누락/추가/위조 근거 거부. 조건 타입만 로그로 추가. 실제 형태와 성공 여부는 재실행 전 미확정. B_RETRY_LAST_RECOMMENDATION_PILOT=1은 history 8개 및 이전 두 성공 유지 확인 후 3683만 재평가. 최대 2회, 공통 분석 캐시 유효하면 1회. 원문/성공 결과/이력 보존. 신규 코드 로컬 테스트 미실행.

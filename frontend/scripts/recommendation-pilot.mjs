@@ -15,7 +15,7 @@ for(const key of Object.keys(base))if(/^(ANTHROPIC_|LANGSMITH_|LANGCHAIN_)/.test
 base.LANGSMITH_TRACING='false';base.LANGCHAIN_TRACING_V2='false';
 const pyenv={...base};for(const k of ['B_JDBC_URL','B_DB_USER','B_DB_PASSWORD','PGPASSWORD'])delete pyenv[k];
 Object.assign(pyenv,{ANTHROPIC_API_KEY:process.env.ANTHROPIC_API_KEY,ANTHROPIC_BASE_URL:'https://api.anthropic.com',
-  HAKSAPICK_CLAUDE_MODEL:'claude-haiku-4-5-20251001',HAKSAPICK_LOCAL_MAX_CALLS:'6',HAKSAPICK_LOCAL_BUDGET_USD:'1',
+  HAKSAPICK_CLAUDE_MODEL:'claude-haiku-4-5-20251001',HAKSAPICK_LOCAL_MAX_CALLS:process.env.B_RETRY_LAST_RECOMMENDATION_PILOT==='1'?'2':'6',HAKSAPICK_LOCAL_BUDGET_USD:'1',
   HAKSAPICK_ENABLE_DEV_CLAUDE:'1',HAKSAPICK_ENABLE_DEV_RECOMMENDATION:'1',HAKSAPICK_RECOMMENDATION_ENABLED:'0',
   HAKSAPICK_CORE_INTERNAL_TOKEN:token});
 const python=spawnSync('poetry',['env','info','--executable'],{cwd:core,env:pyenv,encoding:'utf8',timeout:15000});
@@ -32,7 +32,7 @@ try{
     await sleep(250);
   }
   if(!ready)throw Error('Core readiness failed');
-  console.log('PAID PILOT: three reviewed public notices, max six Claude attempts, internal budget USD 1, persist dev owner only.');
+  console.log('PAID PILOT: '+(process.env.B_RETRY_LAST_RECOMMENDATION_PILOT==='1'?'one failed notice, max two Claude attempts':'reviewed public notices, max six Claude attempts')+', internal budget USD 1, persist dev owner only.');
   const args=['--no-daemon','test','--tests','com.haksapick.chat.SupabaseRecommendationPilotTest','--rerun-tasks','--console=plain'];
   const test=spawnSync(process.platform==='win32'?'cmd.exe':'./gradlew',process.platform==='win32'?['/d','/c','gradlew.bat '+args.join(' ')]:args,{cwd:backend,env:{...base,HAKSAPICK_CORE_INTERNAL_TOKEN:token,B_CORE_RECOMMEND_URL:'http://127.0.0.1:'+port+'/internal/haksapick/recommend',B_RECOMMENDATION_WORKER_ENABLED:'false'},stdio:'inherit',timeout:360000});
   try{
