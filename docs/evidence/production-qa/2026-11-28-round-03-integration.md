@@ -16,7 +16,7 @@
 | [#3](https://github.com/HaksaPick/HaksaPick-Production/pull/3) | 테스트 소유자 전용 실제 추천 Worker 모드, 복구 작업 제외 및 5건 제한 | 실제 브라우저 통합에 사용 |
 | [#4](https://github.com/HaksaPick/HaksaPick-Production/pull/4) | 충남대 학적 맥락·지역 재학 자격, 후보/표시/발송 중복 처리, 마감 시각 불확실성 하향, localhost 안내 통일 | CI 통과; 실제 공지 6건→2그룹 SQL 검증 |
 | [#5](https://github.com/HaksaPick/HaksaPick-Production/pull/5) | #4의 n.*가 B 제한 계정 미허용 컬럼을 조회. 명시 컬럼 SELECT 및 제한 역할 PostgreSQL 회귀 추가 | CI 통과; 실제 정상 추천 및 알림 검증 |
-| [#6](https://github.com/HaksaPick/HaksaPick-Production/pull/6) | 공통 분석의 근거 ID 카탈로그 및 단일 근거 배열 정규화, 분석 캐시 v4 | FIXED-PENDING: PR과 회귀 테스트 작성, 실제 Claude 재검증 전 |
+| [#6](https://github.com/HaksaPick/HaksaPick-Production/pull/6) | 공통 분석의 근거 ID 카탈로그 및 단일 근거 배열 정규화, 분석 캐시 v4 | FIXED-PENDING: [Integration checks 통과](https://github.com/HaksaPick/HaksaPick-Production/actions/runs/46041880575), 실제 Claude 재검증 전 |
 
 #4에서 관리자 읽기 전용 SQL 검증이 실제 애플리케이션 역할의 컬럼 권한 차이를 놓쳤다. #5에서 권한 확대 없이 조회 범위를 수정하고 실제 제한 역할 회귀를 CI에 추가했다.
 
@@ -81,7 +81,7 @@ notice_analysis_validation error evidence_not_in_source
 
 ## 화면 증거 인덱스
 
-사용자 제공 원본 캡처에 대응하는 별도 증거 묶음 이름. 이미지 파일의 저장소 반영은 별도 확인한다.
+사용자 제공 캡처 9장으로 별도 ZIP을 생성했다. 알림 화면 2장의 내부 공지 버전 해시만 가렸다. 경로: docs/evidence/production-qa/screenshots/2026-11-28-round-03/. 현재 PR에는 문서와 인덱스만 반영되었고 PNG 바이너리는 별도 ZIP으로 전달한다.
 
 | 파일 | 내용 |
 |---|---|

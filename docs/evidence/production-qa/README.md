@@ -18,7 +18,6 @@ B 개발 저장소에서 관리하는 A/B/C 통합 출시 전 QA 이력입니다
 | 2026-11-27 | [Round 02: 회귀 QA 1차 결과](2026-11-27-round-02-part-01.md) | R01~16 PASS 9 / PARTIAL 7 |
 | 2026-11-27 | [Round 02: 회귀 QA 2차 결과](2026-11-27-round-02-part-02.md) | 전체 PASS 14 / PARTIAL 9 / 판정 대기 1, 추가 개선 및 운영 검증 필요 |
 | 2026-11-28 | [Round 02 후속 수정 및 통합 준비](2026-11-28-round-02-followup.md) | 코드 반영, 수동 재검증 생략 |
-
 | 2026-11-28 | [Round 03: 실제 공유 DB·Claude 통합 QA](2026-11-28-round-03-integration.md) | 기본 추천/알림 PASS, 공통 분석 3/5 성공, 후속 #6 FIXED-PENDING |
 
 [Round 01 화면 증거](screenshots/2026-11-27/README.md) — PNG 55장 등록 확인.
