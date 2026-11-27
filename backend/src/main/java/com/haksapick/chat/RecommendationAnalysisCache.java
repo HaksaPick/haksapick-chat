@@ -27,13 +27,13 @@ class RecommendationAnalysisCache {
                             || !row.id().equals(value.path("analysis").path("notice_id").asText())) return;
                     entries.add(value);
                     if (bytes(new CoreRequest(request.preference_version(), request.confirmed_preferences(),
-                            request.selected_site_ids(), request.notices(), List.copyOf(entries))) > 120 * 1024)
+                            request.selected_site_ids(), request.notices(), List.copyOf(entries),request.academic_profile())) > 120 * 1024)
                         entries.remove(entries.size()-1);
                 } catch (JsonProcessingException ignored) { /* corrupt cache is a miss */ }
             });
         }
         return new CoreRequest(request.preference_version(), request.confirmed_preferences(),
-                request.selected_site_ids(), request.notices(), List.copyOf(entries));
+                request.selected_site_ids(), request.notices(), List.copyOf(entries),request.academic_profile());
     }
     private int bytes(Object value) {
         try { return json.writeValueAsBytes(value).length; }

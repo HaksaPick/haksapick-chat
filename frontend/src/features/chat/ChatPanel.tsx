@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowRight, Check, CheckCircle2, CircleHelp, Info, LoaderCircle, MessageSquareText, Pencil, RotateCcw, Send, ShieldCheck, Sparkles, X } from './icons.tsx';
+import { AcademicProfileForm } from './AcademicProfileForm.tsx';
 import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot, SearchResult } from './chatApi.ts';
 import { CobaltSprite, ComposerLight } from './ChatMotion.tsx';
 import { attachBoundaryWheel } from './scrollBoundary.ts';
@@ -153,7 +154,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
   }
   async function submit(message: string, explicitNoticeIds?: string[]) {
     const clean = message.trim();
-    if (!clean || busy || !snapshot || clean.length > 2000) return;
+    if (!clean || busy || !snapshot || (gateway.saveProfile && snapshot.academic_profile==null) || clean.length > 2000) return;
     const history: ChatTurn[] = entries.map(entry => {
       const sources=entry.answer?.search_result?.items.map(item=>`[공지 ID ${item.notice_id}] ${item.title}`).join('\n') ?? '';
       return {role:entry.role, content:(entry.text+(sources?'\n'+sources:'')).slice(0,2000)};
@@ -240,7 +241,8 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
       event.preventDefault(); void submit(draft);
     }
   }
-  const available = Boolean(snapshot) && !busy && !loading;
+  const profileRequired=Boolean(gateway.saveProfile && snapshot && snapshot.academic_profile==null);
+  const available = Boolean(snapshot) && !busy && !loading && !profileRequired;
   const pendingReview = snapshot && [...entries].reverse().find(entry => entry.proposalStatus==='pending'
     && entry.answer?.base_preference_version===snapshot.preference_version);
   const lastReply = [...entries].reverse().find(entry => entry.role==='assistant');
@@ -315,7 +317,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
             <form className="hpc-composer" onSubmit={onSubmit} aria-busy={waitingForReply}>
               <label className="hpc-sr-only" htmlFor="hpc-message-input">채팅 메시지</label>
               <textarea id="hpc-message-input" ref={textarea} value={draft} rows={2} maxLength={2000}
-                disabled={!snapshot || loading || busy} onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown}
+                disabled={!snapshot || loading || busy || profileRequired} onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown}
                 placeholder={loading ? '조건을 확인하는 중입니다…' : !snapshot ? '연결을 확인해 주세요' : '관심 조건 설정 또는 공지 조회 요청을 입력하세요…'}/>
               <button type="submit" aria-label="메시지 전송" title="메시지 전송" disabled={!available || !draft.trim()}><Send size={18} aria-hidden="true"/></button>
             </form>
@@ -327,6 +329,15 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
           </div>
         </div>
         <aside className="hpc-aside" aria-label="확정 관심 조건">
+          {snapshot && gateway.saveProfile && <AcademicProfileForm key={snapshot.preference_version} profile={snapshot.academic_profile??null}
+            disabled={busy || loading} save={async profile=>{
+              const controller=new AbortController();
+              requestAbort.current=controller;
+              setBusy(true);
+              try { const saved=await gateway.saveProfile!(snapshot.preference_version,profile,controller.signal);
+                if(!controller.signal.aborted) setSnapshot(saved);
+              } finally { if(!controller.signal.aborted) setBusy(false); }
+            }}/>}
           <div className="hpc-side-card">
             <div className="hpc-side-head">
               <span className="hpc-side-icon"><CheckCircle2 size={18} aria-hidden="true"/></span>

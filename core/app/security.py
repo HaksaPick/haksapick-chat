@@ -23,7 +23,7 @@ class ContextLimit(ValueError):
 
 def serialize_context(request) -> str:
     # Never silently truncate confirmed exclusions or other authoritative state.
-    context = json.dumps(request.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
+    context = json.dumps(request.model_dump(mode="json", exclude={"academic_profile"} if getattr(request,"academic_profile",None) is None else None), ensure_ascii=False, separators=(",", ":"))
     if len(context.encode("utf-8")) > MAX_CONTEXT_BYTES:
         raise ContextLimit("context_limit")
     return context

@@ -39,7 +39,7 @@ public class PreferenceService {
     public Snapshot read(String owner) {
         if (owner == null || owner.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return preferences.findById(owner)
-                .map(p -> new Snapshot(p.stateVersion(), new Confirmed(decodeConditions(p.conditionsJson()))))
+                .map(this::decodeSnapshot)
                 .orElseGet(() -> new Snapshot(0, new Confirmed(List.of())));
     }
 
@@ -118,13 +118,13 @@ public class PreferenceService {
         if (state == null) {
             state = new PreferenceState(owner, 1, encode(updated));
         } else {
-            state.apply(before.preference_version() + 1, encode(updated));
+            state.apply(before.preference_version() + 1, encodeSettings(updated,before.academic_profile()));
         }
         preferences.saveAndFlush(state);
         proposal.apply();
         proposals.saveAndFlush(proposal);
         if (recommendationJobs != null) recommendationJobs.enqueue(owner);
-        return new Snapshot(before.preference_version() + 1, new Confirmed(List.copyOf(updated)));
+        return new Snapshot(before.preference_version() + 1, new Confirmed(List.copyOf(updated)),before.academic_profile());
     }
 
     @Transactional
@@ -150,9 +150,35 @@ public class PreferenceService {
         try { return json.writeValueAsString(data); }
         catch (JsonProcessingException e) { throw new IllegalStateException("serialization_failed"); }
     }
-    private List<Condition> decodeConditions(String content) {
-        try { return json.readValue(content, new TypeReference<List<Condition>>() {}); }
-        catch (JsonProcessingException e) { throw new IllegalStateException("stored_conditions_invalid"); }
+    /** Legacy array rows stay readable. Profile and conditions share one version/transaction. */
+    private Snapshot decodeSnapshot(PreferenceState state) {
+        try {
+            var node=json.readTree(state.conditionsJson());
+            var conditions=node.isArray()?node:node.path("conditions");
+            if (!conditions.isArray()) throw new IllegalStateException("stored_conditions_invalid");
+            List<Condition> values=json.convertValue(conditions,new TypeReference<List<Condition>>() {});
+            AcademicProfile profile=node.isArray()?null:AcademicProfileValidation.parse(node.path("academic_profile"));
+            return new Snapshot(state.stateVersion(),new Confirmed(List.copyOf(values)),profile);
+        } catch (JsonProcessingException | IllegalArgumentException e) { throw new IllegalStateException("stored_settings_invalid"); }
+    }
+    private String encodeSettings(List<Condition> conditions,AcademicProfile profile) {
+        return profile==null?encode(conditions):encode(Map.of("conditions",conditions,"academic_profile",profile));
+    }
+    /** Explicit user form save, never a model operation. All fields optional, empty profile means skipped. */
+    @Transactional
+    public Snapshot saveProfile(String owner,long baseVersion,AcademicProfile profile) {
+        RecommendationResultStore.requireOwner(owner);
+        if (profile==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"profile_required");
+        var before=read(owner);
+        if (before.preference_version()!=baseVersion) throw conflict();
+        if (profile.equals(before.academic_profile())) return before;
+        var state=preferences.findById(owner).orElse(null);
+        String value=encodeSettings(before.confirmed_preferences().conditions(),profile);
+        if(state==null) state=new PreferenceState(owner,1,value);
+        else state.apply(baseVersion+1,value);
+        preferences.saveAndFlush(state);
+        if(recommendationJobs!=null) recommendationJobs.enqueue(owner);
+        return new Snapshot(baseVersion+1,before.confirmed_preferences(),profile);
     }
     private List<Operation> decodeOperations(String content) {
         try { return json.readValue(content, new TypeReference<List<Operation>>() {}); }

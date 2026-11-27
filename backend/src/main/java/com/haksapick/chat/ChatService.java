@@ -79,7 +79,7 @@ public class ChatService {
         log.info("[Backend] trace_id={} stage=core_request status=start", traceId);
         CoreReply result = core.interpret(new CoreRequest(
                 message.message(), before.preference_version(), before.confirmed_preferences(),
-                history, pending, question, traceId, noticeSearch!=null,recent,java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString()));
+                history, pending, question, traceId, noticeSearch!=null,recent,java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString(),before.academic_profile()));
         log.info("[Backend] trace_id={} stage=core_response status=received", traceId);
         try {
             ChatValidation.validateCore(result, before);

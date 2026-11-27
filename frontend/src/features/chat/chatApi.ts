@@ -11,7 +11,8 @@ export type ChangeOperation =
   | { operation: 'add'; target_condition_id?: null; condition: ConditionDraft }
   | { operation: 'update'; target_condition_id: string; condition: ConditionDraft }
   | { operation: 'remove'; target_condition_id: string; condition?: null };
-export type ConfirmedSnapshot = { preference_version: number; conditions: Condition[] };
+export type AcademicProfile = {department?: string|null; year?: number|null; enrollment_status?: 'enrolled'|'on_leave'|'graduated'|'other'|null; completed_credits?: number|null; previous_term_gpa?: number|null; gpa_scale?: number|null};
+export type ConfirmedSnapshot = { preference_version: number; conditions: Condition[]; academic_profile?: AcademicProfile|null };
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
 /** Optional UI context hints. Backend independently verifies proposal ownership, state and version. */
 export type DialogueContext = { active_proposal_id?: string; unresolved_question?: string; recent_notice_ids?: string[] };
@@ -29,6 +30,7 @@ export type ChatResponse = {
 };
 export interface ChatGateway {
   getPreferences(signal?: AbortSignal): Promise<ConfirmedSnapshot>;
+  saveProfile?(version: number, profile: AcademicProfile, signal?: AbortSignal): Promise<ConfirmedSnapshot>;
   send(message: string, history: ChatTurn[], signal?: AbortSignal, context?: DialogueContext): Promise<ChatResponse>;
   approve(proposalId: string, signal?: AbortSignal): Promise<void>;
   cancel(proposalId: string, signal?: AbortSignal): Promise<void>;
@@ -63,7 +65,21 @@ export function parsePreferences(value: unknown): ConfirmedSnapshot {
     throw Error('확정 조건 응답 형식이 올바르지 않습니다.');
   }
   return { preference_version: value.preference_version,
-    conditions: value.confirmed_preferences.conditions as Condition[] };
+    conditions: value.confirmed_preferences.conditions as Condition[],
+    ...('academic_profile' in value ? {academic_profile: parseProfile(value.academic_profile)} : {}) };
+}
+export function parseProfile(value: unknown): AcademicProfile|null {
+  if (value===null) return null;
+  if (!record(value)) throw Error('학적 정보 응답 형식이 올바르지 않습니다.');
+  const allowed=['department','year','enrollment_status','completed_credits','previous_term_gpa','gpa_scale'];
+  const number=(v:unknown,min:number,max:number,integer=false)=>v==null || typeof v==='number' && Number.isFinite(v) && v>=min && v<=max && (!integer || Number.isInteger(v));
+  if(Object.keys(value).some(k=>!allowed.includes(k)) || (value.department!=null && !nonempty(value.department,120))
+    || (value.enrollment_status!=null && !['enrolled','on_leave','graduated','other'].includes(String(value.enrollment_status)))
+    || !number(value.year,1,10,true) || !number(value.completed_credits,0,500,true)
+    || !number(value.previous_term_gpa,0,5) || !number(value.gpa_scale,0.000001,5)
+    || (typeof value.previous_term_gpa==='number' && typeof value.gpa_scale==='number' && value.previous_term_gpa>value.gpa_scale))
+    throw Error('학적 정보 응답 형식이 올바르지 않습니다.');
+  return value as AcademicProfile;
 }
 function validNoticeId(id: unknown): id is string {
   return typeof id === 'string' && /^[0-9]{1,19}$/.test(id) && BigInt(id) > 0n && BigInt(id) <= 9223372036854775807n;
@@ -148,6 +164,12 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
   }
   return {
     async getPreferences(signal) { return parsePreferences(await request('/preferences', 'GET', undefined, signal)); },
+    async saveProfile(baseVersion, profile, signal) {
+      if(!version(baseVersion) || parseProfile(profile)===null) throw Error('학적 정보를 확인해 주세요.');
+      const saved=parsePreferences(await request('/preferences/profile','POST',{preference_version:baseVersion,academic_profile:profile},signal));
+      if(saved.academic_profile==null) throw Error('학적 정보 저장을 확인하지 못했습니다.');
+      return saved;
+    },
     async send(message, history, signal, context) {
       if (!nonempty(message)) throw Error('메시지는 1~2,000자 이내로 입력해 주세요.');
       const turns = history.slice(-12);

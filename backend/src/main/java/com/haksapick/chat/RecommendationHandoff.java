@@ -57,9 +57,12 @@ public final class RecommendationHandoff {
         }
     }
 
-    // Academic profile is intentionally omitted until its trusted source is agreed.
     record CoreRequest(long preference_version, Confirmed confirmed_preferences,
-                       List<String> selected_site_ids, List<NoticeRow> notices, List<JsonNode> cached_analyses) {
+                       List<String> selected_site_ids, List<NoticeRow> notices, List<JsonNode> cached_analyses,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) AcademicProfile academic_profile) {
+        CoreRequest(long preference_version, Confirmed confirmed_preferences,List<String> selected_site_ids,List<NoticeRow> notices,List<JsonNode> cached_analyses) {
+            this(preference_version,confirmed_preferences,selected_site_ids,notices,cached_analyses,null);
+        }
         CoreRequest(long preference_version, Confirmed confirmed_preferences,
                     List<String> selected_site_ids, List<NoticeRow> notices) {
             this(preference_version, confirmed_preferences, selected_site_ids, notices, List.of());
@@ -114,7 +117,7 @@ public final class RecommendationHandoff {
     static CoreRequest request(Snapshot snapshot, AuthorizedNotices source) {
         if (source.rows().size() > 3) throw invalidSource();
         return new CoreRequest(snapshot.preference_version(), snapshot.confirmed_preferences(),
-                source.selectedSiteIds(), source.rows());
+                source.selectedSiteIds(), source.rows(),List.of(),snapshot.academic_profile());
     }
 
     static CheckedBatch validate(CoreRequest request, JsonNode response) {
@@ -215,13 +218,17 @@ public final class RecommendationHandoff {
         require(BUCKETS.contains(bucket));
         String relevance = value(result, "relevance", 20), eligibility = value(result, "eligibility", 40);
         require(Set.of("high", "medium", "low", "unknown").contains(relevance));
-        // No profile is sent by this development path; never accept invented profile-based eligibility.
-        require(Set.of("unknown", "not_applicable").contains(eligibility));
+        require(Set.of("unknown", "not_applicable","unmet","met_stated_requirements").contains(eligibility));
         JsonNode judgment = result.path("judgment");
         require(row.id().equals(value(judgment, "notice_id", 20))
                 && relevance.equals(value(judgment, "relevance", 20))
-                && eligibility.equals(value(judgment, "eligibility", 40))
-                && array(judgment, "profile_fields", 6).isEmpty());
+                && eligibility.equals(value(judgment, "eligibility", 40)));
+        Set<String> profileFields=new HashSet<>();
+        for(JsonNode f:array(judgment,"profile_fields",6)) {
+            require(f.isTextual() && profileFields.add(f.textValue())
+                    && AcademicProfileValidation.present(request.academic_profile(),f.textValue()));
+        }
+        require(!Set.of("unmet","met_stated_requirements").contains(eligibility) || !profileFields.isEmpty());
         value(judgment, "relevance_reason", 500);
         value(judgment, "eligibility_reason", 500);
         evidence(judgment, "relevance_evidence", 4, !"unknown".equals(relevance), row);
@@ -292,6 +299,7 @@ public final class RecommendationHandoff {
         String expected = conflict ? "review" : hardExclude ? "excluded"
                 : "low".equals(relevance) && !ambiguous ? "not_relevant"
                 : "past".equals(deadlineState) ? "past"
+                : "unmet".equals(eligibility) ? "ineligible"
                 : ambiguous || Set.of("unknown", "low").contains(relevance)
                     || "unknown".equals(eligibility) || "unknown".equals(deadlineState) ? "review" : "recommend";
         require(expected.equals(bucket));
@@ -307,7 +315,7 @@ public final class RecommendationHandoff {
         if (conflict) expectedCodes.add("condition_conflict");
         if (ambiguous) expectedCodes.add("condition_uncertain");
         if (Set.of("low", "unknown").contains(relevance)) expectedCodes.add("relevance_" + relevance);
-        if ("unknown".equals(eligibility)) expectedCodes.add("eligibility_unknown");
+        if (Set.of("unmet","unknown").contains(eligibility)) expectedCodes.add("eligibility_"+eligibility);
         if (Set.of("past", "unknown").contains(deadlineState)) expectedCodes.add("deadline_" + deadlineState);
         if (expectedCodes.isEmpty()) expectedCodes.add("relevant_and_no_known_blocker");
         require(new HashSet<>(codes).equals(new HashSet<>(expectedCodes)));

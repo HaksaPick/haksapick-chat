@@ -15,7 +15,11 @@ public final class ChatContract {
     public record Operation(
         String operation, String target_condition_id, Draft condition) {}
     public record Confirmed(List<Condition> conditions) {}
-    public record Snapshot(long preference_version, Confirmed confirmed_preferences) {}
+    public record Snapshot(long preference_version, Confirmed confirmed_preferences, AcademicProfile academic_profile) {
+        public Snapshot(long preference_version, Confirmed confirmed_preferences) { this(preference_version,confirmed_preferences,null); }
+    }
+    public record AcademicProfile(String department,Integer year,String enrollment_status,Integer completed_credits,
+                                  Double previous_term_gpa,Double gpa_scale) {}
     public record Turn(String role, String content) {}
     public record Message(
         @NotBlank @Size(max=2000) String message,
@@ -48,7 +52,11 @@ public final class ChatContract {
     public record CoreRequest(
         String message, long preference_version, Confirmed confirmed_preferences,
         List<Turn> recent_history, Object pending_proposal,
-        String unresolved_question, String trace_id, boolean notice_search_enabled,List<String> recent_notice_ids,String today_kst) {
+        String unresolved_question, String trace_id, boolean notice_search_enabled,List<String> recent_notice_ids,String today_kst,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) AcademicProfile academic_profile) {
+        public CoreRequest(String message,long preference_version,Confirmed confirmed_preferences,List<Turn> recent_history,Object pending_proposal,String unresolved_question,String trace_id,boolean notice_search_enabled,List<String> recent_notice_ids,String today_kst) {
+            this(message,preference_version,confirmed_preferences,recent_history,pending_proposal,unresolved_question,trace_id,notice_search_enabled,recent_notice_ids,today_kst,null);
+        }
         public CoreRequest(String message,long preference_version,Confirmed confirmed_preferences,List<Turn> recent_history,Object pending_proposal,String unresolved_question,String trace_id) {
             this(message,preference_version,confirmed_preferences,recent_history,pending_proposal,unresolved_question,trace_id,false,List.of(),java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString());
         }

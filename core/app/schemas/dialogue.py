@@ -11,6 +11,32 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", revalidate_instances="always")
 
 
+from app.schemas.notice import NoticeModel
+
+class AcademicProfile(NoticeModel):
+    department: str | None = Field(default=None, min_length=1, max_length=120)
+    year: int | None = Field(default=None, ge=1, le=10, strict=True)
+    enrollment_status: Literal["enrolled", "on_leave", "graduated", "other"] | None = None
+    completed_credits: int | None = Field(default=None, ge=0, le=500, strict=True)
+    previous_term_gpa: float | None = Field(default=None, ge=0, le=5, allow_inf_nan=False)
+    # GPA scale is deliberately not inferred. Do not assert a comparison if ambiguous.
+    gpa_scale: float | None = Field(default=None, gt=0, le=5, allow_inf_nan=False)
+
+    @field_validator("department")
+    @classmethod
+    def nonblank_department(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("blank_department")
+        return value
+
+    @model_validator(mode="after")
+    def check_gpa(self):
+        if (self.previous_term_gpa is not None and self.gpa_scale is not None
+                and self.previous_term_gpa > self.gpa_scale):
+            raise ValueError("gpa_exceeds_scale")
+        return self
+
+
 class ConditionDraft(StrictModel):
     scope: str = Field(default="notices", min_length=1, max_length=80)
     polarity: Literal["include", "exclude"]
@@ -108,6 +134,7 @@ class DialogueRequest(StrictModel):
     notice_search_enabled: bool = False
     recent_notice_ids: list[str] = Field(default_factory=list, max_length=8)
     today_kst: date | None = None
+    academic_profile: AcademicProfile | None = None
 
 
 class DialogueInterpretation(StrictModel):
