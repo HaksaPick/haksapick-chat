@@ -68,3 +68,9 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 - 사용자 제공 로그, f93dce7. B 전용 비밀번호 재설정 후 psql current_user=haksapick_b / current_database=postgres 확인. 앞선 28P01 인증 실패는 재시도 성공, 정확한 원인 미확정. 비밀값 기록 없음.
 - Gradle bootJar BUILD SUCCESSFUL 8s(4 up-to-date), Python readiness, Spring Supabase profile 6.277s 기동, Hikari PostgreSQL 접속 및 Hibernate schema validate 정상. JWT/Proxy 보안 체크 6개 PASS. 실제 장학금 검색 HTTP 200 및 Core rank 200, Backend 921ms. 모든 반환 제목에 장학금 포함, HTTP URL 형식, synthetic=false, no_change. 상세 동일 ID 251ms, 미연결 subject 차단 143ms. 검색 전후 preference snapshot 동일. 종료 프롬프트 복귀 및 모든 harness PASS 확인.
 - 검증 한계: Mock Core 및 결정적 검색 route, 실제 Claude 호출 0회. 제목/URL 전체 값은 로그에 출력되지 않아 실제 최종 순위 및 URL 접속, 브라우저 렌더링 미확인. 전체 Java/Core 회귀 및 수정 후 recommendation read-only preflight는 이 실행에 포함되지 않음. worker OFF. 다음: read-only recommendation SQL preflight 및 실제 사용자 승인/저장, 제한된 실데이터 추천 검증.
+
+### 전체 출처 추천 preflight 및 실제 Claude 설정 저장 (2026-11-27)
+- 사용자 제공 Gradle 로그: SupabaseReadPreflightTest --rerun-tasks BUILD SUCCESSFUL 19s, 5 tasks executed. XML 미제공으로 skipped 여부 및 개별 assertion 출력 미확인.
+- 사용자 수동 화면 7장: 실제 Claude 연결 모드에서 장학금 모집/신청 안내 include preferred 및 장학생 선발 결과 발표 exclude required 제안. 검색 중 pending 유지, 장학금 실공지 5건/원문 링크 UI, 명시적 승인 및 새로고침 후 버전1/조건2개 확인. SQL로 개발 owner state_version=1, conditions_json 두 조건의 의미 및 polarity/strength 일치 직접 확인. 추천 job/result 0건, worker 미활성. 서버 재기동 복원/실제 Claude 호출 로그 및 지연/비용은 미확인.
+- 실데이터 UI 품질 개선 항목: 5개 중 국가근로장학금 추가모집 3건이 서로 다른 게시판에 중복 게시됨. SQL 원문 표본은 신청 요건/기간/문의 일치하나 본문 완전성 차이 존재. 일부 A 원문에는 제목/작성자/조회수/등록일 또는 사이트 footer만 존재. 원본/해시 보존, 표시용 발췌 정리 및 사이트 표시명 사용 검토, 중복은 제목만으로 삭제 금지, 날짜/관련도 순위 조정은 별도 평가. 이 항목은 미수정. 일회성 검색이 승인된 추천 제외 조건을 자동 적용하지 않는 것은 정상.
+- 다음: 실제 추천 입력/출력, DB 저장 및 근거 검증. 전체 worker를 바로 켜지 말고 승인된 조건 버전1과 소수 공개 공지에 대한 명시적 예산의 제한 실행으로 검증. C 알림 송신 금지. 
