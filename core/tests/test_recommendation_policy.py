@@ -155,3 +155,156 @@ def test_required_include_unknown_is_not_exclusion():
     assert result.exclusion_match == "none"
     assert result.primary_bucket == "review"
     assert "condition_uncertain" in result.reason_codes
+
+
+@pytest.mark.parametrize("phrase,claimed_date", [
+    ("12월 1일", "2026-12-01"),
+    ("2026년 12월 1일", "2026-12-02"),
+    ("2026년 11월 28일 ~ 2026년 12월 1일", "2026-12-01"),
+])
+@pytest.mark.parametrize("adapter_name", ["langchain", "sdk"])
+def test_provider_unsupported_deadline_downgrades_to_review_without_inference(
+        monkeypatch, phrase, claimed_date, adapter_name):
+    from app.llm.budget import LocalBudget
+    from app.notice.claude import LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter
+    from app.notice.analysis import validate_interpretation, NoticeAnalysisError
+
+    req = inputs()
+    notice = req.notice.model_copy(update={
+        "content": "지원 대상: 3학년 이상 재학생\n신청 마감: " + phrase})
+    raw = MockInterpreter().interpret(notice).model_dump(mode="json")
+    raw["deadline"] = {"kind": "specified", "date": claimed_date,
+                       "local_time": None, "raw_text": phrase,
+                       "evidence": [{"field": "content", "quote": phrase}]}
+    # The strict validation boundary still rejects the original claim.
+    with pytest.raises(NoticeAnalysisError, match="deadline_date_not_supported"):
+        validate_interpretation(notice, NoticeInterpretation.model_validate(raw))
+    adapter = {"langchain": LangChainClaudeNoticeInterpreter,
+               "sdk": DirectClaudeNoticeInterpreter}[adapter_name]
+    interpreter = adapter(budget=LocalBudget(2, 1_000_000))
+    monkeypatch.setattr(interpreter, "_invoke", lambda context: (raw, 100, 100, None))
+    analysis = analyze_notice(notice, interpreter)
+    deadline = analysis.interpretation.deadline
+    assert deadline.kind == "unknown"
+    assert deadline.date is None and deadline.local_time is None
+    assert deadline.raw_text == phrase
+    assert analysis.interpretation.requirements[0].text == REQ["quote"]
+    result = apply_policy(req.model_copy(update={"notice": notice, "analysis": analysis}),
+                          judgment(), NOW)
+    assert result.primary_bucket == "review"
+    assert result.deadline_status == "unknown"
+    assert "deadline_unknown" in result.reason_codes
+
+
+def test_provider_deadline_downgrade_does_not_accept_fabricated_evidence(monkeypatch):
+    from app.llm.budget import LocalBudget
+    from app.notice.claude import LangChainClaudeNoticeInterpreter
+    from app.notice.analysis import NoticeAnalysisError
+
+    notice = inputs().notice
+    raw = MockInterpreter().interpret(notice).model_dump(mode="json")
+    raw["deadline"] = {"kind": "specified", "date": "2026-12-02",
+                       "local_time": None, "raw_text": "12월 2일",
+                       "evidence": [{"field": "content", "quote": "12월 2일"}]}
+    interpreter = LangChainClaudeNoticeInterpreter(budget=LocalBudget(2, 1_000_000))
+    monkeypatch.setattr(interpreter, "_invoke", lambda context: (raw, 100, 100, None))
+    with pytest.raises(NoticeAnalysisError, match="evidence_not_in_source"):
+        analyze_notice(notice, interpreter)
+
+
+def test_provider_supported_deadline_remains_specified(monkeypatch):
+    from app.llm.budget import LocalBudget
+    from app.notice.claude import LangChainClaudeNoticeInterpreter
+
+    req = inputs()
+    raw = MockInterpreter().interpret(req.notice).model_dump(mode="json")
+    interpreter = LangChainClaudeNoticeInterpreter(budget=LocalBudget(2, 1_000_000))
+    monkeypatch.setattr(interpreter, "_invoke", lambda context: (raw, 100, 100, None))
+    analysis = analyze_notice(req.notice, interpreter)
+    assert analysis.interpretation.deadline == req.analysis.interpretation.deadline
+
+
+@pytest.mark.parametrize("phrase,clock", [
+    ("2026년 12월 1일 09:00 ~ 16:00", "09:00"),
+    ("2026년 12월 1일 오후 4시", None),
+    ("2026년 12월 1일 09:00", "10:00"),
+    ("2026년 12월 1일 29:00", None),
+])
+@pytest.mark.parametrize("adapter_name", ["langchain", "sdk"])
+def test_grounded_but_unsupported_deadline_clock_downgrades(monkeypatch, phrase, clock, adapter_name):
+    from app.llm.budget import LocalBudget
+    from app.notice.claude import LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter
+    from app.notice.analysis import validate_interpretation, NoticeAnalysisError
+
+    req = inputs()
+    notice = req.notice.model_copy(update={
+        "content": "지원 대상: 3학년 이상 재학생\n신청 마감: " + phrase})
+    raw = MockInterpreter().interpret(notice).model_dump(mode="json")
+    raw["deadline"] = {"kind": "specified", "date": "2026-12-01",
+                       "local_time": clock, "raw_text": phrase,
+                       "evidence": [{"field": "content", "quote": phrase}]}
+    with pytest.raises(NoticeAnalysisError):
+        validate_interpretation(notice, NoticeInterpretation.model_validate(raw))
+    adapter = {"langchain": LangChainClaudeNoticeInterpreter,
+               "sdk": DirectClaudeNoticeInterpreter}[adapter_name]
+    interpreter = adapter(budget=LocalBudget(2, 1_000_000))
+    monkeypatch.setattr(interpreter, "_invoke", lambda context: (raw, 100, 100, None))
+    analysis = analyze_notice(notice, interpreter)
+    assert analysis.interpretation.deadline.kind == "unknown"
+    assert analysis.interpretation.deadline.raw_text == phrase
+    assert apply_policy(req.model_copy(update={"notice": notice, "analysis": analysis}),
+                        judgment(), NOW).primary_bucket == "review"
+
+
+REGION_TARGET = "대전ㆍ충청권 소재 대학교 대학생(재학생, 휴학생)"
+VOLUNTEER_TITLE = "대전교육서포터즈단 대학생(겨울방학) 재능기부(봉사활동) 희망자 모집 안내"
+VOLUNTEER_BODY = (
+    "대전광역시에서 운영하는 교육기부 공동체인「대전교육서포터즈단」에서 대학생 재능기부(봉사활동) 사업을 추진하여 안내드립니다.\n"
+    "가. 모집대상: " + REGION_TARGET + "\n"
+    "나. 활동기간: 2027. 1.~ 2월말까지(학교 겨울방학 중)\n"
+    "다. 활동분야: 캠프, 학습지도, 도서관, 행정, 교무, 보건, 급식지원 업무 등\n"
+    "라. 신청방법: 2026. 12. 8.(화)까지 이메일(volunteer@korea.kr) 직접 신청(붙임1 참고)\n"
+    "붙임 1. 2026학년도 겨울방학 대학생 재능기부(봉사활동) 안내문 1부.\n"
+    "2. 2026학년도 겨울방학 대학생 재능기부(봉사활동) 신청 대상학교 현황 1부."
+)
+
+
+@pytest.mark.parametrize("status,extra,expected", [
+    ("enrolled", "", "recommend"),
+    ("on_leave", "", "recommend"),
+    ("graduated", "", "ineligible"),
+    (None, "", "review"),
+    ("enrolled", "\n추가 자격: 평점 3.5 이상", "review"),
+])
+def test_cnu_regional_student_eligibility_is_scoped_and_grounded(status, extra, expected):
+    from app.notice.recommendation_constraints import reconcile_eligibility
+    from app.notice.recommendation_claude import build_context
+    import json
+
+    notice = NoticeInput(notice_id="n", title=VOLUNTEER_TITLE,
+                         content=VOLUNTEER_BODY + extra,
+                         source_url="https://example.edu/n")
+    anchor = {"field": "content", "quote": "모집대상: " + REGION_TARGET}
+    title = {"field": "title", "quote": VOLUNTEER_TITLE}
+    deadline = {"field": "content", "quote": "2026. 12. 8.(화)까지"}
+    class Common:
+        def interpret(self, _):
+            return NoticeInterpretation.model_validate({
+                "notice_id": "n", "kind": "application", "kind_evidence": [title],
+                "eligibility_kind": "stated",
+                "requirements": [{"text": REGION_TARGET, "evidence": [anchor]}],
+                "deadline": {"kind": "specified", "date": "2026-12-08",
+                             "raw_text": deadline["quote"], "evidence": [deadline]},
+            })
+    req = RecommendationInput(notice=notice, analysis=analyze_notice(notice, Common()),
+        preference_version=3, confirmed_preferences={"conditions": [
+            {"condition_id": "i", "polarity": "include", "text": "대학생 봉사활동 모집"}]},
+        academic_profile={"year": 4, "department": "컴퓨터인공지능학부", "enrollment_status": status})
+    j = judgment(relevance_evidence=[title], eligibility="unknown",
+                 eligibility_evidence=[anchor], profile_fields=[],
+                 conditions=[{"condition_id": "i", "match": "matched", "reason": "주제 일치", "evidence": [title]}])
+    context = json.loads(build_context(req))
+    assert context["institution_context"]["university"] == "충남대학교"
+    result, adjustment = reconcile_eligibility(req, j)
+    assert apply_policy(req, result, NOW).primary_bucket == expected
+    assert adjustment == (None if expected == "review" else "explicit_regional_student_eligibility")

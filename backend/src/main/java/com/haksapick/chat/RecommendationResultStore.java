@@ -29,7 +29,7 @@ public class RecommendationResultStore {
     RecommendationResultStore(PreferenceService preferences, RecommendationRepository records,
                               RecommendationHistoryRepository history, EntityManager entityManager, ObjectMapper json,
                               RecommendationAnalysisCache cache, ObjectProvider<RecommendationWorkStore> work,
-                              @Value("${haksapick.recommendation.policy-revision:2026-11-27-v1}") String policyRevision) {
+                              @Value("${haksapick.recommendation.policy-revision:2026-11-28-v2}") String policyRevision) {
         this.preferences = preferences;
         this.records = records;
         this.history = history;

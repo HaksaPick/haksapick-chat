@@ -102,7 +102,7 @@ def test_provider_contract_and_budget(provider):
     assert apply_policy(req, result, NOW).primary_bucket == "recommend"
     assert state.messages[0] == ("system", PROMPT)
     context = json.loads(state.messages[1][1][len(DATA_PREFIX):])
-    assert set(context) == {"notice", "analysis", "conditions", "profile", "evidence_catalog"}
+    assert set(context) == {"notice", "analysis", "conditions", "profile", "evidence_catalog", "institution_context"}
     assert set(context["notice"]) == {"notice_id", "title", "content"}
     assert context["profile"] == {"year": 4, "enrollment_status": "enrolled"}
     assert context["analysis"]["requirements"][0]["requirement_id"] == 1

@@ -10,6 +10,7 @@ from app.notice.analysis import analyze_notice, NoticeAnalysisError
 from app.notice.claude import (LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter,
                                NOTICE_PROMPT, DATA_PREFIX, TOOL_NAME)
 from app.schemas.notice import NoticeInput, NoticeInterpretation
+from app.notice.notice_evidence import NoticeProviderInterpretation, evidence_catalog
 
 
 def notice(**updates):
@@ -48,7 +49,7 @@ def provider(request, monkeypatch):
         def __init__(self, **kwargs):
             state.kwargs = kwargs
         def bind_tools(self, schemas, **kwargs):
-            assert schemas == [NoticeInterpretation] and kwargs == {"tool_choice": TOOL_NAME}
+            assert schemas == [NoticeProviderInterpretation] and kwargs == {"tool_choice": TOOL_NAME}
             return self
         def invoke(self, messages):
             state.messages = messages
@@ -71,7 +72,7 @@ def provider(request, monkeypatch):
             state.messages = [("system", kwargs["system"]), ("human", kwargs["messages"][0]["content"])]
             parsed = response()
             assert kwargs["tools"] == [{"name": TOOL_NAME, "description": "Return the structured notice analysis",
-                                       "input_schema": NoticeInterpretation.model_json_schema()}]
+                                       "input_schema": NoticeProviderInterpretation.model_json_schema()}]
             assert kwargs["tool_choice"] == {"type": "tool", "name": TOOL_NAME, "disable_parallel_tool_use": True}
             return NS(stop_reason=state.stop, content=[NS(type="tool_use", name=state.name, input=parsed)] * state.calls,
                       usage=NS(input_tokens=state.input_tokens, output_tokens=state.output_tokens))
@@ -90,7 +91,7 @@ def test_both_paths_use_only_notice_and_same_contract(provider):
     assert state.messages[0] == ("system", NOTICE_PROMPT)
     payload = state.messages[1][1]
     assert payload.startswith(DATA_PREFIX)
-    assert json.loads(payload[len(DATA_PREFIX):]) == {"notice_id": "n1", "title": notice().title, "content": notice().content}
+    assert json.loads(payload[len(DATA_PREFIX):]) == {"notice_id": "n1", "evidence_catalog": evidence_catalog(notice())}
     assert state.kwargs["model"] == PINNED_MODEL and state.kwargs["max_tokens"] == MAX_NOTICE_OUTPUT_TOKENS
     assert state.kwargs["max_retries"] == 0 and state.kwargs["timeout"] == 20
     assert state.tracing == [{"enabled": False}]

@@ -34,7 +34,7 @@ class RecommendationWorker {
 
     RecommendationWorker(RecommendationWorkStore jobs, PreferenceService preferences, RecommendationCoreClient core,
                          RecommendationExecutionService execution, ObjectMapper json,
-                         @Value("${haksapick.recommendation.policy-revision:2026-11-27-v1}") String revision,
+                         @Value("${haksapick.recommendation.policy-revision:2026-11-28-v2}") String revision,
                          @Value("${haksapick.recommendation.lookback-days:90}") int lookbackDays,
                          @Value("${haksapick.recommendation.daily-evaluation-limit:30}") int dailyLimit,
                          @Value("${haksapick.recommendation.defer-lexical-misses:false}") boolean deferLexicalMisses) {

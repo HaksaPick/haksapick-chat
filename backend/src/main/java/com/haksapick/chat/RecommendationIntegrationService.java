@@ -24,7 +24,7 @@ public class RecommendationIntegrationService {
     private final String revision;
 
     RecommendationIntegrationService(RecommendationWorkStore jobs, RecommendationResultStore results,
-            @Value("${haksapick.recommendation.policy-revision:2026-11-27-v1}") String revision) {
+            @Value("${haksapick.recommendation.policy-revision:2026-11-28-v2}") String revision) {
         this.jobs=jobs; this.results=results; this.revision=revision;
     }
 
