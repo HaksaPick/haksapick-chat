@@ -10,6 +10,7 @@ PINNED_MODEL = "claude-haiku-4-5-20251001"
 # No tools, cache or thinking explicitly enabled; reserve before each attempted inference.
 RESERVE_MICRO_USD = 405120
 MAX_OUTPUT_TOKENS = 1024
+MAX_NOTICE_OUTPUT_TOKENS = 3072
 MAX_RECOMMENDATION_OUTPUT_TOKENS = 8192
 
 

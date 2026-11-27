@@ -110,3 +110,31 @@ def test_maximum_proposal_message_stays_within_public_contract(runner):
         DialogueRequest(message="설정", preference_version=0))
     assert len(response.assistant_message) <= 2000
     assert all(len(op.condition.text) == 300 for op in response.proposed_changes)
+
+
+@pytest.mark.parametrize("runner", RUNNERS)
+def test_program_recruitment_scope_and_local_modifier_are_preserved(runner):
+    request = DialogueRequest(
+        message="앞으로 필라테스나 무료 운동 프로그램 모집 공지를 받고 싶어",
+        preference_version=0, notice_search_enabled=True)
+    response = runner(Fake(model(
+        change("include", "unspecified", "필라테스 프로그램 모집"),
+        change("include", "unspecified", "무료 운동 프로그램 모집"),
+    ))).run(request)
+    assert response.decision == "propose" and response.search_plan is None
+    assert [op.condition.text for op in response.proposed_changes] == [
+        "필라테스 프로그램 모집", "무료 운동 프로그램 모집"]
+    assert all(op.condition.strength == "preferred" for op in response.proposed_changes)
+    assert request.confirmed_preferences.conditions == []
+
+
+@pytest.mark.parametrize("runner", RUNNERS)
+def test_explicit_broad_topic_and_narrow_exclusion_are_not_rewritten(runner):
+    response = runner(Fake(model(
+        change("include", "unspecified", "필라테스 관련 공지"),
+        change("exclude", "unspecified", "모집 결과 발표"),
+    ))).run(DialogueRequest(message="필라테스 관련 공지 전부 받고 모집 결과 발표만 제외해줘",
+                            preference_version=0, notice_search_enabled=True))
+    assert [op.condition.text for op in response.proposed_changes] == [
+        "필라테스 관련 공지", "모집 결과 발표"]
+    assert [op.condition.strength for op in response.proposed_changes] == ["preferred", "required"]

@@ -78,8 +78,9 @@ def test_backend_shape_propose_contains_add_and_exclude_without_proposal_id(app)
     body = response.json()
     assert set(body) == {
         "decision", "assistant_message", "proposed_changes",
-        "clarification", "trace_id",
+        "clarification", "trace_id", "search_plan",
     }
+    assert body["search_plan"] is None
     assert body["decision"] == "propose"
     assert body["clarification"] is None
     assert body["trace_id"] == "core-http-contract-test"
@@ -161,3 +162,29 @@ def test_invalid_core_body_is_rejected_by_pydantic(app):
     assert empty.status_code == 422
     assert forged_owner.status_code == 422
     assert oversize.status_code == 422
+
+
+def test_search_and_optional_proposal_http_contract(app):
+    with TestClient(app, client=LOOPBACK) as client:
+        result = client.post(ENDPOINT, headers=AUTH,
+                             json=request("AI 인턴이랑 현장실습 공지를 받고 싶어", notice_search_enabled=True))
+    assert result.status_code == 200
+    body = result.json()
+    assert body["decision"] == "propose"
+    assert body["search_plan"]["mode"] == "search"
+    assert body["search_plan"]["groups"] == [["AI", "인턴"], ["현장실습"]]
+    assert len(body["proposed_changes"]) == 2
+    assert "proposal_id" not in body
+
+
+def test_followup_search_http_contract_without_preference_changes(app):
+    with TestClient(app, client=LOOPBACK) as client:
+        result = client.post(ENDPOINT, headers=AUTH,
+                             json=request("그중 대전만 보여줘", notice_search_enabled=True,
+                                          recent_notice_ids=["900001", "900002", "900004"]))
+    assert result.status_code == 200
+    body = result.json()
+    assert body["decision"] == "no_change"
+    assert body["proposed_changes"] == []
+    assert body["search_plan"]["mode"] == "refine"
+    assert body["search_plan"]["groups"] == [["대전"]]

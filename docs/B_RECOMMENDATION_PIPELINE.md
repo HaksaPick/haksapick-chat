@@ -1,5 +1,11 @@
 # B 추천 파이프라인 통합 (내부 개발 계약)
 상태: 내부 구현 및 합성 E2E 평가 완료 / 전체 CI 및 팀 연동 검증 대기. 팀 HTTP/DB 계약 확정 아님.
+
+> 2026-11-27 추가: 아래 1~5절은 초기 엔진 설계 및 평가 기록이다. 이후 Spring/PostgreSQL
+> 영속 캐시·추천 저장·큐·이벤트 수신·알림 outbox 코드와 DB 스키마를 추가했다.
+> 최신 운영 계약은 [RECOMMENDATION_RUNTIME.md](RECOMMENDATION_RUNTIME.md),
+> 개발 회고는 [05 추천 실행 및 저장](technical-review/05_RECOMMENDATION_RUNTIME.md) 참조.
+> 신규 코드의 Java/Python 실행과 서비스 E2E는 미검증이다.
 기준: PRD v0.3, 추천 V5 동결 및 #39 평가 결과.
 
 ## 1. 흐름

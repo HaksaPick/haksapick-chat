@@ -11,10 +11,13 @@ export type ChangeOperation =
   | { operation: 'add'; target_condition_id?: null; condition: ConditionDraft }
   | { operation: 'update'; target_condition_id: string; condition: ConditionDraft }
   | { operation: 'remove'; target_condition_id: string; condition?: null };
-export type ConfirmedSnapshot = { preference_version: number; conditions: Condition[] };
+export type AcademicProfile = {department?: string|null; year?: number|null; enrollment_status?: 'enrolled'|'on_leave'|'graduated'|'other'|null; completed_credits?: number|null; previous_term_gpa?: number|null; gpa_scale?: number|null};
+export type ConfirmedSnapshot = { preference_version: number; conditions: Condition[]; academic_profile?: AcademicProfile|null };
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
 /** Optional UI context hints. Backend independently verifies proposal ownership, state and version. */
-export type DialogueContext = { active_proposal_id?: string; unresolved_question?: string };
+export type DialogueContext = { active_proposal_id?: string; unresolved_question?: string; recent_notice_ids?: string[] };
+export type NoticeHit = {notice_id:string;title:string;site_id:string;posted_at:string;source_url:string;excerpt:string;site_name?:string|null;alternate_sources?:{site_name:string;source_url:string}[]};
+export type SearchResult = {status:'found'|'empty'|'not_linked'|'no_sites'|'unavailable';items:NoticeHit[];limited:boolean;synthetic?:boolean;kind?:'search'|'refine'|'details'|'current'|'history'|'reason'};
 export type ChatResponse = {
   decision: 'ask' | 'propose' | 'no_change';
   assistant_message: string;
@@ -22,9 +25,12 @@ export type ChatResponse = {
   proposed_changes: ChangeOperation[];
   proposal_id?: string;
   base_preference_version?: number;
+  search_result?: SearchResult;
+  replaced_proposal_id?: string;
 };
 export interface ChatGateway {
   getPreferences(signal?: AbortSignal): Promise<ConfirmedSnapshot>;
+  saveProfile?(version: number, profile: AcademicProfile, signal?: AbortSignal): Promise<ConfirmedSnapshot>;
   send(message: string, history: ChatTurn[], signal?: AbortSignal, context?: DialogueContext): Promise<ChatResponse>;
   approve(proposalId: string, signal?: AbortSignal): Promise<void>;
   cancel(proposalId: string, signal?: AbortSignal): Promise<void>;
@@ -59,7 +65,50 @@ export function parsePreferences(value: unknown): ConfirmedSnapshot {
     throw Error('확정 조건 응답 형식이 올바르지 않습니다.');
   }
   return { preference_version: value.preference_version,
-    conditions: value.confirmed_preferences.conditions as Condition[] };
+    conditions: value.confirmed_preferences.conditions as Condition[],
+    ...('academic_profile' in value ? {academic_profile: parseProfile(value.academic_profile)} : {}) };
+}
+export function parseProfile(value: unknown): AcademicProfile|null {
+  if (value===null) return null;
+  if (!record(value)) throw Error('학적 정보 응답 형식이 올바르지 않습니다.');
+  const allowed=['department','year','enrollment_status','completed_credits','previous_term_gpa','gpa_scale'];
+  const number=(v:unknown,min:number,max:number,integer=false)=>v==null || typeof v==='number' && Number.isFinite(v) && v>=min && v<=max && (!integer || Number.isInteger(v));
+  if(Object.keys(value).some(k=>!allowed.includes(k)) || (value.department!=null && !nonempty(value.department,120))
+    || (value.enrollment_status!=null && !['enrolled','on_leave','graduated','other'].includes(String(value.enrollment_status)))
+    || !number(value.year,1,10,true) || !number(value.completed_credits,0,500,true)
+    || !number(value.previous_term_gpa,0,5) || !number(value.gpa_scale,0.000001,5)
+    || (typeof value.previous_term_gpa==='number' && typeof value.gpa_scale==='number' && value.previous_term_gpa>value.gpa_scale))
+    throw Error('학적 정보 응답 형식이 올바르지 않습니다.');
+  return value as AcademicProfile;
+}
+function validNoticeId(id: unknown): id is string {
+  return typeof id === 'string' && /^[0-9]{1,19}$/.test(id) && BigInt(id) > 0n && BigInt(id) <= 9223372036854775807n;
+}
+function safeSourceUrl(value: unknown): value is string {
+  if (!nonempty(value, 2000)) return false;
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname) && !url.username && !url.password;
+  } catch { return false; }
+}
+function noticeHit(value: unknown): value is NoticeHit {
+  return record(value) && validNoticeId(value.notice_id) && nonempty(value.title,500)
+    && nonempty(value.site_id,128) && typeof value.posted_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.posted_at)
+    && safeSourceUrl(value.source_url) && typeof value.excerpt === 'string' && value.excerpt.length <= 902
+    && (value.site_name == null || nonempty(value.site_name,128))
+    && (value.alternate_sources == null || (Array.isArray(value.alternate_sources) && value.alternate_sources.length <= 5
+      && value.alternate_sources.every(s => record(s) && nonempty(s.site_name,128) && safeSourceUrl(s.source_url))));
+}
+function parseSearch(value: unknown): SearchResult | undefined {
+  if (value == null) return undefined;
+  if (!record(value) || !['found','empty','not_linked','no_sites','unavailable'].includes(String(value.status))
+      || (value.kind != null && !['search','refine','details','current','history','reason'].includes(String(value.kind)))
+      || (value.synthetic != null && typeof value.synthetic !== 'boolean')
+      || typeof value.limited !== 'boolean' || !Array.isArray(value.items) || value.items.length > 5
+      || !value.items.every(noticeHit) || (value.status === 'found') !== (value.items.length > 0)
+      || new Set(value.items.map(i=>i.notice_id)).size !== value.items.length)
+    throw Error('공지 검색 응답 형식이 올바르지 않습니다.');
+  return { status: value.status as SearchResult['status'], items:value.items, limited:value.limited, ...(value.synthetic===true ? {synthetic:true} : {}), ...(value.kind ? {kind:value.kind as SearchResult['kind']} : {}) };
 }
 export function parseChatResponse(value: unknown): ChatResponse {
   if (!record(value) || !['ask', 'propose', 'no_change'].includes(String(value.decision))
@@ -76,8 +125,15 @@ export function parseChatResponse(value: unknown): ChatResponse {
   } else if (changes.length || value.clarification != null) {
     throw Error('일반 대화 응답에 잘못된 변경안이 포함됐습니다.');
   }
+  const search = parseSearch(value.search_result);
+  if (search && value.decision === 'ask') throw Error('추가 질문에 잘못된 검색 결과가 포함됐습니다.');
+  if (value.replaced_proposal_id != null && (value.decision !== 'propose'
+    || !nonempty(value.replaced_proposal_id,128) || value.replaced_proposal_id === value.proposal_id))
+    throw Error('교체된 변경안 응답 형식이 올바르지 않습니다.');
   return {
     decision: value.decision as ChatResponse['decision'],
+    ...(search ? {search_result:search} : {}),
+    ...(typeof value.replaced_proposal_id === 'string' ? {replaced_proposal_id:value.replaced_proposal_id} : {}),
     assistant_message: value.assistant_message,
     clarification: typeof value.clarification === 'string' ? value.clarification : null,
     proposed_changes: changes,
@@ -108,6 +164,12 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
   }
   return {
     async getPreferences(signal) { return parsePreferences(await request('/preferences', 'GET', undefined, signal)); },
+    async saveProfile(baseVersion, profile, signal) {
+      if(!version(baseVersion) || parseProfile(profile)===null) throw Error('학적 정보를 확인해 주세요.');
+      const saved=parsePreferences(await request('/preferences/profile','POST',{preference_version:baseVersion,academic_profile:profile},signal));
+      if(saved.academic_profile==null) throw Error('학적 정보 저장을 확인하지 못했습니다.');
+      return saved;
+    },
     async send(message, history, signal, context) {
       if (!nonempty(message)) throw Error('메시지는 1~2,000자 이내로 입력해 주세요.');
       const turns = history.slice(-12);
@@ -118,10 +180,14 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
         || context?.unresolved_question !== undefined && !nonempty(context.unresolved_question, 500)) {
         throw Error('대화 상태 정보가 올바르지 않습니다.');
       }
+      const ids = context?.recent_notice_ids;
+      if (ids && (ids.length > 8 || !ids.every(validNoticeId) || new Set(ids).size !== ids.length))
+        throw Error('공지 검색 문맥이 올바르지 않습니다.');
       return parseChatResponse(await request('/chat', 'POST',
         { message, recent_history: turns,
           ...(context?.active_proposal_id ? { active_proposal_id: context.active_proposal_id } : {}),
-          ...(context?.unresolved_question ? { unresolved_question: context.unresolved_question } : {}) }, signal));
+          ...(context?.unresolved_question ? { unresolved_question: context.unresolved_question } : {}),
+          ...(ids?.length ? {recent_notice_ids:ids} : {}) }, signal));
     },
     async approve(proposalId, signal) {
       if (!nonempty(proposalId, 128)) throw Error('승인할 변경안 ID가 올바르지 않습니다.');

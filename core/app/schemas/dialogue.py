@@ -2,12 +2,38 @@
 from __future__ import annotations
 
 from typing import Literal
+from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
+from app.schemas.notice import NoticeModel
 
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", revalidate_instances="always")
+
+
+class AcademicProfile(NoticeModel):
+    department: str | None = Field(default=None, min_length=1, max_length=120)
+    year: int | None = Field(default=None, ge=1, le=10, strict=True)
+    enrollment_status: Literal["enrolled", "on_leave", "graduated", "other"] | None = None
+    completed_credits: int | None = Field(default=None, ge=0, le=500, strict=True)
+    previous_term_gpa: float | None = Field(default=None, ge=0, le=5, allow_inf_nan=False)
+    # GPA scale is deliberately not inferred. Do not assert a comparison if ambiguous.
+    gpa_scale: float | None = Field(default=None, gt=0, le=5, allow_inf_nan=False)
+
+    @field_validator("department")
+    @classmethod
+    def nonblank_department(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("blank_department")
+        return value
+
+    @model_validator(mode="after")
+    def check_gpa(self):
+        if (self.previous_term_gpa is not None and self.gpa_scale is not None
+                and self.previous_term_gpa > self.gpa_scale):
+            raise ValueError("gpa_exceeds_scale")
+        return self
 
 
 class ConditionDraft(StrictModel):
@@ -52,6 +78,50 @@ class PendingProposal(StrictModel):
     operations: list[ChangeOperation] = Field(min_length=1, max_length=8)
 
 
+class SearchPlan(StrictModel):
+    """Untrusted read-only plan, never SQL or an authorization grant."""
+    mode: Literal["search", "refine", "details", "current", "history", "reason"]
+    groups: list[list[str]] = Field(default_factory=list, max_length=4)
+    notice_ids: list[str] = Field(default_factory=list, max_length=8)
+    posted_from: date | None = None
+    posted_to: date | None = None
+
+    @field_validator("groups")
+    @classmethod
+    def validate_groups(cls, groups):
+        if any(not 1 <= len(group) <= 4 for group in groups):
+            raise ValueError("invalid_search_groups")
+        if any(not isinstance(t, str) or not 1 <= len(t.strip()) <= 80
+               or len(t) > 80 or any(ord(c) < 32 for c in t)
+               for group in groups for t in group):
+            raise ValueError("invalid_search_term")
+        return groups
+
+    @field_validator("notice_ids")
+    @classmethod
+    def validate_ids(cls, ids):
+        if len(set(ids)) != len(ids) or any(not i.isascii() or not i.isdecimal()
+                    or len(i) > 19 or not 0 < int(i) <= 9223372036854775807 for i in ids):
+            raise ValueError("invalid_search_ids")
+        return ids
+
+    @model_validator(mode="after")
+    def shape(self):
+        if self.mode == "search" and ((not self.groups and not self.posted_from and not self.posted_to) or self.notice_ids):
+            raise ValueError("search_requires_terms")
+        if self.mode == "refine" and not self.groups and not self.posted_from and not self.posted_to:
+            raise ValueError("refine_requires_terms")
+        if self.mode in {"details", "reason"} and not self.notice_ids:
+            raise ValueError("details_requires_references")
+        if self.mode in {"current", "history"} and (self.groups or self.notice_ids or self.posted_from or self.posted_to):
+            raise ValueError("invalid_saved_result_query")
+        if self.mode in {"details", "reason"} and (self.posted_from or self.posted_to):
+            raise ValueError("invalid_reference_date_filter")
+        if self.posted_from and self.posted_to and self.posted_from > self.posted_to:
+            raise ValueError("invalid_search_date_range")
+        return self
+
+
 class DialogueRequest(StrictModel):
     message: str = Field(min_length=1, max_length=2000)
     preference_version: int = Field(ge=0)
@@ -60,6 +130,10 @@ class DialogueRequest(StrictModel):
     pending_proposal: PendingProposal | None = None
     unresolved_question: str | None = Field(default=None, max_length=500)
     trace_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+    notice_search_enabled: bool = False
+    recent_notice_ids: list[str] = Field(default_factory=list, max_length=8)
+    today_kst: date | None = None
+    academic_profile: AcademicProfile | None = None
 
 
 class DialogueInterpretation(StrictModel):
@@ -67,6 +141,7 @@ class DialogueInterpretation(StrictModel):
     assistant_message: str = Field(min_length=1, max_length=2000)
     proposed_changes: list[ChangeOperation] = Field(default_factory=list, max_length=8)
     clarification: str | None = Field(default=None, min_length=1, max_length=500)
+    search_plan: SearchPlan | None = None
 
     @model_validator(mode="after")
     def check_decision_consistency(self) -> "DialogueInterpretation":
@@ -74,7 +149,7 @@ class DialogueInterpretation(StrictModel):
             if not self.proposed_changes or self.clarification is not None:
                 raise ValueError("propose requires changes and no clarification")
         elif self.decision == "ask":
-            if self.proposed_changes or not self.clarification:
+            if self.proposed_changes or not self.clarification or self.search_plan is not None:
                 raise ValueError("ask requires clarification and no proposed changes")
         elif self.proposed_changes or self.clarification is not None:
             raise ValueError("no_change must not propose changes or ask a clarification")

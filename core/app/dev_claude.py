@@ -5,6 +5,7 @@ from app.dev_mock import LoopbackOnlyMiddleware
 from app.llm.adapter import LangChainClaudeInterpreter, DirectClaudeInterpreter
 from app.llm.budget import LocalBudget, PINNED_MODEL
 from app.main import create_app
+from app.notice.pipeline import build_claude_pipeline
 from app.telemetry import configure_local_logging, record
 
 
@@ -21,7 +22,11 @@ def create_dev_claude_app():
     adapters = {"langchain": LangChainClaudeInterpreter, "sdk": DirectClaudeInterpreter}
     if mode not in adapters:
         raise ValueError("invalid_local_adapter")
-    app = create_app(interpreter=adapters[mode](PINNED_MODEL, budget))
+    pilot = os.getenv("HAKSAPICK_ENABLE_DEV_RECOMMENDATION") == "1"
+    if pilot and (os.getenv("CI") or budget.max_calls > 6 or budget.limit > 1_000_000):
+        raise RuntimeError("Invalid local recommendation pilot limits")
+    app = create_app(interpreter=adapters[mode](PINNED_MODEL, budget),
+                     recommendation_factory=(lambda: build_claude_pipeline(budget=budget, cache_capacity=0)) if pilot else None)
     app.title = "HaksaPick B Core - LOCAL CLAUDE ONLY"
     app.add_middleware(LoopbackOnlyMiddleware)
     record("startup", "local_claude", "ok", adapter=mode, **budget.snapshot())

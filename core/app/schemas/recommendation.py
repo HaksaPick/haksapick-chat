@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
-from app.schemas.dialogue import ConfirmedPreferences
+from app.schemas.dialogue import ConfirmedPreferences, AcademicProfile
 from app.schemas.notice import Deadline, Evidence, NoticeAnalysis, NoticeInput, NoticeModel
 
 Relevance = Literal["high", "medium", "low", "unknown"]
@@ -12,30 +12,6 @@ Eligibility = Literal["met_stated_requirements", "unmet", "unknown", "not_applic
 Bucket = Literal["recommend", "review", "ineligible", "past", "excluded", "not_relevant"]
 DeadlineStatus = Literal["open", "past", "unknown", "not_applicable"]
 ExclusionMatch = Literal["required_match", "preferred_match", "none", "ambiguous"]
-
-
-class AcademicProfile(NoticeModel):
-    department: str | None = Field(default=None, min_length=1, max_length=120)
-    year: int | None = Field(default=None, ge=1, le=10, strict=True)
-    enrollment_status: Literal["enrolled", "on_leave", "graduated", "other"] | None = None
-    completed_credits: int | None = Field(default=None, ge=0, le=500, strict=True)
-    previous_term_gpa: float | None = Field(default=None, ge=0, le=5, allow_inf_nan=False)
-    # GPA scale is deliberately not inferred. Do not assert a comparison if ambiguous.
-    gpa_scale: float | None = Field(default=None, gt=0, le=5, allow_inf_nan=False)
-
-    @field_validator("department")
-    @classmethod
-    def nonblank_department(cls, value):
-        if value is not None and not value.strip():
-            raise ValueError("blank_department")
-        return value
-
-    @model_validator(mode="after")
-    def check_gpa(self):
-        if (self.previous_term_gpa is not None and self.gpa_scale is not None
-                and self.previous_term_gpa > self.gpa_scale):
-            raise ValueError("gpa_exceeds_scale")
-        return self
 
 
 ProfileField = Literal["department", "year", "enrollment_status", "completed_credits",
@@ -110,6 +86,20 @@ class RecommendationWireJudgment(NoticeModel):
     profile_fields: tuple[ProfileField, ...] = Field(max_length=6)
     conditions: dict[str, WireCondition] = Field(max_length=100)
     condition_conflict: bool = Field(strict=True)
+
+
+EvidenceId = Annotated[int, Field(strict=True, ge=1, le=100)]
+
+
+class ProviderCondition(WireCondition):
+    condition_id: str = Field(min_length=1, max_length=128)
+    evidence: tuple[EvidenceId, ...] = Field(max_length=3, description="IDs from evidence_catalog; never copy quotation text")
+
+
+class RecommendationProviderJudgment(RecommendationWireJudgment):
+    """Fixed provider tool schema; internal keyed/domain contracts are unchanged."""
+    conditions: tuple[ProviderCondition, ...] = Field(max_length=100)
+    relevance_evidence: tuple[EvidenceId, ...] = Field(default_factory=tuple, max_length=4, description="IDs from evidence_catalog")
 
 
 class RecommendationResult(NoticeModel):

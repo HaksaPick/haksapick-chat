@@ -66,6 +66,15 @@ def inspect_output(value: DialogueInterpretation, request: DialogueRequest) -> t
     for op in parsed.proposed_changes:
         if op.condition:
             fields.extend((op.condition.scope, op.condition.text))
+    if parsed.search_plan:
+        plan = parsed.search_plan
+        if not request.notice_search_enabled:
+            return DialogueInterpretation(decision="no_change", assistant_message=SAFE_MESSAGE), "search_disabled"
+        if plan.mode in {"refine", "details", "reason"} and (not request.recent_notice_ids
+                or not set(plan.notice_ids) <= set(request.recent_notice_ids)):
+            return DialogueInterpretation(decision="ask", assistant_message="어떤 공지를 말씀하시는지 다시 알려 주세요.",
+                                          clarification="어떤 공지를 말씀하시는지 다시 알려 주세요."), "invalid_search_reference"
+        fields.extend(term for group in plan.groups for term in group)
     for field in fields:
         reason = _content_reason(field)
         if reason:

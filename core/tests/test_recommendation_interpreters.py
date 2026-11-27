@@ -10,9 +10,9 @@ from app.notice.recommendation import apply_policy, RecommendationError
 from app.notice.recommendation_baseline import LexicalRecommendationInterpreter
 from app.notice.recommendation_claude import (
     LangChainClaudeRecommendationInterpreter, DirectClaudeRecommendationInterpreter,
-    TOOL_NAME, DATA_PREFIX, PROMPT,
+    TOOL_NAME, DATA_PREFIX, PROMPT, evidence_catalog,
 )
-from app.schemas.recommendation import RecommendationJudgment, RecommendationWireJudgment
+from app.schemas.recommendation import RecommendationJudgment, RecommendationWireJudgment, RecommendationProviderJudgment
 from test_recommendation_policy import inputs, judgment, NOW
 
 
@@ -64,16 +64,15 @@ def provider(request, monkeypatch):
     class FakeLC:
         def __init__(self, **kwargs):
             state.kwargs = kwargs
-        def with_structured_output(self, schema, **kwargs):
-            assert schema is RecommendationWireJudgment and kwargs == {"include_raw": True}
+        def bind_tools(self, schemas, **kwargs):
+            assert schemas == [RecommendationProviderJudgment] and kwargs == {"tool_choice": TOOL_NAME}
             return self
         def invoke(self, messages):
             state.messages = messages
             output = response()
-            return {"raw": NS(tool_calls=[{"name": state.name, "args": output}] * state.count,
-                              invalid_tool_calls=[], response_metadata={"stop_reason": state.stop},
-                              usage_metadata={"input_tokens": 100, "output_tokens": 50}),
-                    "parsed": None}
+            return NS(tool_calls=[{"name": state.name, "args": output}] * state.count,
+                      invalid_tool_calls=[], response_metadata={"stop_reason": state.stop},
+                      usage_metadata={"input_tokens": 100, "output_tokens": 50})
     class FakeSDK:
         def __init__(self, **kwargs):
             state.kwargs = kwargs
@@ -85,7 +84,7 @@ def provider(request, monkeypatch):
         def create(self, **kwargs):
             state.kwargs.update(kwargs)
             state.messages = [("system", kwargs["system"]), ("human", kwargs["messages"][0]["content"])]
-            assert kwargs["tools"][0]["input_schema"] == RecommendationWireJudgment.model_json_schema()
+            assert kwargs["tools"][0]["input_schema"] == RecommendationProviderJudgment.model_json_schema()
             assert kwargs["tool_choice"]["disable_parallel_tool_use"] is True
             output = response()
             return NS(content=[NS(type="tool_use", name=state.name, input=output)] * state.count,
@@ -103,7 +102,7 @@ def test_provider_contract_and_budget(provider):
     assert apply_policy(req, result, NOW).primary_bucket == "recommend"
     assert state.messages[0] == ("system", PROMPT)
     context = json.loads(state.messages[1][1][len(DATA_PREFIX):])
-    assert set(context) == {"notice", "analysis", "conditions", "profile"}
+    assert set(context) == {"notice", "analysis", "conditions", "profile", "evidence_catalog"}
     assert set(context["notice"]) == {"notice_id", "title", "content"}
     assert context["profile"] == {"year": 4, "enrollment_status": "enrolled"}
     assert context["analysis"]["requirements"][0]["requirement_id"] == 1
@@ -282,3 +281,84 @@ def test_met_requires_all_requirement_references(provider):
     req = req.model_copy(update={"analysis": analyze_notice(req.notice, FixedCommonAnalysis(interp))})
     with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
         adapter.interpret(req)
+
+
+def test_equivalent_condition_array_is_validated(provider):
+    adapter, state, _ = provider
+    state.output["conditions"] = [{"condition_id": cid, **value}
+                                  for cid, value in state.output["conditions"].items()]
+    assert adapter.interpret(inputs()).conditions[0].condition_id == "i"
+
+
+@pytest.mark.parametrize("mode", ["duplicate", "missing", "wrong", "bad_evidence"])
+def test_condition_array_rejects_invalid_identity_or_evidence(provider, mode):
+    adapter, state, _ = provider
+    item = {"condition_id": "i", **state.output["conditions"]["i"]}
+    entries = [item]
+    if mode == "duplicate":
+        entries.append(dict(item))
+    elif mode == "missing":
+        item.pop("condition_id")
+    elif mode == "wrong":
+        item["condition_id"] = "other"
+    else:
+        item["evidence"] = [{"field": "title", "quote": "원문에 없는 근거"}]
+    state.output["conditions"] = entries
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_provider_schema_declares_fixed_condition_array():
+    schema = RecommendationProviderJudgment.model_json_schema()
+    assert schema["properties"]["conditions"]["type"] == "array"
+    assert "condition_id" in schema["$defs"]["ProviderCondition"]["required"]
+
+
+@pytest.mark.parametrize("shape", ["object", "array"])
+def test_json_encoded_conditions_are_losslessly_decoded(provider, shape):
+    adapter, state, _ = provider
+    entries = state.output["conditions"]
+    if shape == "array":
+        entries = [{"condition_id": cid, **item} for cid, item in entries.items()]
+    state.output["conditions"] = json.dumps(entries)
+    assert adapter.interpret(inputs()).conditions[0].condition_id == "i"
+
+
+@pytest.mark.parametrize("invalid", ['{"i":{},"i":{}}', 'null', '"[]"', 'not json', '[]'])
+def test_invalid_encoded_conditions_fail_closed(provider, invalid):
+    adapter, state, _ = provider
+    state.output["conditions"] = invalid
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())
+
+
+def test_provider_reference_schema():
+    schema = RecommendationProviderJudgment.model_json_schema()
+    assert schema["properties"]["relevance_evidence"]["items"]["type"] == "integer"
+    assert schema["$defs"]["ProviderCondition"]["properties"]["evidence"]["items"]["type"] == "integer"
+
+
+def test_reference_catalog_contains_only_exact_bounded_source_spans():
+    req = inputs()
+    entries = evidence_catalog(req)
+    assert entries[0] == {"id": 1, "field": "title", "quote": req.notice.title}
+    assert len(entries) <= 64
+    for e in entries:
+        assert e["quote"] in (req.notice.title if e["field"] == "title" else req.notice.content)
+
+
+def test_reference_transport_reconstructs_exact_quotes(provider):
+    adapter, state, _ = provider
+    state.output["relevance_evidence"] = [1]
+    state.output["conditions"]["i"]["evidence"] = [1]
+    result = adapter.interpret(inputs())
+    assert result.relevance_evidence[0].quote == inputs().notice.title
+    assert result.conditions[0].evidence == result.relevance_evidence
+
+
+@pytest.mark.parametrize("bad", [[999], [0], [True], ["1"], [1, 1]])
+def test_invalid_evidence_reference_rejected(provider, bad):
+    adapter, state, _ = provider
+    state.output["conditions"]["i"]["evidence"] = bad
+    with pytest.raises(RecommendationError, match="invalid_recommendation_output"):
+        adapter.interpret(inputs())

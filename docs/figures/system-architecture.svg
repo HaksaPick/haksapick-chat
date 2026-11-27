@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="415" viewBox="0 0 860 415" role="img">
+<title>HaksaPick B: user-flow architecture</title>
+<rect width="860" height="415" rx="12" fill="#fff"/>
+<g font-family="Arial, sans-serif" fill="#172033" text-anchor="middle">
+<text x="430" y="30" font-size="22" font-weight="bold">HaksaPick B: user-flow architecture</text>
+<rect x="150" y="45" width="560" height="49" rx="7" fill="#edf4fa" stroke="#66849c"/>
+<text x="430" y="64" font-size="15" font-weight="bold">React</text>
+<text x="430" y="81" font-size="12">Chat, recent 12 messages, approval UI</text>
+<path d="M430 94 V109 M425 103 L430 109 L435 103" fill="none" stroke="#526174" stroke-width="1.5"/>
+<rect x="150" y="110" width="560" height="49" rx="7" fill="#edf4fa" stroke="#66849c"/>
+<text x="430" y="129" font-size="15" font-weight="bold">Spring Backend</text>
+<text x="430" y="146" font-size="12">JWT, rate limit, confirmed preference / proposal storage</text>
+<path d="M430 159 V174 M425 168 L430 174 L435 168" fill="none" stroke="#526174" stroke-width="1.5"/>
+<rect x="150" y="175" width="560" height="49" rx="7" fill="#edf4fa" stroke="#66849c"/>
+<text x="430" y="194" font-size="15" font-weight="bold">FastAPI Core</text>
+<text x="430" y="211" font-size="12">Validated context, workflow, output guard</text>
+<path d="M430 224 V239 M425 233 L430 239 L435 233" fill="none" stroke="#526174" stroke-width="1.5"/>
+<rect x="150" y="240" width="560" height="49" rx="7" fill="#edf4fa" stroke="#66849c"/>
+<text x="430" y="259" font-size="15" font-weight="bold">Claude Haiku via LangChain</text>
+<text x="430" y="276" font-size="12">Structured interpretation / notice analysis / personal judgment</text>
+<path d="M430 289 V304 M425 298 L430 304 L435 298" fill="none" stroke="#526174" stroke-width="1.5"/>
+<rect x="150" y="305" width="560" height="49" rx="7" fill="#edf4fa" stroke="#66849c"/>
+<text x="430" y="324" font-size="15" font-weight="bold">Backend + React</text>
+<text x="430" y="341" font-size="12">Stage proposal, separate approval API; return result</text>
+<text x="430" y="400" font-size="12" fill="#526174">A / C production integration and shared database contract remain pending.</text>
+</g></svg>

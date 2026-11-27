@@ -12,8 +12,7 @@ public class PreferenceState {
     private Long lockVersion;
     @Column(nullable = false)
     private long stateVersion;
-    @Lob
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "text")
     private String conditionsJson;
 
     protected PreferenceState() {}

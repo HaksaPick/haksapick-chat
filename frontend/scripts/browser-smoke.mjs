@@ -1,14 +1,21 @@
 // Node 22 + preinstalled Chromium/Chrome; no new npm dependencies.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 
-const browser = process.env.CHROME_BIN || ['google-chrome', 'chromium', 'chromium-browser'].find(name =>
+const windowsChrome = process.platform === 'win32'
+  ? [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']]
+      .filter(Boolean).map(root => join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+      .find(existsSync)
+  : undefined;
+const browser = process.env.CHROME_BIN || windowsChrome || ['google-chrome', 'chromium', 'chromium-browser'].find(name =>
   spawnSync(name, ['--version'], { stdio: 'ignore' }).status === 0);
 if (!browser) throw Error('Chrome/Chromium required; set CHROME_BIN to its executable path');
 const connected = process.env.B_CONNECTED_TEST_URL;
+const searchFixture = process.env.B_CONNECTED_SEARCH_FIXTURE === '1';
 const profile = await mkdtemp(join(tmpdir(), 'haksapick-smoke-'));
 let server, proc, socket;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -125,16 +132,19 @@ try {
     };
     await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await expect("!!document.querySelector('.hpc-nav-chat')",'connected preview booted');
+    await expect("!!document.querySelector('[aria-label=\"초기 학적 정보 설정\"] button[type=submit]')",'initial academic profile form is displayed');
+    await evaluate("document.querySelector('[aria-label=\"초기 학적 정보 설정\"] button[type=submit]').click()");
+    await expect("!document.querySelector('[aria-label=\"초기 학적 정보 설정\"]')",'optional empty profile saved through Spring');
     await openChat();
-    await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 0')",'initial preferences loaded from Spring');
+    await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'initial preferences loaded from Spring');
     await send('현장실습 모집은 포함하고 국가장학금 신청 안내는 제외해줘');
-    await expect("document.querySelectorAll('.hpc-proposal-rows li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 0')",'FastAPI proposal returned; before approval confirmed DB remains unchanged');
+    await expect("document.querySelectorAll('.hpc-proposal-rows li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'FastAPI proposal returned; before approval confirmed DB remains unchanged');
     if(!network.some(r=>r.path==='/api/tools/haksapick/chat'&&r.status===200&&r.trace)){
       await diagnose('trace header missing');throw Error('trace header missing');
     }
     console.log('PASS: server trace header reaches browser');
     await click('.hpc-proposal .hpc-btn-primary');
-    await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
+    await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
     // Verify that submitting from a visible composer preserves the user's page position.
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
     await evaluate("window.scrollTo(0,0)");
@@ -143,35 +153,101 @@ try {
     await expect("document.querySelectorAll('.hpc-proposal').length===2 && !!document.querySelector('.hpc-proposal-actions .hpc-btn-subtle')",'second proposal available');
     await expect("Math.abs(window.scrollY-"+JSON.stringify(beforeSubmit)+")<2 && (()=>{const s=document.querySelector('.hpc-chat-scroll');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2})()",'reply scrolls conversation bottom without moving outer page');
     await click('.hpc-proposal-actions .hpc-btn-subtle');
-    await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2",'cancel leaves approved conditions unchanged');
+    await expect("Array.from(document.querySelectorAll('.hpc-proposal-status')).some(x=>x.textContent.includes('취소됨')) && document.querySelectorAll('.hpc-confirmed-list li').length===2 && !document.querySelector('.hpc-pending-strip')",'cancel leaves approved conditions unchanged and clears pending strip');
     // Exercise native wheel scrolling on the actual nested chat and page.
     // A new gesture at a boundary must chain to the outer page.
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
     await expect("document.scrollingElement.scrollHeight>innerHeight+20 && document.querySelector('.hpc-chat-scroll').scrollHeight>document.querySelector('.hpc-chat-scroll').clientHeight+200",'inner and outer scroll ranges exist');
-    const wheel=async deltaY=>{
-      const point=await evaluate("(()=>{const r=document.querySelector('.hpc-chat-scroll').getBoundingClientRect();return {x:r.left+r.width/2,y:(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2}})()");
+    const wheel=async (deltaY, freshGesture=false)=>{
+      // CDP wheel events can be latched to a previous scroll target. Move the
+      // pointer away and allow the prior gesture to expire before a boundary test.
+      if(freshGesture){
+        await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+        await pause(1500);
+      }
+      const point=await evaluate("(()=>{const s=document.querySelector('.hpc-chat-scroll'),r=s.getBoundingClientRect(),x=(Math.max(0,r.left)+Math.min(innerWidth,r.right))/2,y=(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2;return s.contains(document.elementFromPoint(x,y))?{x,y}:null})()");
+      if(!point){await diagnose('wheel target not visible');throw Error('wheel target not visible');}
+      await call('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+      const scrollState=()=>evaluate("(()=>{const s=document.querySelector('.hpc-chat-scroll');return {outer:window.scrollY,outerMax:document.scrollingElement.scrollHeight-innerHeight,inner:s.scrollTop,innerMax:s.scrollHeight-s.clientHeight,overscroll:getComputedStyle(s).overscrollBehaviorY}})()");
+      console.log('WHEEL_BEFORE '+JSON.stringify({deltaY,point,state:await scrollState()}));
       await call('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY});
       await pause(350);
+      console.log('WHEEL_AFTER '+JSON.stringify({deltaY,state:await scrollState()}));
     };
     await evaluate("(()=>{window.scrollTo(0,0);document.querySelector('.hpc-chat-scroll').scrollTop=40})()");
     await expect("window.scrollY===0 && document.querySelector('.hpc-chat-scroll').scrollTop>=39",'inner scroll positioned away from boundary');
     await wheel(80);
     await expect("window.scrollY===0 && document.querySelector('.hpc-chat-scroll').scrollTop>40",'wheel scrolls chat first while content remains');
     await evaluate("(()=>{const s=document.querySelector('.hpc-chat-scroll');s.scrollTop=s.scrollHeight;window.scrollTo(0,0)})()");
-    await pause(400);
-    await wheel(180);
+    await expect("window.scrollY===0 && (()=>{const s=document.querySelector('.hpc-chat-scroll');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2})()",'chat bottom positioned before fresh wheel');
+    await wheel(180,true);
     await expect("window.scrollY>0 && Math.abs(document.querySelector('.hpc-chat-scroll').scrollHeight-document.querySelector('.hpc-chat-scroll').clientHeight-document.querySelector('.hpc-chat-scroll').scrollTop)<2",'wheel at chat bottom chains to outer page');
     await evaluate("(()=>{window.scrollTo(0,document.scrollingElement.scrollHeight);document.querySelector('.hpc-chat-scroll').scrollTop=0})()");
-    await pause(400);
+    await expect("window.scrollY>0 && document.querySelector('.hpc-chat-scroll').scrollTop<2",'chat top positioned before fresh wheel');
     const outerBottom=await evaluate('window.scrollY');
-    await wheel(-180);
+    await wheel(-180,true);
     await expect("window.scrollY<"+outerBottom+" && document.querySelector('.hpc-chat-scroll').scrollTop<2",'wheel at chat top chains to outer page');
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     const oldTimeOrigin=await evaluate('performance.timeOrigin');
     await call('Page.reload',{ignoreCache:true});
     await expect('performance.timeOrigin !== '+JSON.stringify(oldTimeOrigin)+" && document.readyState==='complete' && !!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'new document reloaded');
     await openChat();
-    await expect("document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'fresh browser page reads persisted server conditions');
+    await expect("document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'fresh browser page reads persisted server conditions');
+    if (searchFixture) {
+      await send('AI 인턴이랑 현장실습 공지 찾아줘');
+      await expect("document.querySelectorAll('.hpc-search-results:last-of-type .hpc-source-card').length===3 && document.querySelector('.hpc-search-heading').textContent.includes('가상 공지')",'synthetic search cards visible');
+      await send('그중 대전만 보여줘');
+      await expect("document.querySelectorAll('.hpc-search-results').length===2 && [...document.querySelectorAll('.hpc-search-results')].at(-1).querySelectorAll('.hpc-source-card').length===2",'browser follow-up narrows prior sources');
+      await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'browser search leaves approved conditions unchanged');
+      await evaluate("([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button')).click()");
+      await expect("document.querySelectorAll('.hpc-search-results').length===3 && [...document.querySelectorAll('.hpc-search-results')].at(-1).querySelectorAll('.hpc-source-card').length===1",'detail button retrieves one referenced notice card');
+      await send('최근 장학금 공지도 찾아줘');
+      await expect("document.querySelectorAll('.hpc-message-assistant').length===4 && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-message-hint')",'broad scholarship lookup does not demand clarification');
+      await send('인턴 모집을 포함해줘');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary')",'new pending proposal visible');
+      await send('최근 장학금 공지도 찾아줘');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !!document.querySelector('.hpc-composer-wrap .hpc-review-pending')",'pending card stays in original reply during unrelated search');
+      await expect("!!document.querySelector('.hpc-pending-strip') && !document.querySelector('.hpc-review-pending')?.disabled && !document.querySelector('.hpc-aside .hpc-review-pending')",'compact pending review action next to composer');
+      const beforeReviewNetwork=network.length;
+      await click('.hpc-review-pending');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'composer review action reveals same proposal without approval');
+      if(network.length!==beforeReviewNetwork){await diagnose('review action unexpectedly made a network request');throw Error('review action unexpectedly made a network request');}
+      // The harness has already made two HTTP chat calls plus eight browser
+      // calls for this owner. Let the real 60-second admission window expire.
+      // Keep production/local rate limits unchanged; never retry a submission.
+      console.log('Waiting for chat admission window to reset (61 seconds)');
+      await pause(61000);
+      const freshChatReply=async (action,label)=>{
+        const previous=await evaluate("document.querySelectorAll('.hpc-message-assistant').length");
+        const previousResponses=network.filter(r=>r.path==='/api/tools/haksapick/chat'&&typeof r.status==='number').length;
+        await action();
+        try {
+          await retry(()=>network.filter(r=>r.path==='/api/tools/haksapick/chat'&&typeof r.status==='number').length>previousResponses,15000);
+        } catch {await diagnose(label+' response missing');throw Error(label+' response missing');}
+        const received=network.filter(r=>r.path==='/api/tools/haksapick/chat'&&typeof r.status==='number').slice(previousResponses);
+        if(received.length!==1 || received[0].status!==200){await diagnose(label+' HTTP result');throw Error(label+' HTTP result');}
+        await expect("document.querySelectorAll('.hpc-message-assistant').length==="+(previous+1)+" && !document.querySelector('#hpc-message-input')?.disabled",label+' fresh successful reply');
+      };
+      await expect("!([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button'))?.disabled",'latest detail action ready');
+      await freshChatReply(()=>evaluate("([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button')).click()"),'pending detail lookup');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1",'pending card stays in place during detail lookup');
+      await freshChatReply(()=>send('앞으로도 이런 공지를 받고 싶어'),'explicit pending review');
+      await expect("document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'existing approval controls move to latest reply without automatic approval');
+      // The card can render before submit() clears its busy state. Do not
+      // click a disabled button, retry an approval, or target an older card.
+      const latestApprovalButton="(()=>[...document.querySelectorAll('.hpc-message-assistant')].at(-1)?.querySelector('.hpc-proposal .hpc-btn-primary'))()";
+      await expect("(()=>{const b="+latestApprovalButton+";return !!b && !b.disabled && !document.querySelector('#hpc-message-input')?.disabled})()",'latest approval button enabled after reply');
+      const priorApprovals=network.filter(r=>r.path.endsWith('/approve')).length;
+      const clicked=await evaluate("(()=>{const b="+latestApprovalButton+";if(!b||b.disabled)return false;b.click();return true})()");
+      if(!clicked){await diagnose('latest approval button not actionable');throw Error('latest approval button not actionable');}
+      try{await retry(()=>network.filter(r=>r.path.endsWith('/approve')).length>priorApprovals,15000);}
+      catch{await diagnose('latest approval request missing');throw Error('latest approval request missing');}
+      if(network.filter(r=>r.path.endsWith('/approve')).length!==priorApprovals+1 ||
+          network.filter(r=>r.path.endsWith('/approve')).at(-1)?.status!==200){
+        await diagnose('latest approval HTTP result');throw Error('latest approval HTTP result');
+      }
+      await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 3') && [...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && !document.querySelector('.hpc-pending-strip')",'latest approval action persists same pending proposal and clears pending strip');
+    }
   } else {
   const outcome = await retry(async () => {
     const response = await call('Runtime.evaluate', {

@@ -8,13 +8,14 @@ from threading import Lock
 from typing import Literal, Protocol, TypedDict
 
 from app.llm.budget import (
-    LocalBudget, MAX_OUTPUT_TOKENS, MAX_RECOMMENDATION_OUTPUT_TOKENS, reservation_for,
+    LocalBudget, MAX_NOTICE_OUTPUT_TOKENS, MAX_RECOMMENDATION_OUTPUT_TOKENS, reservation_for,
 )
-from app.notice.analysis import NoticeInterpreter, analyze_notice, content_digest
+from app.notice.analysis import NoticeAnalysisError, NoticeInterpreter, analyze_notice, content_digest, validate_interpretation
 from app.notice.candidates import MAX_CANDIDATES
 from app.notice.retrieval import (DEFAULT_RETRIEVAL, STRATEGIES, RetrievalStrategy,
                                   rank_for_recommendation)
 from app.notice.recommendation import apply_policy, recommendation_sort_key, validate_request
+from app.telemetry import record
 from app.schemas.dialogue import ConfirmedPreferences
 from app.schemas.notice import NoticeAnalysis, NoticeInput
 from app.schemas.recommendation import (
@@ -55,6 +56,7 @@ class BatchResult:
     retrieval_used: RetrievalStrategy
     retrieval_positive_count: int
     retrieval_fallback_reason: str | None
+    common_analyses: tuple[NoticeAnalysis, ...] = ()
 
     @property
     def total(self):
@@ -68,6 +70,7 @@ class ItemState(TypedDict, total=False):
     version: int
     now: datetime
     analysis: NoticeAnalysis
+    supplied_analysis: NoticeAnalysis
     result: RecommendationResult
     failure: PipelineFailure
     cache_hit: bool
@@ -116,6 +119,10 @@ class RecommendationPipeline:
         self._lock = Lock()
         self._graph = self._build_graph() if engine == "langgraph" else None
 
+    @property
+    def analysis_revision(self):
+        return self._analysis_revision
+
     def _key(self, notice):
         digest = content_digest(notice)
         return (self._analysis_revision, notice.notice_id,
@@ -160,17 +167,36 @@ class RecommendationPipeline:
     def _analyze(self, state: ItemState) -> dict:
         n = state["notice"]
         key = self._key(n)
+        cached = state.get("supplied_analysis")
+        if cached is not None:
+            try:
+                cached = NoticeAnalysis.model_validate(cached)
+                if (cached.notice_id != n.notice_id or cached.notice_version != key[2]
+                        or cached.content_sha256 != key[3] or cached.source_url != n.source_url
+                        or cached.published_at != n.published_at):
+                    raise ValueError("cached_source_mismatch")
+                validate_interpretation(n, cached.interpretation)
+                return {"analysis": cached, "cache_hit": True}
+            except ValueError:
+                # Corrupt/stale cache is a miss, never an authoritative judgment.
+                pass
         cached = self._get(key)
         if cached is not None:
             return {"analysis": cached, "cache_hit": True}
-        if self._budget_blocked(self._notice_interpreter, MAX_OUTPUT_TOKENS):
+        if self._budget_blocked(self._notice_interpreter, MAX_NOTICE_OUTPUT_TOKENS):
             return {"failure": self._failure(state, "analysis", "budget_blocked")}
         try:
             analysis = analyze_notice(n, self._notice_interpreter)
             self._put(key, analysis)
             return {"analysis": analysis, "analysis_attempted": True}
-        except Exception:
-            # Never expose raw provider exceptions or turn failures into recommendations.
+        except Exception as exc:
+            # Stable code allowlist; no source text, raw error, or user information.
+            known = {"notice_id_mismatch", "evidence_not_in_source", "deadline_text_not_in_evidence",
+                     "deadline_date_not_supported", "deadline_time_not_supported", "deadline_time_ambiguous",
+                     "invalid_source_date", "invalid_source_time", "invalid_analysis", "interpreter_failed",
+                     "invalid_notice", "notice_context_limit"}
+            code = str(exc) if isinstance(exc, NoticeAnalysisError) and str(exc) in known else "other"
+            record("recommendation", "notice_analysis_validation", "error", reason=code)
             return {"failure": self._failure(state, "analysis", "analysis_failed"),
                     "analysis_attempted": True}
 
@@ -191,7 +217,14 @@ class RecommendationPipeline:
             raw = self._recommendation_interpreter.interpret(request.model_copy(deep=True))
             result = apply_policy(request, raw, state["now"])
             return {"result": result, "recommendation_attempted": True}
-        except Exception:
+        except Exception as exc:
+            from app.notice.recommendation import RecommendationError
+            known = {"analysis_source_mismatch", "condition_coverage_mismatch", "judgment_notice_mismatch",
+                     "judgment_evidence_not_in_source", "missing_profile_fact", "eligibility_without_stated_requirements",
+                     "eligibility_not_applicable_mismatch", "eligibility_requirement_evidence_required",
+                     "relevance_condition_conflict", "condition_conflict_without_conditions"}
+            code = str(exc) if isinstance(exc, RecommendationError) and str(exc) in known else "other"
+            record("recommendation", "personalization_validation", "error", reason=code)
             return {"failure": self._failure(state, "recommendation", "recommendation_failed"),
                     "recommendation_attempted": attempted}
 
@@ -218,7 +251,8 @@ class RecommendationPipeline:
 
     def run(self, notices: list[NoticeInput] | tuple[NoticeInput, ...], *,
             confirmed_preferences: ConfirmedPreferences, preference_version: int,
-            academic_profile: AcademicProfile, now: datetime) -> BatchResult:
+            academic_profile: AcademicProfile, now: datetime,
+            supplied_analyses: dict[str, NoticeAnalysis] | None = None) -> BatchResult:
         # Batch envelope errors are rejected before any interpreter invocation.
         if type(preference_version) is not int or preference_version < 0:
             raise ValueError("invalid_preference_version")
@@ -241,13 +275,19 @@ class RecommendationPipeline:
         ranked = rank_for_recommendation(tuple(unique.values()), prefs,
                                          strategy=self._retrieval_strategy)
         before = self._budget.snapshot() if self._budget else None
-        results, failures = [], []
+        results, failures, common_analyses = [], [], []
         hits = analysis_attempts = recommendation_attempts = 0
         for candidate in ranked.notices:
-            state = self._run_item({
+            item = {
                 "notice": candidate, "preferences": prefs,
                 "profile": profile, "version": preference_version, "now": now,
-            })
+            }
+            supplied = (supplied_analyses or {}).get(candidate.notice_id)
+            if supplied is not None:
+                item["supplied_analysis"] = supplied
+            state = self._run_item(item)
+            if "analysis" in state:
+                common_analyses.append(state["analysis"])
             hits += bool(state.get("cache_hit"))
             analysis_attempts += bool(state.get("analysis_attempted"))
             recommendation_attempts += bool(state.get("recommendation_attempted"))
@@ -261,6 +301,7 @@ class RecommendationPipeline:
             tuple(results), tuple(failures), hits, analysis_attempts, recommendation_attempts,
             before, self._budget.snapshot() if self._budget else None,
             ranked.requested, ranked.used, ranked.positive_count, ranked.fallback_reason,
+            tuple(common_analyses),
         )
 
 

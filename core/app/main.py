@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
+from datetime import datetime, timezone
+from threading import Lock, BoundedSemaphore
+from typing import Callable
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,7 +15,11 @@ from pydantic import ValidationError
 
 from app.dialogue.workflow import LangGraphDialogueRunner
 from app.llm.adapter import DialogueInterpreter, LangChainClaudeInterpreter
-from app.llm.budget import BudgetExceeded
+from app.llm.budget import BudgetExceeded, LocalBudget
+from app.notice.pipeline import RecommendationPipeline, build_claude_pipeline
+from app.notice.rank_api import RankRequest, RankResponse, rank_page
+from app.notice.batch_api import (RecommendationBatchRequest, RecommendationBatchResponse,
+                                  prepare_batch, execute_batch)
 from app.telemetry import record, traced_request
 from app.schemas.dialogue import DialogueRequest, DialogueResponse
 from app.security import InternalRequestBoundary, ContextLimit, provider_slots, serialize_context
@@ -19,11 +27,30 @@ from app.security import InternalRequestBoundary, ContextLimit, provider_slots, 
 logger = logging.getLogger("haksapick.api")
 
 
-def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
+def create_app(interpreter: DialogueInterpreter | None = None, *,
+               recommendation_factory: Callable[[], RecommendationPipeline] | None = None,
+               clock: Callable[[], datetime] | None = None) -> FastAPI:
     app = FastAPI(title="HaksaPick B Core", version="0.1.0")
 
     app.add_middleware(InternalRequestBoundary)
     slots = provider_slots()
+    rank_slots = BoundedSemaphore(2)
+    recommendation_budget = None
+    budget_lock = Lock()
+    now = clock or (lambda: datetime.now(timezone.utc))
+
+    def make_recommendation_pipeline():
+        nonlocal recommendation_budget
+        if recommendation_factory is not None:
+            return recommendation_factory()
+        if os.getenv("HAKSAPICK_RECOMMENDATION_ENABLED") != "1":
+            raise HTTPException(status_code=503, detail="recommendation_disabled")
+        # Shared process-local budget. The Backend supplies version-bound public common-analysis cache entries.
+        with budget_lock:
+            if recommendation_budget is None:
+                recommendation_budget = LocalBudget.from_env()
+            budget = recommendation_budget
+        return build_claude_pipeline(budget=budget, cache_capacity=0)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, _error: RequestValidationError):
@@ -71,6 +98,42 @@ def create_app(interpreter: DialogueInterpreter | None = None) -> FastAPI:
                 request.trace_id, type(exc).__name__,
             )
             raise HTTPException(status_code=503, detail="llm_unavailable") from None
+        finally:
+            slots.release()
+
+    @app.post("/internal/haksapick/rank", response_model=RankResponse)
+    def rank(request: RankRequest) -> RankResponse:
+        if not rank_slots.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="rank_capacity_limit")
+        try:
+            serialize_context(request)
+            return rank_page(request)
+        except ContextLimit:
+            raise HTTPException(status_code=413, detail="context_limit") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="invalid_notice_batch") from None
+        finally:
+            rank_slots.release()
+
+    @app.post("/internal/haksapick/recommend", response_model=RecommendationBatchResponse)
+    def recommend(request: RecommendationBatchRequest) -> RecommendationBatchResponse:
+        try:
+            serialize_context(request)
+            prepared = prepare_batch(request)
+        except ContextLimit:
+            raise HTTPException(status_code=413, detail="context_limit") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="invalid_notice_batch") from None
+        if not slots.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="core_capacity_limit")
+        try:
+            pipeline = make_recommendation_pipeline()
+            return execute_batch(request, prepared, pipeline, now=now())
+        except HTTPException:
+            raise
+        except Exception:
+            # No raw provider errors or request content in logs or response.
+            raise HTTPException(status_code=503, detail="recommendation_unavailable") from None
         finally:
             slots.release()
 

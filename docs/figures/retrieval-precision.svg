@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="530" viewBox="0 0 860 530" role="img">
+<title>Retrieval: positive-score candidate precision</title>
+<desc>Dev + holdout; candidate reduction is not enabled in runtime.</desc>
+<rect width="860" height="530" rx="12" fill="#fff"/>
+<g font-family="Arial, sans-serif" fill="#172033">
+<text x="24" y="32" font-size="22" font-weight="bold">Retrieval: positive-score candidate precision</text>
+<text x="24" y="55" font-size="12" fill="#526174">Dev + holdout; candidate reduction is not enabled in runtime.</text>
+<text x="24" y="95" font-size="14">Keyword</text>
+<rect x="218" y="78" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="78" width="425.00" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="95" font-size="14" font-weight="bold">100.0% (6/6)</text>
+<text x="24" y="135" font-size="14">BM25 word</text>
+<rect x="218" y="118" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="118" width="196.95" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="135" font-size="14" font-weight="bold">46.3% (19/41)</text>
+<text x="24" y="175" font-size="14">BM25 bigram</text>
+<rect x="218" y="158" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="158" width="120.79" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="175" font-size="14" font-weight="bold">28.4% (27/95)</text>
+<text x="24" y="215" font-size="14">Dictionary word</text>
+<rect x="218" y="198" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="198" width="208.33" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="215" font-size="14" font-weight="bold">49.0% (25/51)</text>
+<text x="24" y="255" font-size="14">Dictionary bigram</text>
+<rect x="218" y="238" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="238" width="103.48" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="255" font-size="14" font-weight="bold">24.3% (28/115)</text>
+<text x="24" y="295" font-size="14">TF-IDF word</text>
+<rect x="218" y="278" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="278" width="196.95" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="295" font-size="14" font-weight="bold">46.3% (19/41)</text>
+<text x="24" y="335" font-size="14">TF-IDF bigram</text>
+<rect x="218" y="318" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="318" width="120.79" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="335" font-size="14" font-weight="bold">28.4% (27/95)</text>
+<text x="24" y="375" font-size="14">Claude word</text>
+<rect x="218" y="358" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="358" width="128.49" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="375" font-size="14" font-weight="bold">30.2% (26/86)</text>
+<text x="24" y="415" font-size="14">Claude bigram</text>
+<rect x="218" y="398" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="398" width="75.32" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="415" font-size="14" font-weight="bold">17.7% (28/158)</text>
+<text x="24" y="455" font-size="14">All candidates</text>
+<rect x="218" y="438" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="438" width="39.13" height="24" rx="4" fill="#176e61"/>
+<text x="654" y="455" font-size="14" font-weight="bold">9.2% (29/315)</text>
+<text x="24" y="514" font-size="11" fill="#526174">Source: committed evaluation summary | automatic metrics, scope as stated</text>
+</g>
+</svg>

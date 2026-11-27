@@ -12,6 +12,9 @@ MAX_BODY_BYTES = 256 * 1024
 MAX_CONTEXT_BYTES = 128 * 1024
 MAX_CONCURRENT = 4
 PATH = "/internal/haksapick/interpret"
+RECOMMEND_PATH = "/internal/haksapick/recommend"
+RANK_PATH = "/internal/haksapick/rank"
+PROTECTED_PATHS = frozenset({PATH, RECOMMEND_PATH, RANK_PATH})
 
 
 class ContextLimit(ValueError):
@@ -20,7 +23,7 @@ class ContextLimit(ValueError):
 
 def serialize_context(request) -> str:
     # Never silently truncate confirmed exclusions or other authoritative state.
-    context = json.dumps(request.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
+    context = json.dumps(request.model_dump(mode="json", exclude={"academic_profile"} if getattr(request,"academic_profile",None) is None else None), ensure_ascii=False, separators=(",", ":"))
     if len(context.encode("utf-8")) > MAX_CONTEXT_BYTES:
         raise ContextLimit("context_limit")
     return context
@@ -36,7 +39,7 @@ class InternalRequestBoundary:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != PATH:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] not in PROTECTED_PATHS:
             return await self.app(scope, receive, send)
 
         async def reject(status, detail):

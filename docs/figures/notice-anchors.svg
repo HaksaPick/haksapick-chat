@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="330" viewBox="0 0 860 330" role="img">
+<title>Notice analysis: development anchor recall</title>
+<desc>Automatic anchor coverage; not proof of semantic correctness.</desc>
+<rect width="860" height="330" rx="12" fill="#fff"/>
+<g font-family="Arial, sans-serif" fill="#172033">
+<text x="24" y="32" font-size="22" font-weight="bold">Notice analysis: development anchor recall</text>
+<text x="24" y="55" font-size="12" fill="#526174">Automatic anchor coverage; not proof of semantic correctness.</text>
+<text x="24" y="95" font-size="14">Claude V2</text>
+<rect x="218" y="78" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="78" width="377.78" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="95" font-size="14" font-weight="bold">88.9% (24/27)</text>
+<text x="24" y="135" font-size="14">Claude V3</text>
+<rect x="218" y="118" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="118" width="267.59" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="135" font-size="14" font-weight="bold">63.0% (17/27)</text>
+<text x="24" y="175" font-size="14">Claude V4</text>
+<rect x="218" y="158" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="158" width="173.15" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="175" font-size="14" font-weight="bold">40.7% (11/27)</text>
+<text x="24" y="215" font-size="14">Claude V5</text>
+<rect x="218" y="198" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="198" width="393.52" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="215" font-size="14" font-weight="bold">92.6% (25/27)</text>
+<text x="24" y="255" font-size="14">Claude V6</text>
+<rect x="218" y="238" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="238" width="425.00" height="24" rx="4" fill="#176e61"/>
+<text x="654" y="255" font-size="14" font-weight="bold">100.0% (27/27)</text>
+<text x="24" y="314" font-size="11" fill="#526174">Source: committed evaluation summary | automatic metrics, scope as stated</text>
+</g>
+</svg>

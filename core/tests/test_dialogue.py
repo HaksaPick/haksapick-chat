@@ -213,3 +213,36 @@ def test_identical_pending_proposal_is_not_recreated(runner):
     result = runner(fake).run(pending_request("인턴 모집 공지를 추가해줘"))
     assert result.decision == "no_change" and not result.proposed_changes
     assert fake.calls == 1
+
+
+@pytest.mark.parametrize("runner", [LangGraphDialogueRunner, BasicDialogueRunner])
+@pytest.mark.parametrize("message", ["정보 가져와줘", "현장실습 모집 공지를 알려줘", "현장실습 공지 찾아줘"])
+def test_notice_lookup_not_a_preference_mutation(runner, message):
+    fake = FakeInterpreter(None)
+    request = request_with_confirmed().model_copy(update={"message": message})
+    result = runner(fake).run(request)
+    assert result.decision == "no_change" and not result.proposed_changes
+    assert "실제 공지 조회" in result.assistant_message
+    assert fake.calls == 0
+
+
+@pytest.mark.parametrize("runner", [LangGraphDialogueRunner, BasicDialogueRunner])
+def test_confirmed_duplicate_and_normalized_duplicate_are_blocked(runner):
+    fake = FakeInterpreter(DialogueInterpretation(
+        decision="propose", assistant_message="검토해 주세요.",
+        proposed_changes=[ChangeOperation(operation="add", condition={"polarity":"include", "text":"  현장실습  "})]))
+    request = request_with_confirmed().model_copy(update={"message":"현장실습 조건을 다시 추가해줘"})
+    result = runner(fake).run(request)
+    assert result.decision == "no_change"
+    assert not result.proposed_changes
+    assert "중복" in result.assistant_message
+    assert fake.calls == 1
+
+
+@pytest.mark.parametrize("runner", [LangGraphDialogueRunner, BasicDialogueRunner])
+def test_duplicate_within_new_proposal_is_blocked(runner):
+    op = ChangeOperation(operation="add", condition={"polarity":"include", "text":"인턴"})
+    fake = FakeInterpreter(DialogueInterpretation(decision="propose", assistant_message="검토해 주세요.",
+        proposed_changes=[op, op]))
+    result = runner(fake).run(DialogueRequest(message="인턴 조건 추가", preference_version=0))
+    assert result.decision == "no_change" and not result.proposed_changes

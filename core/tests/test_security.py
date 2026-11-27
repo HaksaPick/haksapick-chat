@@ -88,3 +88,16 @@ def test_core_slot_released_after_failure():
     with TestClient(create_app(Fails())) as client:
         for _ in range(MAX_CONCURRENT + 1):
             assert client.post(PATH, headers=AUTH, json={"message": "안녕", "preference_version": 0}).status_code == 503
+
+def test_optional_academic_profile_is_validated_and_serialized_without_owner():
+    import json
+    from pydantic import ValidationError
+    request=DialogueRequest(message="안녕",preference_version=3,academic_profile={"year":4,"enrollment_status":"enrolled"})
+    profile=json.loads(serialize_context(request))["academic_profile"]
+    assert profile["year"]==4 and profile["enrollment_status"]=="enrolled"
+    assert profile["department"] is None
+    assert "owner_id" not in profile
+    assert "academic_profile" not in json.loads(serialize_context(DialogueRequest(message="안녕",preference_version=0)))
+    for value in ({"year":"4"},{"year":True},{"year":11},{"owner_id":"other"},{"previous_term_gpa":4.5,"gpa_scale":4.0}):
+        with pytest.raises(ValidationError):
+            DialogueRequest(message="안녕",preference_version=0,academic_profile=value)

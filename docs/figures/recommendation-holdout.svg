@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="210" viewBox="0 0 860 210" role="img">
+<title>Recommendation: holdout strict match</title>
+<desc>6 synthetic cases; only 1 recommend gold; semantic review pending.</desc>
+<rect width="860" height="210" rx="12" fill="#fff"/>
+<g font-family="Arial, sans-serif" fill="#172033">
+<text x="24" y="32" font-size="22" font-weight="bold">Recommendation: holdout strict match</text>
+<text x="24" y="55" font-size="12" fill="#526174">6 synthetic cases; only 1 recommend gold; semantic review pending.</text>
+<text x="24" y="95" font-size="14">Baseline</text>
+<rect x="218" y="78" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="78" width="141.67" height="24" rx="4" fill="#4f789c"/>
+<text x="654" y="95" font-size="14" font-weight="bold">33.3% (2/6)</text>
+<text x="24" y="135" font-size="14">Claude V5</text>
+<rect x="218" y="118" width="425" height="24" rx="4" fill="#e8edf3"/>
+<rect x="218" y="118" width="425.00" height="24" rx="4" fill="#176e61"/>
+<text x="654" y="135" font-size="14" font-weight="bold">100.0% (6/6)</text>
+<text x="24" y="194" font-size="11" fill="#526174">Source: committed evaluation summary | automatic metrics, scope as stated</text>
+</g>
+</svg>

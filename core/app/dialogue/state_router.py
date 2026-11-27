@@ -7,8 +7,8 @@ import unicodedata
 from app.schemas.dialogue import DialogueInterpretation, DialogueRequest
 
 ROUTER_VERSION = "pending-ack-v1"
-APPROVAL_GUIDANCE = "기존 변경안을 반영하려면 승인하고 적용 버튼을 눌러 주세요."
-CANCEL_GUIDANCE = "기존 변경안을 취소하려면 취소 버튼을 눌러 주세요."
+APPROVAL_GUIDANCE = "기존 변경안을 반영하려면 승인하고 적용(검색 제안은 앞으로도 받아보기) 버튼을 눌러 주세요."
+CANCEL_GUIDANCE = "기존 변경안을 취소하려면 취소(검색 제안은 이번에만 보기) 버튼을 눌러 주세요."
 DUPLICATE_GUIDANCE = "같은 변경안이 검토 중이에요. 기존 변경안의 승인 또는 취소 버튼을 눌러 주세요."
 
 _POSITIVE = frozenset({
@@ -16,6 +16,8 @@ _POSITIVE = frozenset({
     "알겠어", "알겠습니다", "확인", "확인했어", "동의해", "동의합니다",
     "승인", "승인해줘", "승인해 줘", "확정", "확정해줘", "확정해 줘",
     "yes", "ok", "okay", "ㅇㅇ",
+    "앞으로도 이런 공지를 받고 싶어", "앞으로도 이런 공지를 받고 싶어요",
+    "앞으로도 받아보고 싶어", "앞으로도 받아볼래", "앞으로도 받아보고 싶어요",
 })
 _NEGATIVE = frozenset({
     "아니", "아니요", "아니야", "싫어", "취소", "취소해줘", "취소해 줘", "no", "ㄴㄴ",

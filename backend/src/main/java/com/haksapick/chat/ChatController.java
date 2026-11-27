@@ -34,6 +34,15 @@ public class ChatController {
         return preferences.read(owner(jwt));
     }
 
+    @PostMapping("/preferences/profile")
+    public Snapshot saveProfile(@AuthenticationPrincipal Jwt jwt,@RequestBody com.fasterxml.jackson.databind.JsonNode body) {
+        if(body==null || !body.isObject() || body.size()!=2 || !body.path("preference_version").isIntegralNumber()
+                || !body.path("preference_version").canConvertToLong() || body.path("preference_version").longValue()<0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"invalid_profile_request");
+        return preferences.saveProfile(owner(jwt),body.path("preference_version").longValue(),
+                AcademicProfileValidation.parse(body.path("academic_profile")));
+    }
+
     @PostMapping("/chat")
     public Reply chat(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Message message,
                       HttpServletResponse response) {
