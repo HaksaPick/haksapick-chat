@@ -2,7 +2,7 @@
 
 [배포 사이트](https://haksapick-technical-docs.vercel.app) — Vercel 인증 필요.
 
-B 저장소의 기존 README·Mermaid·개발 문서를 대체하지 않는 선택형 정적 사이트다. 실제 Archify HTML 2개와 ManimGL GIF 2개를 제공한다. GIF는 [검증 성공 실행](https://github.com/HaksaPick/haksapick-chat/actions/runs/45999364886)의 결과물이다.
+B 저장소의 기존 README·Mermaid·개발 문서를 대체하지 않는 선택형 정적 사이트다. 실제 Archify HTML 2개와 한국어 ManimGL GIF 2개를 제공한다. 한국어 GIF는 [검증 성공 실행](https://github.com/HaksaPick/haksapick-chat/actions/runs/46002316987)의 결과물이다. 카드 재생 또는 크게 보기 버튼으로 확대 창을 열 수 있다. 아래 배포 기록은 이전 영어 영상 배포 기준이다.
 
 ## 배포 기록
 

@@ -16,13 +16,17 @@
 <article class="panel"><span class="tag">DIALOGUE</span><h3>대화와 사용자 승인</h3><p>자연어 요청, 조건 해석, 변경안 검토, 명시적 승인, 저장.</p><a class="primary" href="diagrams/dialogue.html">인터랙티브 구조도 열기 →</a></article>
 <article class="panel"><span class="tag">RECOMMENDATION</span><h3>추천 실행과 결과 저장</h3><p>작업 큐, 검색 순위, 공통 분석, 개인별 판단, 추천 및 알림.</p><a class="primary" href="diagrams/recommendation.html">인터랙티브 구조도 열기 →</a></article>
 </div></section>
-<section><div class="section-title"><p class="eyebrow">02 / EXPLAINERS</p><h2>기술을 선택한 이유</h2><p>ManimGL로 제작한 설명 애니메이션. 재생 버튼으로 시작하고 중지하면 정지 상태로 돌아갑니다.</p></div>
+<section><div class="section-title"><p class="eyebrow">02 / EXPLAINERS</p><h2>기술을 선택한 이유</h2><p>ManimGL로 제작한 설명 애니메이션. 카드에서 재생하거나 크게 보기로 확대해 확인할 수 있습니다.</p></div>
 <div class="grid">
-<article class="panel"><h3>관련어 확장과 BM25</h3><div class="motion" id="retrieval"><p>문자 Bigram · 검색 순위 비교</p><button data-animation="retrieval" aria-pressed="false">애니메이션 재생</button></div><p>제한된 오프라인 실험에서 사전 기반 확장은 Claude 확장과 동일한 관련 정답 28/29를 발견했습니다. 운영 전체 성능이나 비용 절감률은 아닙니다.</p></article>
-<article class="panel"><h3>공통 분석 캐싱</h3><div class="motion" id="cache"><p>공통 분석 재사용 · 개인화 판단 분리</p><button data-animation="cache" aria-pressed="false">애니메이션 재생</button></div><p>기존 합성 사례의 cold/warm 비교입니다. 공통 분석만 재사용하며 개인별 설정 및 최종 판단은 공유하지 않습니다.</p></article>
+<article class="panel"><h3>관련어 확장과 BM25</h3><div class="motion" id="retrieval"><p>문자 Bigram · 검색 순위 비교</p><button data-animation="retrieval" aria-pressed="false">애니메이션 재생</button></div><div class="motion-actions"><button type="button" data-expand="retrieval" aria-haspopup="dialog" aria-label="관련어 확장과 BM25 영상 크게 보기"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg> 크게 보기</button></div><p>제한된 오프라인 실험에서 사전 기반 확장은 Claude 확장과 동일한 관련 정답 28/29를 발견했습니다. 운영 전체 성능이나 비용 절감률은 아닙니다.</p></article>
+<article class="panel"><h3>공통 분석 캐싱</h3><div class="motion" id="cache"><p>공통 분석 재사용 · 개인화 판단 분리</p><button data-animation="cache" aria-pressed="false">애니메이션 재생</button></div><div class="motion-actions"><button type="button" data-expand="cache" aria-haspopup="dialog" aria-label="공통 분석 캐싱 영상 크게 보기"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg> 크게 보기</button></div><p>기존 합성 사례의 cold/warm 비교입니다. 공통 분석만 재사용하며 개인별 설정 및 최종 판단은 공유하지 않습니다.</p></article>
 </div></section>
 <aside class="note"><strong>검증 범위</strong><p>독립 B 구현을 설명하는 자료입니다. Production 통합 상태나 실시간 운영 성능을 나타내지 않습니다. 내부 소스 코드·사용자 정보·비밀 설정은 포함하지 않습니다.</p></aside>
 </main>
 <footer>HaksaPick · 기술 설명 자료 <span>Archify · ManimGL</span> <a href="licenses/archify.txt">Archify license</a> · <a href="licenses/manim.txt">ManimGL license</a></footer>
+<dialog id="animation-dialog" aria-labelledby="animation-title">
+<div class="dialog-header"><h2 id="animation-title">설명 애니메이션</h2><button type="button" id="animation-close" autofocus aria-label="확대 영상 닫기">닫기 ×</button></div>
+<div id="animation-stage" class="animation-stage"></div>
+</dialog>
 <script src="viewer.js" defer></script>
 </body></html>
