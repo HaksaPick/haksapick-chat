@@ -140,3 +140,6 @@ Java 및 Python 테스트 작성(실행 대기). 원격 저장소 clone 네트�
 [실데이터 읽기 전용 사전검증](SUPABASE_READ_PREFLIGHT.md) 참조. 공유 DB 관리 연결에서 실제 공지 형식/해시/후보 수 및 접근 준비 상태를 조회했다. 제품의 JDBC 접속 및 이전 검색 smoke는 통과. 전체 활성 출처로 변경한 후 신규 Spring/worker SQL 회귀는 로컬 검증 필요하며, worker 활성화·유료 추천 호출·실제 알림 전송은 보류한다.
 
 2026-11-27 사용자 승인으로 제한 JDBC 계정 haksapick_b와 A 읽기 전용 RLS 정책을 실제 적용했다. 비밀번호는 미설정이며 실제 JDBC 로그인 및 사용자 매핑은 대기. 자세한 권한/검증은 SUPABASE_READ_PREFLIGHT.md 참조. 연결 제한 5에 맞춰 Hikari 최대 4로 설정한다.
+
+### 추천 pilot 결과 업데이트 (2026-11-27 19:41 KST)
+위 초기 준비 기록 이후 제한 JDBC 인증/실제 대화 저장/전체 출처 검색/실제 Claude 추천 직접 실행 검증을 수행했다. [세부 검증 이력](SUPABASE_READ_PREFLIGHT.md) 참조. 원문 참조 ID 방식 적용 후 관련 Python 회귀 101개 및 제한 실데이터 pilot 통과. 개발 owner의 현재 결과 3건은 review 2/not_relevant 1, worker job/outbox 0건. 기존 기록의 운영 결과 0건 문구는 개발 owner 결과를 포함한 전체 DB 수량으로 해석하지 않는다. 다음은 무과금 전체 회귀와 수정된 검색 smoke, worker 및 C 전달 mock 검증, 이후 격리된 실제 worker 검증. 운영 활성화 전 새 policy revision 및 공통 cache revision 검토와 비용/후보 범위 합의가 필요하다.

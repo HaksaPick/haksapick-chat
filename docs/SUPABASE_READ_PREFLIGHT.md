@@ -96,3 +96,7 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 ### 4차 pilot 근거 오류 및 참조 기반 개선 (2026-11-27 19:37 KST)
 - 456cc46: 공통 캐시 적중, 실제 호출 1회, 12.297초, 추정 $0.009504 (보수 내부 $0.013828). conditions shape=list, dict_type 해소. judgment_evidence_not_in_source로 실패. 정확한 불일치 인용문은 로그에서 알 수 없음. DB current 3개(2개 정상, 3683 실패), history 9개, 최신 실패 run 38449710-5412-4039-8db8-63883778d117 직접 확인.
 - Provider 전용 근거 필드를 정수 ID 배열로 교체. 코드가 제목/검증된 공통 분석 근거/제한된 원문 구간을 카탈로그로 제공하고 ID를 정확한 원문 인용으로 복원. 잘못된 ID/중복/문자열 ID/위조 기존 인용 거부. 기존 도메인/DB 계약과 원문 근거 검증 유지. 참조 일치가 의미적 타당성까지 보장하지는 않음. 3683만 재평가하도록 기존 last 플래그의 선행 이력 검증을 9건으로 갱신. 성공 결과/이력 보존. 로컬 회귀 및 실제 평가 미실행.
+
+### 5차 pilot 성공 (2026-11-27 19:41 KST)
+- 13ac73a, 사용자 로컬 회귀 test_recommendation_interpreters.py: 101 passed in 0.58s. SupabaseRecommendationPilotTest BUILD SUCCESSFUL 32s, 5 tasks executed, 1건 재평가 complete/succeeded=1/failed=0. Claude 공통 캐시 적중, 개인 판단 1회, input 6217/output 699, 8734ms, 추정 $0.009712(보수 내부 $0.015929), 실제 결제 미확인. 조건 배열→map 정규화 및 parse 성공. 3683 review/high/eligibility unknown/deadline unknown/include matched/exclude not_matched. 기존 두 성공 결과 동일성, 이력 10건, 설정 불변, 미연결 owner 접근 차단, 원문 동일성 assertion 통과. SQL 직접 조회 current 3개(3683 review, 3738 review, 3783 not_relevant, 모두 preference_version=1), job/outbox 0건 확인.
+- 누적 3/3 기대 분류 일치(각기 다른 수정 revision에서 재평가한 개발 표본, 단일 최종 revision의 독립 정확도 평가 아님). 실제 추천 표시 bucket recommend, 명시 연도 마감 past, required exclude, worker lease/트리거/C 실제 전달은 이 pilot에서 검증하지 않음. 실데이터 검색 UI 개선 및 전체 회귀 재검증 필요. 자동 worker 활성화 전 개인화 정책 revision 갱신 및 기존 공통 분석 cache revision 검토, 처리량/비용 평가 필요. A/C 저장소와 데이터 미변경.
