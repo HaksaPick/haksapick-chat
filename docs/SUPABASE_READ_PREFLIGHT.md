@@ -104,3 +104,8 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 ### 전체 회귀 (2026-11-27 19:43 KST)
 - 사용자 로컬 45402c6: Core pytest 578 passed, 1 skipped (7.86s), Backend Gradle test BUILD SUCCESSFUL (14s, 1 executed/4 up-to-date), Frontend 44 passed/0 failed/0 skipped (0.973s), TypeScript typecheck 및 Vite build 성공 (732ms). Java 설치 경로 및 Gradle 9 호환 경고는 비차단. Backend 개별 테스트 수/skip 수는 콘솔만으로 미확인. 유료 pilot/실 DB opt-in tests는 기본 회귀와 분리.
 - 검색 표시 변경 이후 실제 HTTP smoke 및 실 PostgreSQL worker/C 계약 검증은 다음 단계. 테스트 전용 rollback 트랜잭션으로 queue/lease/budget/result/history/outbox/C mock 연결 검증하도록 별도 opt-in 테스트 추가. 실제 의미 판단이나 C 운영 알림 전달 검증으로 간주하지 않는다.
+
+### 실 PostgreSQL worker rollback 및 검색 회귀 (2026-11-27 19:46~19:48 KST)
+- a07be4c, 사용자 로컬 SupabaseWorkerRollbackTest --rerun-tasks BUILD SUCCESSFUL 20s, 5 tasks executed, Spring/JPA 종료 로그 확인. 테스트 XML 및 개별 PASS stdout 미제공. 실제 PostgreSQL 및 Spring 서비스, 수동 worker.process, Mock Core rank/recommend와 Mock C receipt를 사용하는 rollback 통합 테스트. 별도 SQL 직접 확인: 개발 owner current 3/history 10, 전체 job/outbox 0, rollback-worker-smoke-v1 result/history 0, lease_token 보유 gate 0, KST 당일 예산 attempts 0. 합성 결과/이력/작업/알림/예산이 남지 않았다.
+- test:supabase:search 2회 통과(19:46,19:48), Gradle 8s/7s, Java21.0.2, Supabase profile Hikari/PostgreSQL 연결 및 JPA 초기화. JWT/프록시 6개 검사 통과, 실공지 검색/원문 링크/상세 ID 보존/제목 우선/미연결 사용자 접근 차단/설정 불변 확인. Backend 검색/상세/미연결 처리 606/256/154ms, 재실행 595/257/142ms. Mock Core 및 실제 rank 사용, 무과금. 브라우저 표시/유사 게시 묶음 실제 결과 수/원문 링크 도달 가능성은 미검증. Java 경로, Gradle 호환 및 Node DEP0190 경고 비차단.
+- B 독립 개발 범위 통합 준비 완료 수준. 실제 scheduler 상시 실행, A 이벤트 송신, C 실제 서비스/화면/알림, 최종 정책 revision 갱신 및 운영 비용/처리량은 미검증. C main 8253075와 A main d1a4a28 재확인. A/C 소스 미변경. 

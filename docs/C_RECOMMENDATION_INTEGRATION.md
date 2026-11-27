@@ -7,7 +7,7 @@
 내부 Java 서비스 호출을 기본으로 하고, 독립 개발 검증은 Mock 또는 명시적 HTTP 어댑터로 수행한다.
 통합 B↔C에 별도 서버 URL, 서비스 JWT 발급/갱신은 필요하지 않다.
 B의 개발 계약이며 A/C 저장소는 수정하지 않았다. 최신 API 및 DB 구조를 아래에 정리한다.
-실제 Java/Python 실행, 운영 JDBC 및 A/C 통합 테스트는 아직 미검증이다.
+독립 B Java/Python 회귀, 제한 JDBC 및 실제 Claude pilot, 실제 PostgreSQL rollback/C Mock port 검증 완료(2026-11-27 19:48). 실제 A/C 통합 테스트는 아직 미검증이다. 최신 증거는 [실행 기록](SUPABASE_READ_PREFLIGHT.md) 참조.
 [상세 운영 가이드](RECOMMENDATION_RUNTIME.md) · [DB SQL 검증 기록](evidence/2026-11-27-recommendation-queue.md)
 
 ## 1. C의 작업 항목
@@ -181,3 +181,6 @@ ORDER BY evaluated_at DESC, id DESC;
 - C 기존 mock 교체, 서비스 진입/수동 내부 서비스 호출, C 포트 Bean 적용 및 SSE 맞춤 공지 조회는 C 통합 작업이다.
 - B→C HTTP/서비스 JWT는 통합 필수 요건에서 제거했다. A의 외부 이벤트와 Core 인증은 유지한다.
 - Java/Python 신규 테스트와 전체 실제 E2E 실행 전이며 완료/운영 검증으로 표시하지 않는다.
+
+## 6. 인계 시 유의 (2026-11-27 19:48 KST)
+독립 B에서 C 내부 서비스 current/history 및 mock C receipt 경계를 실제 PostgreSQL rollback으로 검증했다. DB에 합성 결과·이력·queue/outbox가 남지 않았음을 확인했다. 실제 C NotificationService Bean 및 UI 연동은 미완료. 제한 JDBC 권한과 개발 owner 매핑 1개는 검증 완료, 운영 subject 매핑은 별도. 실제 관심 조건 v1 결과는 review 2/not_relevant 1이므로 current의 recommend 전용 정책상 빈 목록이 정상이다. review를 사용자에게 별도로 보여주는 UI 정책은 합의 필요하며, 이를 recommend나 알림으로 임의 승격하지 않는다. 이전 5절의 미검증 상태 중 독립 B 테스트 관련 항목은 이 절이 대체한다.

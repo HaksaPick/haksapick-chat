@@ -146,3 +146,6 @@ Java 및 Python 테스트 작성(실행 대기). 원격 저장소 clone 네트�
 
 ### 전체 회귀 및 rollback worker smoke (2026-11-27)
 Core 578 passed/1 skipped, Backend BUILD SUCCESSFUL, Frontend 44 passed 및 build 성공. 공유 DB에서 worker scheduler를 활성화하지 말고 `B_RUN_SUPABASE_WORKER_SMOKE=1`로 `SupabaseWorkerRollbackTest`만 실행한다. 실제 PostgreSQL/Spring 트랜잭션, B 코드의 enqueue/claim/reserve/process/결과 저장/C 조회/알림 outbox 및 delivery worker를 실행하되 Core 응답 및 C port는 테스트 mock이다. 기존 개발 owner 1명, 기존 작업/대기열 비어 있고 gate 비사용일 때만 실행. 테스트용 정책 revision, 현재 실제 공지에 대한 합성 긍정 결과는 같은 rollback 트랜잭션 밖에 남기지 않는다. 유료 호출/실제 알림 없음. 자동 주기 실행과 실제 A/C 팀 코드 연결은 미검증. 신규 테스트 로컬 실행 전.
+
+### 19:48 실DB rollback 및 검색 검증 완료
+위 rollback worker smoke의 사용자 로컬 Gradle 성공 및 실제 DB rollback 상태 확인 완료. 검색 smoke 2회 성공. [상세 증거](SUPABASE_READ_PREFLIGHT.md). Core/C mock이며 실제 상시 worker 또는 실제 C 알림이 아님. 다음 단계는 상대 팀과 통합 및 시연 정책 합의이며, 같은 테스트를 무조건 반복하지 않는다.

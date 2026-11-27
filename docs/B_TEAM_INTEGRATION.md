@@ -245,3 +245,14 @@ A 데이터는 전체 활성 sites/notices를 읽기 전용으로 사용하며 �
 
 ### 확정된 A/B 첨부 범위
 필요 API 접근 제한으로 현재 A는 게시판 제목·본문·URL 및 기존 메타데이터를 제공하고 B는 이 데이터만 읽어 검색·분석·추천한다. 첨부 데이터 확보는 현재 인수 조건이 아니다. 향후 실서비스에서 A가 첨부를 파싱하여 읽기 쉬운 데이터로 제공할 수 있고 계약이 정해지면 B가 소비하는 방식으로 확장 검토한다. 첨부 전용 정보는 현재 확인 불가로 안내한다.
+
+## 15. 통합 인계 기준 (2026-11-27 19:48 KST)
+**최신 상태는 이 절 및 [실행 증거](SUPABASE_READ_PREFLIGHT.md)를 우선한다.** 독립 B 로컬 전체 회귀, 실제 Claude 관심 조건 설정·승인·저장·복원, 전체 활성 공지 검색, 제한 실제 추천 pilot, 실제 PostgreSQL worker rollback/C mock 경계 검증을 수행했다. 운영 사용자 매핑 및 팀 통합은 미완료. A/C 저장소 미변경.
+
+기준 소스: B a07be4c, C main 8253075(변경 없음), A main d1a4a2839a5680bfc7580c727e1bf620b1c44701(재확인).
+- A main.py refresh는 new_notice_ids를 반환하나 선택 사이트 및 bigint user_id를 사용한다. crawler.py는 신규 저장 및 수정 시 commit한다. 변경 ID를 commit 후 B 이벤트에 전달하는 연결은 아직 없다. B는 user_sites를 읽지 않으며 A 데이터/사이트 선택 기능 자체 삭제는 요구하지 않는다.
+- C NoticeService.getNotices()는 예시 2건을 반환한다. C의 /me/notices 및 NotificationController에서 인증 사용자 기반 조회로 교체, 페이지 매핑, RecommendationNotificationPort 구현 등록, SSE 후 공지/알림 재조회 필요. 기존 NotificationService.createFromRecommendation은 사용자/공지/버전 중복 처리 및 변경 이벤트를 구현한다.
+- C SecurityConfiguration의 /internal/**는 현재 notice:notify만 허용한다. 통합 시 외부 A notices-changed 경로에 recommendation:enqueue를 별도 매칭(넓은 규칙보다 우선), 사용자 JWT/기존 guest(dev) 경로 및 C 알림 권한 유지, B ChatSecurity와 중복 filter chain/JwtDecoder 통합. 공통 Backend API 응답/예외 어댑터, B schema validate 및 기존 C schema 초기화 충돌 해결. 공유 DB에 DDL 재적용 금지.
+- B 운영 설정: 기본 worker off, 정책/공통 분석 revision 확인, 제한 JDBC와 서버 사용자 매핑 사용, Core 내부 인증 및 예산 상한. 90일 전체 활성 후보의 초기 backlog와 일 30건 제한은 운영 합의 필요. 전체 worker를 바로 활성화하지 않는다.
+- 실제 개발 owner 관심 조건 v1의 현재 판단 3건: review 2, not_relevant 1. C current는 recommend만 반환하므로 이 owner의 현재 추천 목록은 비어 있는 것이 정책상 정상. 관련 공지 중 자격/마감 불명인 review를 별도 목록으로 표시할지는 B/C 합의 대상(알림은 recommend만 유지 권고). 실제 지원 자격 추정 금지. 이 판단 표본을 전체 정확도로 해석하지 않는다.
+- 남은 실제 통합 검증: A 변경 이벤트 → B queue, 실제 worker → C 조회/알림 중복 → 화면 SSE 갱신, 신뢰된 사용자 식별/데이터 분리, 독립된 추가 사례에서 recommend/excluded/past 검증. 현 단계에는 상대 저장소 직접 수정·운영 알림·전체 유료 재평가를 하지 않는다.
