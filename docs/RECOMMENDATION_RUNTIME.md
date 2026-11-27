@@ -143,3 +143,6 @@ Java 및 Python 테스트 작성(실행 대기). 원격 저장소 clone 네트�
 
 ### 추천 pilot 결과 업데이트 (2026-11-27 19:41 KST)
 위 초기 준비 기록 이후 제한 JDBC 인증/실제 대화 저장/전체 출처 검색/실제 Claude 추천 직접 실행 검증을 수행했다. [세부 검증 이력](SUPABASE_READ_PREFLIGHT.md) 참조. 원문 참조 ID 방식 적용 후 관련 Python 회귀 101개 및 제한 실데이터 pilot 통과. 개발 owner의 현재 결과 3건은 review 2/not_relevant 1, worker job/outbox 0건. 기존 기록의 운영 결과 0건 문구는 개발 owner 결과를 포함한 전체 DB 수량으로 해석하지 않는다. 다음은 무과금 전체 회귀와 수정된 검색 smoke, worker 및 C 전달 mock 검증, 이후 격리된 실제 worker 검증. 운영 활성화 전 새 policy revision 및 공통 cache revision 검토와 비용/후보 범위 합의가 필요하다.
+
+### 전체 회귀 및 rollback worker smoke (2026-11-27)
+Core 578 passed/1 skipped, Backend BUILD SUCCESSFUL, Frontend 44 passed 및 build 성공. 공유 DB에서 worker scheduler를 활성화하지 말고 `B_RUN_SUPABASE_WORKER_SMOKE=1`로 `SupabaseWorkerRollbackTest`만 실행한다. 실제 PostgreSQL/Spring 트랜잭션, B 코드의 enqueue/claim/reserve/process/결과 저장/C 조회/알림 outbox 및 delivery worker를 실행하되 Core 응답 및 C port는 테스트 mock이다. 기존 개발 owner 1명, 기존 작업/대기열 비어 있고 gate 비사용일 때만 실행. 테스트용 정책 revision, 현재 실제 공지에 대한 합성 긍정 결과는 같은 rollback 트랜잭션 밖에 남기지 않는다. 유료 호출/실제 알림 없음. 자동 주기 실행과 실제 A/C 팀 코드 연결은 미검증. 신규 테스트 로컬 실행 전.

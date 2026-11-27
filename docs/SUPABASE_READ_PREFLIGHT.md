@@ -100,3 +100,7 @@ Remove-Item Env:B_RUN_SUPABASE_PREFLIGHT
 ### 5차 pilot 성공 (2026-11-27 19:41 KST)
 - 13ac73a, 사용자 로컬 회귀 test_recommendation_interpreters.py: 101 passed in 0.58s. SupabaseRecommendationPilotTest BUILD SUCCESSFUL 32s, 5 tasks executed, 1건 재평가 complete/succeeded=1/failed=0. Claude 공통 캐시 적중, 개인 판단 1회, input 6217/output 699, 8734ms, 추정 $0.009712(보수 내부 $0.015929), 실제 결제 미확인. 조건 배열→map 정규화 및 parse 성공. 3683 review/high/eligibility unknown/deadline unknown/include matched/exclude not_matched. 기존 두 성공 결과 동일성, 이력 10건, 설정 불변, 미연결 owner 접근 차단, 원문 동일성 assertion 통과. SQL 직접 조회 current 3개(3683 review, 3738 review, 3783 not_relevant, 모두 preference_version=1), job/outbox 0건 확인.
 - 누적 3/3 기대 분류 일치(각기 다른 수정 revision에서 재평가한 개발 표본, 단일 최종 revision의 독립 정확도 평가 아님). 실제 추천 표시 bucket recommend, 명시 연도 마감 past, required exclude, worker lease/트리거/C 실제 전달은 이 pilot에서 검증하지 않음. 실데이터 검색 UI 개선 및 전체 회귀 재검증 필요. 자동 worker 활성화 전 개인화 정책 revision 갱신 및 기존 공통 분석 cache revision 검토, 처리량/비용 평가 필요. A/C 저장소와 데이터 미변경.
+
+### 전체 회귀 (2026-11-27 19:43 KST)
+- 사용자 로컬 45402c6: Core pytest 578 passed, 1 skipped (7.86s), Backend Gradle test BUILD SUCCESSFUL (14s, 1 executed/4 up-to-date), Frontend 44 passed/0 failed/0 skipped (0.973s), TypeScript typecheck 및 Vite build 성공 (732ms). Java 설치 경로 및 Gradle 9 호환 경고는 비차단. Backend 개별 테스트 수/skip 수는 콘솔만으로 미확인. 유료 pilot/실 DB opt-in tests는 기본 회귀와 분리.
+- 검색 표시 변경 이후 실제 HTTP smoke 및 실 PostgreSQL worker/C 계약 검증은 다음 단계. 테스트 전용 rollback 트랜잭션으로 queue/lease/budget/result/history/outbox/C mock 연결 검증하도록 별도 opt-in 테스트 추가. 실제 의미 판단이나 C 운영 알림 전달 검증으로 간주하지 않는다.
