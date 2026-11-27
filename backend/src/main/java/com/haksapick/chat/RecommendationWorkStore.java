@@ -123,41 +123,53 @@ class RecommendationWorkStore {
     /** The database JOIN is the scope check. Input notice IDs are never an authorization grant. */
     @Transactional(readOnly=true)
     List<NoticeRow> pending(String owner, long version, String revision, int days, boolean deferLexicalMisses) {
+        // Group before the page limit. A verified current result on any active
+        // equivalent source satisfies the group; errors retain the one-hour retry.
         return db.query("""
-            SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash
-            FROM public.b_recommendation_owner_link l
-            JOIN public.sites s ON s.is_active
-            JOIN public.notices n ON n.site_id=s.site_id
-            WHERE l.owner_id=? AND (n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date-?
-              OR n.updated_at >= now()-(? * interval '1 day'))
-              AND length(trim(n.title))>0 AND length(n.title)<=500
-              AND length(trim(n.body))>0 AND length(n.body)<=30000
-              AND length(n.url)<=2000 AND n.url ~ '^https?://[^/[:space:]]+'
-              AND n.content_hash=encode(sha256(convert_to(n.title||chr(10)||n.body,'UTF8')),'hex')
-              AND NOT EXISTS (
-                SELECT 1 FROM public.b_recommendation_result r
-                WHERE r.owner_id=l.owner_id AND r.preference_version=?
-                 AND r.policy_revision=? AND r.origin='core'
-                 AND r.notice_id=n.notice_id::text AND r.notice_version=n.content_hash
-                 AND r.site_id=n.site_id AND r.posted_at=n.posted_at::text
-                 AND r.content_sha256=encode(sha256(convert_to(
-                    array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
-                 AND (r.bucket<>'analysis_error' OR r.evaluated_at>now()-interval '1 hour')
-              )
-              AND (NOT ? OR NOT EXISTS (
-                SELECT 1 FROM public.b_recommendation_deferred d
-                WHERE d.owner_id=l.owner_id AND d.preference_version=? AND d.policy_revision=?
-                 AND d.notice_id=n.notice_id::text AND d.notice_version=n.content_hash
-                 AND d.site_id=n.site_id AND d.posted_at=n.posted_at::text
-                 AND d.content_sha256=encode(sha256(convert_to(
-                     array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
-                 AND d.not_before>now()
-              ))
-            ORDER BY n.posted_at DESC,n.notice_id DESC LIMIT 30
-            """,(rs,i)-> {
+            WITH source_rows AS MATERIALIZED (
+                SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at,n.content_hash,
+                       %s AS crosspost_key
+                FROM public.notices n JOIN public.sites s ON s.site_id=n.site_id AND s.is_active
+                WHERE (n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date-?
+                  OR n.updated_at >= now()-(? * interval '1 day'))
+                  AND length(trim(n.title))>0 AND length(n.title)<=500
+                  AND length(trim(n.body))>0 AND length(n.body)<=30000
+                  AND length(n.url)<=2000 AND n.url ~ '^https?://[^/[:space:]]+'
+                  AND n.content_hash=encode(sha256(convert_to(n.title||chr(10)||n.body,'UTF8')),'hex')
+            ), representatives AS (
+                SELECT DISTINCT ON (n.crosspost_key) n.*
+                FROM public.b_recommendation_owner_link l CROSS JOIN source_rows n
+                WHERE l.owner_id=?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM public.b_recommendation_result r
+                    JOIN source_rows done ON r.notice_id=done.notice_id::text
+                     AND r.notice_version=done.content_hash AND r.site_id=done.site_id
+                     AND r.posted_at=done.posted_at::text
+                     AND r.content_sha256=encode(sha256(convert_to(
+                        array_to_json(ARRAY[done.title,done.body,done.url])::text,'UTF8')),'hex')
+                    WHERE r.owner_id=l.owner_id AND r.preference_version=?
+                      AND r.policy_revision=? AND r.origin='core'
+                      AND done.crosspost_key=n.crosspost_key
+                      AND (r.bucket<>'analysis_error' OR r.evaluated_at>now()-interval '1 hour')
+                  )
+                  AND (NOT ? OR NOT EXISTS (
+                    SELECT 1 FROM public.b_recommendation_deferred d
+                    JOIN source_rows done ON d.notice_id=done.notice_id::text
+                     AND d.notice_version=done.content_hash AND d.site_id=done.site_id
+                     AND d.posted_at=done.posted_at::text
+                     AND d.content_sha256=encode(sha256(convert_to(
+                        array_to_json(ARRAY[done.title,done.body,done.url])::text,'UTF8')),'hex')
+                    WHERE d.owner_id=l.owner_id AND d.preference_version=? AND d.policy_revision=?
+                      AND done.crosspost_key=n.crosspost_key AND d.not_before>now()
+                  ))
+                ORDER BY n.crosspost_key,length(n.body) DESC,n.notice_id DESC
+            )
+            SELECT notice_id,site_id,title,body,url,posted_at::text,content_hash
+            FROM representatives ORDER BY posted_at DESC,notice_id DESC LIMIT 30
+            """.formatted(RecommendationCrosspost.key("n")),(rs,i)-> {
                 try { return NOTICE.mapRow(rs,i); }
                 catch (ResponseStatusException ex) { return null; }
-            }, owner,days,days,version,revision,deferLexicalMisses,version,revision).stream().filter(Objects::nonNull).toList();
+            }, days,days,owner,version,revision,deferLexicalMisses,version,revision).stream().filter(Objects::nonNull).toList();
     }
 
     /**
@@ -201,7 +213,8 @@ class RecommendationWorkStore {
             },owner,noticeId).stream().filter(Objects::nonNull).findFirst();
     }
 
-    // Same scope for count, page and exact-ID lookup. Never show hidden/error buckets.
+    // Same ownership/source scope for count, page and exact-ID lookup. Lists group crossposts;
+    // exact lookup keeps previously displayed links and feedback accessible.
     private static final String DISPLAY_FROM = """
             FROM public.b_recommendation_result r
             JOIN public.b_user_preference p ON p.owner_id=r.owner_id AND p.state_version=r.preference_version
@@ -251,13 +264,17 @@ class RecommendationWorkStore {
     @Transactional(readOnly=true)
     List<RecommendationCard> cards(String owner,String revision,int limit,int offset) {
         Instant now=Instant.now();
-        return db.query(DISPLAY_SELECT+DISPLAY_FROM+" ORDER BY n.posted_at DESC,n.notice_id DESC LIMIT ? OFFSET ?",
+        return db.query("SELECT * FROM ("+DISPLAY_SELECT+
+                ",row_number() OVER (PARTITION BY "+RecommendationCrosspost.key("n")+
+                " ORDER BY length(n.body) DESC,n.notice_id DESC) AS crosspost_rank "+DISPLAY_FROM+
+                ") grouped WHERE crosspost_rank=1 ORDER BY posted_at DESC,notice_id::bigint DESC LIMIT ? OFFSET ?",
                 (rs,i)->displayCard(rs,now),owner,revision,limit,offset);
     }
 
     @Transactional(readOnly=true)
     long cardCount(String owner,String revision) {
-        return db.queryForObject("SELECT count(*) "+DISPLAY_FROM,Long.class,owner,revision);
+        return db.queryForObject("SELECT count(DISTINCT "+RecommendationCrosspost.key("n")+") "+DISPLAY_FROM,
+                Long.class,owner,revision);
     }
 
     @Transactional(readOnly=true)
@@ -326,10 +343,20 @@ class RecommendationWorkStore {
             // Only a persisted, current recommendation can create an outbox entry.
             db.update("""
                 INSERT INTO public.b_recommendation_outbox(id,owner_id,notice_id,result_id)
-                SELECT ?,owner_id,notice_id::bigint,id FROM public.b_recommendation_result
-                WHERE id=? AND bucket='recommend' AND origin='core' AND policy_revision=?
+                SELECT ?,r.owner_id,r.notice_id::bigint,r.id FROM public.b_recommendation_result r
+                JOIN public.notices n ON n.notice_id::text=r.notice_id AND n.content_hash=r.notice_version
+                WHERE r.id=? AND r.bucket='recommend' AND r.origin='core' AND r.policy_revision=?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM public.b_recommendation_outbox o
+                    JOIN public.b_recommendation_result prior ON prior.id=o.result_id
+                    JOIN public.notices old ON old.notice_id::text=prior.notice_id
+                     AND old.content_hash=prior.notice_version AND old.posted_at::text=prior.posted_at
+                     AND prior.content_sha256=encode(sha256(convert_to(
+                       array_to_json(ARRAY[old.title,old.body,old.url])::text,'UTF8')),'hex')
+                    WHERE o.owner_id=r.owner_id AND o.state='sent' AND %s=%s
+                  )
                 ON CONFLICT(id) DO NOTHING
-                """,id,resultId,revision);
+                """.formatted(RecommendationCrosspost.key("old"),RecommendationCrosspost.key("n")),id,resultId,revision);
         }
     }
 
