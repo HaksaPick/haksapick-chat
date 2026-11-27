@@ -46,7 +46,12 @@ class RecommendationTriggerController {
                                       @RequestParam(defaultValue="0") int page,
                                       @RequestParam(defaultValue="30") int size) {
         var result=integration.current(owner(jwt),page,size);
-        return Map.of("items",result.items(),"page",result.page(),"size",result.size(),"hasMore",result.hasMore());
+        return Map.of("items",result.items(),"page",result.page(),"size",result.size(),"hasMore",result.hasMore(),"totalCount",result.totalCount());
+    }
+    @GetMapping("/me/recommendations/notices/{noticeId}")
+    public RecommendationHandoff.NoticeDetails notice(@AuthenticationPrincipal Jwt jwt,@PathVariable long noticeId) {
+        return integration.noticeById(owner(jwt),noticeId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
     @GetMapping("/me/recommendations/history")
     public Map<String,Object> history(@AuthenticationPrincipal Jwt jwt,

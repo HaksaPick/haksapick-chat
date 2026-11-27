@@ -201,30 +201,92 @@ class RecommendationWorkStore {
             },owner,noticeId).stream().filter(Objects::nonNull).findFirst();
     }
 
-    @Transactional(readOnly=true)
-    List<RecommendationCard> cards(String owner,String revision,int limit,int offset) {
-        return db.query("""
-            SELECT r.notice_id,n.title,s.category,s.name,n.posted_at::text,n.url,r.reason,
-                   r.notice_version,r.evaluated_at
+    // Same scope for count, page and exact-ID lookup. Never show hidden/error buckets.
+    private static final String DISPLAY_FROM = """
             FROM public.b_recommendation_result r
             JOIN public.b_user_preference p ON p.owner_id=r.owner_id AND p.state_version=r.preference_version
             JOIN public.b_recommendation_owner_link l ON l.owner_id=r.owner_id
             JOIN public.sites s ON s.site_id=r.site_id AND s.is_active
             JOIN public.notices n ON n.notice_id::text=r.notice_id AND n.site_id=r.site_id
                AND n.content_hash=r.notice_version AND n.posted_at::text=r.posted_at
-            WHERE r.owner_id=? AND r.origin='core' AND r.policy_revision=? AND r.bucket='recommend'
-             AND r.content_sha256=encode(sha256(convert_to(
+            WHERE r.owner_id=? AND r.origin='core' AND r.policy_revision=?
+              AND r.bucket IN ('recommend','review','ineligible','past')
+              AND r.content_sha256=encode(sha256(convert_to(
                  array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
-             AND (r.deadline_kind IN ('open_ended','not_applicable')
-               OR (r.deadline_kind='specified' AND (
-                    r.deadline_date>to_char(now() AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD')
-                 OR (r.deadline_date=to_char(now() AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD')
-                     AND r.deadline_time IS NOT NULL
-                     AND r.deadline_time>=to_char(now() AT TIME ZONE 'Asia/Seoul','HH24:MI')))))
-            ORDER BY n.posted_at DESC,n.notice_id DESC LIMIT ? OFFSET ?
-            """,(rs,i)->new RecommendationCard(rs.getString(1),rs.getString(2),rs.getString(3),
-                rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),List.of(),
-                rs.getString(8),rs.getTimestamp(9).toInstant()),owner,revision,limit,offset);
+            """;
+    private static final String DISPLAY_SELECT = """
+            SELECT r.notice_id,n.title,s.category,s.name,n.posted_at::text,n.url,r.reason,
+                   r.notice_version,r.evaluated_at,r.bucket,r.reason_codes,r.deadline_kind,r.deadline_date,r.deadline_time
+            """;
+    private RecommendationCard displayCard(java.sql.ResultSet rs,Instant now) throws java.sql.SQLException {
+        String stored=rs.getString(10),bucket=stored,original=null,reason=rs.getString(7);
+        String date=rs.getString(13);
+        String deadline=RecommendationHandoff.deadlineStatus(rs.getString(12),date,rs.getString(14),now);
+        if("past".equals(deadline) && !"past".equals(stored)) {
+            original=stored; bucket="past";
+        } else if("recommend".equals(stored) && "unknown".equals(deadline)) {
+            bucket="review";
+        }
+        List<String> checks=new ArrayList<>();
+        for(String code:rs.getString(11).split(",")) {
+            switch(code) {
+                case "eligibility_unknown" -> checks.add("지원 자격을 원문에서 확인해 주세요.");
+                case "eligibility_unmet" -> checks.add("지원 자격 미충족 판단. "+reason);
+                case "deadline_unknown" -> checks.add("신청 마감일 또는 시각을 확인해 주세요.");
+                case "condition_conflict","condition_uncertain" -> checks.add("관심 조건을 추가 확인해 주세요.");
+                case "relevance_unknown","relevance_low" -> checks.add("관심 조건과 관련성이 불명확합니다.");
+                default -> {}
+            }
+        }
+        if("review".equals(bucket) && "unknown".equals(deadline)
+                && !checks.contains("신청 마감일 또는 시각을 확인해 주세요."))
+            checks.add("신청 마감일 또는 시각을 확인해 주세요.");
+        if("past".equals(bucket))reason="신청 기한이 지났습니다. "+reason;
+        if("review".equals(bucket) && "recommend".equals(stored))reason="마감 시각 확인이 필요합니다.";
+        return new RecommendationCard(rs.getString(1),rs.getString(2),rs.getString(3),
+                rs.getString(4),rs.getString(5),rs.getString(6),reason,List.of(),rs.getString(8),
+                rs.getTimestamp(9).toInstant(),bucket,List.copyOf(checks),date,original);
+    }
+
+    @Transactional(readOnly=true)
+    List<RecommendationCard> cards(String owner,String revision,int limit,int offset) {
+        Instant now=Instant.now();
+        return db.query(DISPLAY_SELECT+DISPLAY_FROM+" ORDER BY n.posted_at DESC,n.notice_id DESC LIMIT ? OFFSET ?",
+                (rs,i)->displayCard(rs,now),owner,revision,limit,offset);
+    }
+
+    @Transactional(readOnly=true)
+    long cardCount(String owner,String revision) {
+        return db.queryForObject("SELECT count(*) "+DISPLAY_FROM,Long.class,owner,revision);
+    }
+
+    @Transactional(readOnly=true)
+    Optional<RecommendationCard> card(String owner,String revision,long noticeId) {
+        Instant now=Instant.now();
+        return db.query(DISPLAY_SELECT+DISPLAY_FROM+" AND n.notice_id=?",
+                (rs,i)->displayCard(rs,now),owner,revision,noticeId).stream().findFirst();
+    }
+
+    /** A previously recommended notice can be resolved even after it leaves the current list.
+     * No arbitrary owner/ID enumeration or inactive sources. Return current source version explicitly.
+     */
+    @Transactional(readOnly=true)
+    Optional<NoticeDetails> historicalNotice(String owner,long noticeId) {
+        return db.query("""
+            SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at::text,n.content_hash,s.category,s.name
+            FROM public.b_recommendation_owner_link l
+            JOIN public.sites s ON s.is_active
+            JOIN public.notices n ON n.site_id=s.site_id
+            WHERE l.owner_id=? AND n.notice_id=?
+              AND EXISTS (SELECT 1 FROM public.b_recommendation_history h WHERE h.owner_id=l.owner_id
+                    AND h.notice_id=n.notice_id::text AND h.origin='core' AND h.bucket='recommend')
+            """,(rs,i)->{
+                try {
+                    NoticeRow row=NOTICE.mapRow(rs,i);
+                    return new NoticeDetails(row.id(),row.title(),row.body(),rs.getString("category"),
+                        rs.getString("name"),row.posted_at(),row.url(),row.content_hash());
+                } catch(ResponseStatusException ex) {return null;}
+            },owner,noticeId).stream().filter(Objects::nonNull).findFirst();
     }
 
     private void assertLease(Claim claim) {

@@ -28,7 +28,7 @@ public class RecommendationIntegrationService {
         this.jobs=jobs; this.results=results; this.revision=revision;
     }
 
-    public record CurrentPage(List<RecommendationCard> items,int page,int size,boolean hasMore) {}
+    public record CurrentPage(List<RecommendationCard> items,int page,int size,boolean hasMore,long totalCount) {}
     public record HistoryPage(List<HistoryResult> items,int page,int size) {}
 
     public void enqueue(String authenticatedOwner) {
@@ -42,7 +42,24 @@ public class RecommendationIntegrationService {
         requirePage(page,size);
         var rows=jobs.cards(authenticatedOwner,revision,size+1,page*size);
         boolean more=rows.size()>size;
-        return new CurrentPage(List.copyOf(more?rows.subList(0,size):rows),page,size,more);
+        return new CurrentPage(List.copyOf(more?rows.subList(0,size):rows),page,size,more,jobs.cardCount(authenticatedOwner,revision));
+    }
+
+    /** Exact current visible card; for feedback ownership checks without a first-page cap. */
+    public java.util.Optional<RecommendationCard> currentById(String authenticatedOwner,long noticeId) {
+        requireOwner(authenticatedOwner);
+        requireNoticeId(noticeId);
+        return jobs.card(authenticatedOwner,revision,noticeId);
+    }
+
+    /** Current raw source of a historically recommended notice, independent of current settings. */
+    public java.util.Optional<RecommendationHandoff.NoticeDetails> noticeById(String authenticatedOwner,long noticeId) {
+        requireOwner(authenticatedOwner);
+        requireNoticeId(noticeId);
+        return jobs.historicalNotice(authenticatedOwner,noticeId);
+    }
+    private static void requireNoticeId(long id) {
+        if(id<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"invalid_notice_id");
     }
 
     public HistoryPage history(String authenticatedOwner,int page,int size) {

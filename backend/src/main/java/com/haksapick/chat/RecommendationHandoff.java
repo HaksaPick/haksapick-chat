@@ -77,7 +77,15 @@ public final class RecommendationHandoff {
     public record NoticeLink(String id, String notice_version, String reason) {}
     public record RecommendationCard(String id, String title, String category, String department,
                                      String publishedAt, String sourceUrl, String reason, List<String> tags,
-                                     String notice_version, Instant evaluated_at) {}
+                                     String notice_version, Instant evaluated_at,
+                                     String bucket,List<String> checkItems,String deadline,String originalBucket) {
+        public RecommendationCard(String id,String title,String category,String department,String publishedAt,String sourceUrl,String reason,List<String> tags,String notice_version,Instant evaluated_at) {
+            this(id,title,category,department,publishedAt,sourceUrl,reason,tags,notice_version,evaluated_at,"recommend",List.of(),null,null);
+        }
+    }
+    /** Current public source, not a claim that an old recommendation version is still current. */
+    public record NoticeDetails(String id,String title,String content,String category,String department,
+                                String publishedAt,String sourceUrl,String noticeVersion) {}
     // C main 8253075 uses content_version on the notification request.
     public record NotificationCandidate(String user_id, String notice_id, String content_version,
                                         boolean notify_candidate, String reason) {}
@@ -325,7 +333,8 @@ public final class RecommendationHandoff {
             case "recommend" -> matchedText == null ? "확정 관심 조건과 관련된 공지입니다."
                     : "관심 조건 '" + matchedText + "'에 해당하는 공지입니다.";
             case "review" -> "관심 조건, 신청 자격 또는 마감 정보를 추가 확인해야 합니다.";
-            case "ineligible" -> "확인된 지원 자격을 충족하지 않습니다.";
+            case "ineligible" -> "확인된 지원 자격을 충족하지 않습니다. 원문 근거: "
+                    + sourceExcerpt(judgment.path("eligibility_evidence"));
             case "past" -> "신청 기한이 지났습니다.";
             case "excluded" -> "필수 제외 조건에 해당합니다.";
             default -> "확정 관심 조건과 관련성이 낮습니다.";
@@ -333,6 +342,21 @@ public final class RecommendationHandoff {
         return new Item(row, request.preference_version(), evaluatedAt, bucket, reason,
                 List.copyOf(codes), kind, date, time,
                 new DecisionDetails(relevance, eligibility, deadlineState, List.copyOf(matches)));
+    }
+
+    private static String sourceExcerpt(JsonNode evidence) {
+        // Only previously validated verbatim public source quotes; never provider free text or profile values.
+        StringBuilder text=new StringBuilder();
+        for(JsonNode e:evidence) {
+            if(!text.isEmpty()) text.append(" / ");
+            text.append(e.path("quote").asText());
+            if(text.length()>400) break;
+        }
+        String excerpt=text.toString();
+        if(excerpt.length()<=400)return excerpt;
+        int end=400;
+        if(Character.isHighSurrogate(excerpt.charAt(end-1)))end--;
+        return excerpt.substring(0,end)+"…";
     }
 
     static String deadlineStatus(String kind, String date, String time, Instant now) {
