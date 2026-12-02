@@ -34,8 +34,9 @@ public final class ChatContract {
             this(message,recent_history,active_proposal_id,unresolved_question,null);
         }
     }
-    public record SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids,String posted_from,String posted_to) {
-        public SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids) {this(mode,groups,notice_ids,null,null);}
+    public record SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids,String posted_from,String posted_to,String site_name,Boolean eligibility_check) {
+        public SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids) {this(mode,groups,notice_ids,null,null,null,false);}
+        public SearchPlan(String mode,List<List<String>> groups,List<String> notice_ids,String from,String to) {this(mode,groups,notice_ids,from,to,null,false);}
     }
     public record AlternateSource(String site_name,String source_url) {}
     public record NoticeHit(String notice_id,String title,String site_id,String posted_at,String source_url,String excerpt,

@@ -1,0 +1,23 @@
+{
+  "phase": "fresh",
+  "model": "claude-haiku-4-5-20251001",
+  "scope": "synthetic provider comparison; no DB or UI",
+  "cases": [
+    {
+      "case": "eligibility_fresh_search_context",
+      "stage": "chat",
+      "contract_valid": true,
+      "intent_match": true,
+      "observed": {
+        "decision": "no_change",
+        "topic": "academic",
+        "search_mode": "refine",
+        "operations": 0
+      },
+      "duration_ms": 13076
+    }
+  ],
+  "contract_passed": 1,
+  "intent_passed": 1,
+  "limits": "One synthetic first attempt after provider-mode and inner-group constraints. Not an overall reliability estimate."
+}

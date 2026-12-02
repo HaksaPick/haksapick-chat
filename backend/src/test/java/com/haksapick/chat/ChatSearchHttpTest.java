@@ -54,7 +54,7 @@ class ChatSearchHttpTest {
         when(search.search(user,scholarship,List.of())).thenReturn(new SearchResult("empty",List.of(),false));
         mvc.perform(send(user,Map.of("message","최근 장학금 공지 찾아줘"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.search_result.status").value("empty"))
-            .andExpect(jsonPath("$.assistant_message").value(org.hamcrest.Matchers.containsString("수집된 전체 공지")))
+            .andExpect(jsonPath("$.assistant_message").value(org.hamcrest.Matchers.containsString("수집한 공지")))
             .andExpect(jsonPath("$.proposal_id").isEmpty());
         verify(search).search(user,scholarship,List.of());
         mvc.perform(get(ROOT+"/preferences").with(jwt().jwt(t->t.subject(user))))

@@ -9,6 +9,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from app.llm.budget import LocalBudget, MAX_NOTICE_OUTPUT_TOKENS, PINNED_MODEL
+from app.llm.structured import strict_tool
 from app.schemas.notice import Deadline, NoticeInput, NoticeInterpretation
 from app.notice.analysis import NoticeAnalysisError, validate_interpretation
 from app.notice.notice_evidence import (
@@ -165,7 +166,8 @@ class LangChainClaudeNoticeInterpreter:
                                   max_tokens=MAX_NOTICE_OUTPUT_TOKENS, timeout=20, max_retries=0)
             # Bind the schema without LangChain's eager Pydantic output parser.
             # Truncated tool arguments can otherwise leak source values in its traceback.
-            chain = model.bind_tools([NoticeProviderInterpretation], tool_choice=TOOL_NAME)
+            chain = model.bind_tools([strict_tool(NoticeProviderInterpretation)],
+                tool_choice=TOOL_NAME, parallel_tool_calls=False)
             raw = chain.invoke([("system", NOTICE_PROMPT), ("human", DATA_PREFIX + context)])
         usage = getattr(raw, "usage_metadata", None) or {}
         calls = getattr(raw, "tool_calls", None) or []
@@ -215,6 +217,14 @@ class LangChainClaudeNoticeInterpreter:
             raise ValueError("invalid_notice_output") from None
         try:
             parsed, normalized = resolve_evidence_references(parsed, catalog)
+            # Discard an unsupported deadline claim, never invent supporting evidence.
+            # Keep independently grounded facts; an unknown deadline cannot yield a recommendation.
+            deadline = parsed.get("deadline") if isinstance(parsed, dict) else None
+            if (isinstance(deadline, dict) and deadline.get("kind") in {"open_ended", "not_applicable"}
+                    and deadline.get("evidence") == []
+                    and all(deadline.get(key) is None for key in ("date", "local_time", "raw_text"))):
+                parsed = {**parsed, "deadline": {**deadline, "kind": "unknown"}}
+                record(trace, "notice_analysis_adjustment", "ok", reason="ungrounded_deadline_downgraded", **meta)
             result = NoticeInterpretation.model_validate(parsed)
             if normalized:
                 record(trace, "notice_analysis_adjustment", "ok",
@@ -268,8 +278,8 @@ class DirectClaudeNoticeInterpreter(LangChainClaudeNoticeInterpreter):
             response = client.messages.create(
                 model=self.model_id, temperature=0, max_tokens=MAX_NOTICE_OUTPUT_TOKENS,
                 system=NOTICE_PROMPT, messages=[{"role": "user", "content": DATA_PREFIX + context}],
-                tools=[{"name": TOOL_NAME, "description": "Return the structured notice analysis",
-                        "input_schema": NoticeProviderInterpretation.model_json_schema()}],
+                tools=[strict_tool(NoticeProviderInterpretation,
+                    description="Return the structured notice analysis")],
                 tool_choice={"type": "tool", "name": TOOL_NAME, "disable_parallel_tool_use": True},
             )
         calls = [b for b in response.content if getattr(b, "type", None) == "tool_use"]

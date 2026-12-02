@@ -5,8 +5,8 @@ import unicodedata
 from app.schemas.dialogue import DialogueRequest, DialogueInterpretation
 
 DUPLICATE_CONFIRMED_GUIDANCE = (
-    "이미 같은 관심 조건이 있거나 변경안 안에 중복 조건이 있어요. "
-    "기존 조건은 유지됩니다. 다른 조건을 추가하거나 수정할 내용을 지정해 주세요."
+    "이미 같은 관심 조건이 있거나 변경안에 중복 조건이 있어요. "
+    "기존 조건은 그대로예요. 추가하거나 수정할 조건을 알려주세요."
 )
 
 

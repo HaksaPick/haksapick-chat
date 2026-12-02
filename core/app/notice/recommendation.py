@@ -99,9 +99,12 @@ def apply_policy(request: RecommendationInput, judgment: RecommendationJudgment,
     validate_request(request)
     conditions, assessments = validate_judgment(request, judgment)
     matched = [c for cid, c in conditions.items() if assessments[cid].match == "matched"]
+    includes = [assessments[cid] for cid, c in conditions.items() if c.polarity == "include"]
+    include_unmatched = bool(includes) and all(a.match == "not_matched" for a in includes)
+    include_unconfirmed = bool(includes) and not any(a.match == "matched" for a in includes)
     ambiguous_exclusion = any(assessments[cid].match == "unknown"
                               for cid, c in conditions.items() if c.polarity == "exclude")
-    ambiguous = ambiguous_exclusion or any(
+    ambiguous = (include_unconfirmed and not include_unmatched) or ambiguous_exclusion or any(
         assessments[cid].match == "unknown" for cid, c in conditions.items()
         if c.polarity == "include" and c.strength == "required")
     hard_exclude = any(c.polarity == "exclude" and c.strength == "required" for c in matched)
@@ -122,6 +125,8 @@ def apply_policy(request: RecommendationInput, judgment: RecommendationJudgment,
         reasons.append("condition_conflict")
     if ambiguous:
         reasons.append("condition_uncertain")
+    if include_unmatched:
+        reasons.append("include_unmatched")
     if judgment.relevance in {"low", "unknown"}:
         reasons.append("relevance_" + judgment.relevance)
     if judgment.eligibility in {"unmet", "unknown"}:
@@ -134,6 +139,8 @@ def apply_policy(request: RecommendationInput, judgment: RecommendationJudgment,
         bucket = "review"
     elif hard_exclude:
         bucket = "excluded"
+    elif include_unmatched:
+        bucket = "not_relevant"
     elif judgment.relevance == "low" and not ambiguous:
         bucket = "not_relevant"
     elif status == "past":

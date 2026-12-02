@@ -1,5 +1,11 @@
 # B-only 작업 저장소 · 안전 동기화 / 통합 규칙
 
+> **2026-12-02 현재 통합 대상은 [HaksaPick/HaksaPick-Production](https://github.com/HaksaPick/HaksaPick-Production)입니다.**
+> 아래 `haksapick` upstream/8개 파일 추출 절차는 초기 참고 도구의 기록입니다.
+> 현재 통합은 최신 Production main의 별도 `codex/` 브랜치에서 선택적 코드 반영과
+> 명시적 공통 파일·실행 문서 검토로 진행합니다. 전체 이력·품질 체계 자동 병합은 하지 않습니다.
+> 이번 범위·차이·검증은 [반영 기록](docs/technical-review/2026-12-02-publication.md)을 따릅니다.
+
 **메인 프로젝트:** HaksaPick/haksapick  
 **B 작업 프로젝트:** HaksaPick/haksapick-chat
 

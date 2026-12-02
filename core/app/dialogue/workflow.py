@@ -11,6 +11,7 @@ from app.guardrails.output import ModelInterpretation, inspect_output
 from app.schemas.dialogue import DialogueInterpretation, DialogueRequest, DialogueResponse, validate_proposed_targets
 from app.telemetry import record, traced_request
 from app.dialogue.state_router import route_pending_reply, suppress_duplicate
+from app.dialogue.preference_intent import route_explicit_preference
 from app.dialogue.notice_intent import route_notice_lookup, route_grounded_search
 from app.dialogue.condition_identity import introduces_duplicate, DUPLICATE_CONFIRMED_GUIDANCE
 
@@ -24,6 +25,10 @@ class DialogueState(TypedDict, total=False):
 def _state_route(request):
     result = route_pending_reply(request)
     reason = "pending_short_reply" if result else None
+    if result is None:
+        result = route_explicit_preference(request)
+        if result is not None:
+            reason = "explicit_preference_intent"
     if result is None:
         result = route_grounded_search(request)
         if result is not None:

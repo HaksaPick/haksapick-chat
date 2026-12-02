@@ -136,15 +136,15 @@ try {
     await evaluate("document.querySelector('[aria-label=\"초기 학적 정보 설정\"] button[type=submit]').click()");
     await expect("!document.querySelector('[aria-label=\"초기 학적 정보 설정\"]')",'optional empty profile saved through Spring');
     await openChat();
-    await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'initial preferences loaded from Spring');
+    await expect("document.querySelector('.hpc-count-line')?.getAttribute('data-preference-version')==='1'",'initial preferences loaded from Spring');
     await send('현장실습 모집은 포함하고 국가장학금 신청 안내는 제외해줘');
-    await expect("document.querySelectorAll('.hpc-proposal-rows li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 1')",'FastAPI proposal returned; before approval confirmed DB remains unchanged');
+    await expect("document.querySelectorAll('.hpc-proposal-rows li').length===2 && document.querySelector('.hpc-count-line')?.getAttribute('data-preference-version')==='1'",'FastAPI proposal returned; before approval confirmed DB remains unchanged');
     if(!network.some(r=>r.path==='/api/tools/haksapick/chat'&&r.status===200&&r.trace)){
       await diagnose('trace header missing');throw Error('trace header missing');
     }
     console.log('PASS: server trace header reaches browser');
     await click('.hpc-proposal .hpc-btn-primary');
-    await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'approval persisted in H2 and frontend reloaded confirmed snapshot');
+    await expect("document.querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.getAttribute('data-preference-version')==='2'",'approval persisted in H2 and frontend reloaded confirmed snapshot');
     // Verify that submitting from a visible composer preserves the user's page position.
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
     await evaluate("window.scrollTo(0,0)");
@@ -192,13 +192,13 @@ try {
     await call('Page.reload',{ignoreCache:true});
     await expect('performance.timeOrigin !== '+JSON.stringify(oldTimeOrigin)+" && document.readyState==='complete' && !!document.querySelector('.hpc-nav-chat') && !document.querySelector('.hpc-chat-surface')",'new document reloaded');
     await openChat();
-    await expect("document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'fresh browser page reads persisted server conditions');
+    await expect("document.querySelectorAll('.hpc-confirmed-list li').length===2 && document.querySelector('.hpc-count-line')?.getAttribute('data-preference-version')==='2'",'fresh browser page reads persisted server conditions');
     if (searchFixture) {
       await send('AI 인턴이랑 현장실습 공지 찾아줘');
       await expect("document.querySelectorAll('.hpc-search-results:last-of-type .hpc-source-card').length===3 && document.querySelector('.hpc-search-heading').textContent.includes('가상 공지')",'synthetic search cards visible');
       await send('그중 대전만 보여줘');
       await expect("document.querySelectorAll('.hpc-search-results').length===2 && [...document.querySelectorAll('.hpc-search-results')].at(-1).querySelectorAll('.hpc-source-card').length===2",'browser follow-up narrows prior sources');
-      await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'browser search leaves approved conditions unchanged');
+      await expect("document.querySelector('.hpc-count-line')?.getAttribute('data-preference-version')==='2'",'browser search leaves approved conditions unchanged');
       await evaluate("([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button')).click()");
       await expect("document.querySelectorAll('.hpc-search-results').length===3 && [...document.querySelectorAll('.hpc-search-results')].at(-1).querySelectorAll('.hpc-source-card').length===1",'detail button retrieves one referenced notice card');
       await send('최근 장학금 공지도 찾아줘');
@@ -210,7 +210,7 @@ try {
       await expect("!!document.querySelector('.hpc-pending-strip') && !document.querySelector('.hpc-review-pending')?.disabled && !document.querySelector('.hpc-aside .hpc-review-pending')",'compact pending review action next to composer');
       const beforeReviewNetwork=network.length;
       await click('.hpc-review-pending');
-      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'composer review action reveals same proposal without approval');
+      await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && document.querySelector('.hpc-count-line')?.getAttribute('data-preference-version')==='2'",'composer review action reveals same proposal without approval');
       if(network.length!==beforeReviewNetwork){await diagnose('review action unexpectedly made a network request');throw Error('review action unexpectedly made a network request');}
       // The harness has already made two HTTP chat calls plus eight browser
       // calls for this owner. Let the real 60-second admission window expire.
@@ -232,7 +232,7 @@ try {
       await freshChatReply(()=>evaluate("([...document.querySelectorAll('.hpc-search-results')].at(-1).querySelector('.hpc-source-actions button')).click()"),'pending detail lookup');
       await expect("!![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-search-results') && ![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal') && document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1",'pending card stays in place during detail lookup');
       await freshChatReply(()=>send('앞으로도 이런 공지를 받고 싶어'),'explicit pending review');
-      await expect("document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 2')",'existing approval controls move to latest reply without automatic approval');
+      await expect("document.querySelectorAll('.hpc-proposal .hpc-btn-primary').length===1 && !![...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal .hpc-btn-primary') && document.querySelector('.hpc-count-line')?.getAttribute('data-preference-version')==='2'",'existing approval controls move to latest reply without automatic approval');
       // The card can render before submit() clears its busy state. Do not
       // click a disabled button, retry an approval, or target an older card.
       const latestApprovalButton="(()=>[...document.querySelectorAll('.hpc-message-assistant')].at(-1)?.querySelector('.hpc-proposal .hpc-btn-primary'))()";
@@ -246,7 +246,7 @@ try {
           network.filter(r=>r.path.endsWith('/approve')).at(-1)?.status!==200){
         await diagnose('latest approval HTTP result');throw Error('latest approval HTTP result');
       }
-      await expect("document.querySelector('.hpc-count-line')?.textContent.includes('설정 버전 3') && [...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && !document.querySelector('.hpc-pending-strip')",'latest approval action persists same pending proposal and clears pending strip');
+      await expect("document.querySelector('.hpc-count-line')?.getAttribute('data-preference-version')==='3' && [...document.querySelectorAll('.hpc-message-assistant')].at(-1).querySelector('.hpc-proposal-status')?.textContent.includes('승인 확인') && !document.querySelector('.hpc-pending-strip')",'latest approval action persists same pending proposal and clears pending strip');
     }
   } else {
   const outcome = await retry(async () => {

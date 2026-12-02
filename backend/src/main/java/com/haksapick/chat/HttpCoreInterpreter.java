@@ -27,7 +27,7 @@ public class HttpCoreInterpreter implements CoreInterpreter {
                                @Value("${haksapick.core.token:}") String token) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
-        factory.setReadTimeout(Duration.ofSeconds(25)); // Core provider timeout is 20s
+        factory.setReadTimeout(Duration.ofSeconds(50)); // At most two 20s provider attempts for structured output
         this.client = RestClient.builder().requestFactory(factory).build();
         this.url = url;
         this.token = token;
@@ -55,15 +55,25 @@ public class HttpCoreInterpreter implements CoreInterpreter {
             int status = ex.getStatusCode().value();
             log.warn("[Backend] trace_id={} stage=core_http status=error upstream_http_status={} duration_ms={}",
                     request.trace_id(), status, elapsed(started));
-            if (status == 429) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "core_capacity_limit");
+            if (status == 429) {
+                String reason="core_capacity_limit";
+                try {
+                    var body=new com.fasterxml.jackson.databind.ObjectMapper().readTree(ex.getResponseBodyAsByteArray());
+                    if(body!=null && body.isObject()) {
+                        String value=body.path("detail").asText();
+                        if(java.util.Set.of("daily_call_limit","daily_cost_limit","local_session_budget").contains(value)) reason=value;
+                    }
+                } catch (Exception ignored) { /* Never expose upstream error text. */ }
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,reason);
+            }
             if (status == 413) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "core_context_limit");
             if (status == 400 || status == 422) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "invalid_core_request_contract");
             }
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "core_unavailable");
         } catch (ResourceAccessException ex) {
-            log.warn("[Backend] trace_id={} stage=core_http status=error reason=transport_failure duration_ms={}",
-                    request.trace_id(), elapsed(started));
+            log.warn("[Backend] trace_id={} stage=core_http status=error reason=transport_failure error_type={} duration_ms={}",
+                    request.trace_id(), ex.getMostSpecificCause().getClass().getSimpleName(), elapsed(started));
             // Connection refused and read/connect timeouts are transient availability failures.
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "core_unavailable");
         } catch (RestClientException ex) {

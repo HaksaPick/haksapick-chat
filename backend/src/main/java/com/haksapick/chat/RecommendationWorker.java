@@ -31,6 +31,20 @@ class RecommendationWorker {
     private final String revision;
     private final int lookbackDays, dailyLimit;
     private final boolean deferLexicalMisses;
+    @Value("${haksapick.recommendation.test-attempt-limit:5}")
+    private int scopedAttemptLimit=5;
+    private volatile int scopedAttempts;
+    private boolean scopedLimitReported;
+    @Value("${haksapick.recommendation.recovery-enabled:true}")
+    private boolean recoveryEnabled=true;
+
+    boolean launchLimitReached() { return scopedAttempts>=scopedAttemptLimit; }
+
+    @jakarta.annotation.PostConstruct
+    void validateScopedLimit() {
+        if (scopedAttemptLimit<1 || scopedAttemptLimit>30)
+            throw new IllegalArgumentException("invalid_scoped_attempt_limit");
+    }
 
     RecommendationWorker(RecommendationWorkStore jobs, PreferenceService preferences, RecommendationCoreClient core,
                          RecommendationExecutionService execution, ObjectMapper json,
@@ -38,7 +52,7 @@ class RecommendationWorker {
                          @Value("${haksapick.recommendation.lookback-days:90}") int lookbackDays,
                          @Value("${haksapick.recommendation.daily-evaluation-limit:30}") int dailyLimit,
                          @Value("${haksapick.recommendation.defer-lexical-misses:false}") boolean deferLexicalMisses) {
-        if (lookbackDays<7 || lookbackDays>365 || dailyLimit<1 || dailyLimit>100
+        if (lookbackDays<7 || lookbackDays>365 || dailyLimit<1 || dailyLimit>200
                 || !RecommendationHandoff.bounded(revision,128))
             throw new IllegalArgumentException("invalid_recommendation_worker_limits");
         this.jobs=jobs; this.preferences=preferences; this.core=core; this.execution=execution;
@@ -48,12 +62,21 @@ class RecommendationWorker {
 
     @Scheduled(fixedDelayString="${haksapick.recommendation.worker-delay-ms:5000}",scheduler="bRecommendationScheduler")
     void tick() {
+        if (jobs.scoped() && scopedAttempts>=scopedAttemptLimit) {
+            if (!scopedLimitReported) {
+                LOG.warn("recommendation_worker_paused reason=launch_attempt_limit used={} limit={}; daily and cost caps remain active",
+                        scopedAttempts,scopedAttemptLimit);
+                scopedLimitReported=true;
+            }
+            return;
+        }
         try { jobs.claim(dailyLimit).ifPresent(this::process); }
         catch (RuntimeException ex) { LOG.warn("recommendation_queue_tick_failed type={}",ex.getClass().getSimpleName()); }
     }
 
     @Scheduled(fixedDelayString="${haksapick.recommendation.recovery-delay-ms:300000}",scheduler="bRecommendationScheduler")
     void recovery() {
+        if (!recoveryEnabled) return;
         try { jobs.recover(); }
         catch (RuntimeException ex) { LOG.warn("recommendation_recovery_failed type={}",ex.getClass().getSimpleName()); }
     }
@@ -94,6 +117,7 @@ class RecommendationWorker {
                 jobs.finish(claim,true,"daily_budget_exhausted",300);
                 return;
             }
+            if (jobs.scoped()) scopedAttempts++;
             var result=execution.execute(claim.owner(),new AuthorizedNotices(List.of(next.site_id()),List.of(next)),
                     snapshot,claim);
             LOG.info("recommendation_worker_batch status={} succeeded={} failed={}",

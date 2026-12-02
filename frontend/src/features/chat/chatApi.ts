@@ -32,6 +32,7 @@ export interface ChatGateway {
   getPreferences(signal?: AbortSignal): Promise<ConfirmedSnapshot>;
   saveProfile?(version: number, profile: AcademicProfile, signal?: AbortSignal): Promise<ConfirmedSnapshot>;
   send(message: string, history: ChatTurn[], signal?: AbortSignal, context?: DialogueContext): Promise<ChatResponse>;
+  getPending?(proposalId:string, signal?:AbortSignal):Promise<ChatResponse|null>;
   approve(proposalId: string, signal?: AbortSignal): Promise<void>;
   cancel(proposalId: string, signal?: AbortSignal): Promise<void>;
 }
@@ -153,11 +154,16 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
     });
     if (!response.ok) {
       await response.body?.cancel();
-      if (response.status === 429) throw Error('요청이 너무 많거나 처리 중이에요. 잠시 후 다시 시도해 주세요.');
-      if (response.status === 413) throw Error('대화 문맥이 너무 길어요. 요청 내용을 줄이거나 새 대화를 시작해 주세요.');
-      if (response.status === 409) throw Error('관심 조건 버전이 변경됐어요. 최신 조건을 다시 확인해 주세요.');
-      if (response.status === 404 || response.status === 501) throw Error('채팅 API가 아직 연결되지 않았습니다.');
-      throw Error('서버 요청에 실패했습니다. 잠시 후 다시 확인해 주세요.');
+      if (response.status === 429) {
+        const reason=response.headers.get('X-HaksaPick-Limit-Reason');
+        if(reason==='daily_call_limit')throw Error('오늘의 AI 이용 횟수를 모두 사용했어요. 내일 다시 이용할 수 있어요.');
+        if(reason==='daily_cost_limit'||reason==='local_session_budget')throw Error('오늘의 AI 이용 예산이 부족해요. 내일 다시 이용할 수 있어요.');
+        throw Error('요청이 많아 처리하기 어려워요. 잠시 후 다시 시도해 주세요.');
+      }
+      if (response.status === 413) throw Error('대화가 너무 길어요. 요청을 줄이거나 새로고침해 주세요.');
+      if (response.status === 409) throw Error('설정이 바뀌었어요. 최신 관심 조건을 다시 불러와 주세요.');
+      if (response.status === 404 || response.status === 501) throw Error('채팅 기능이 아직 연결되지 않았어요.');
+      throw Error('요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
     }
     const body: unknown = await response.json();
     return unwrap(body);
@@ -167,11 +173,11 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
     async saveProfile(baseVersion, profile, signal) {
       if(!version(baseVersion) || parseProfile(profile)===null) throw Error('학적 정보를 확인해 주세요.');
       const saved=parsePreferences(await request('/preferences/profile','POST',{preference_version:baseVersion,academic_profile:profile},signal));
-      if(saved.academic_profile==null) throw Error('학적 정보 저장을 확인하지 못했습니다.');
+      if(saved.academic_profile==null) throw Error('학적 정보가 저장됐는지 확인하지 못했어요.');
       return saved;
     },
     async send(message, history, signal, context) {
-      if (!nonempty(message)) throw Error('메시지는 1~2,000자 이내로 입력해 주세요.');
+      if (!nonempty(message)) throw Error('메시지를 1~2,000자 이내로 입력해 주세요.');
       const turns = history.slice(-12);
       if (!turns.every(t => ['user', 'assistant'].includes(t.role) && nonempty(t.content))) {
         throw Error('전달할 대화 기록이 올바르지 않습니다.');
@@ -188,6 +194,16 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
           ...(context?.active_proposal_id ? { active_proposal_id: context.active_proposal_id } : {}),
           ...(context?.unresolved_question ? { unresolved_question: context.unresolved_question } : {}),
           ...(ids?.length ? {recent_notice_ids:ids} : {}) }, signal));
+    },
+    async getPending(proposalId,signal) {
+      if(!nonempty(proposalId,128)) return null;
+      const response=await requestApi(basePath+'/proposals/'+encodeURIComponent(proposalId),{method:'GET',signal});
+      if(response.status===404 || response.status===410){await response.body?.cancel();return null;}
+      if(!response.ok){await response.body?.cancel();throw Error('변경안을 확인하지 못했어요.');}
+      const body=unwrap(await response.json());
+      if(!record(body)||body.proposal_id!==proposalId)throw Error('변경안 응답 형식이 올바르지 않아요.');
+      return parseChatResponse({decision:'propose',assistant_message:'검토 중인 변경안이에요. 확인 후 승인해 주세요.',
+        proposed_changes:body.operations,proposal_id:body.proposal_id,base_preference_version:body.base_preference_version,clarification:null});
     },
     async approve(proposalId, signal) {
       if (!nonempty(proposalId, 128)) throw Error('승인할 변경안 ID가 올바르지 않습니다.');

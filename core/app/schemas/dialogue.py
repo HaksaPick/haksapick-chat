@@ -1,7 +1,7 @@
 """Strict, framework-independent contracts for dialogue interpretations."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
@@ -81,10 +81,12 @@ class PendingProposal(StrictModel):
 class SearchPlan(StrictModel):
     """Untrusted read-only plan, never SQL or an authorization grant."""
     mode: Literal["search", "refine", "details", "current", "history", "reason"]
-    groups: list[list[str]] = Field(default_factory=list, max_length=4)
+    groups: list[Annotated[list[str], Field(min_length=1, max_length=4)]] = Field(default_factory=list, max_length=4)
     notice_ids: list[str] = Field(default_factory=list, max_length=8)
     posted_from: date | None = None
     posted_to: date | None = None
+    site_name: str | None = Field(default=None, min_length=1, max_length=128)
+    eligibility_check: bool = False
 
     @field_validator("groups")
     @classmethod
@@ -107,9 +109,14 @@ class SearchPlan(StrictModel):
 
     @model_validator(mode="after")
     def shape(self):
+        if self.site_name is not None and (self.mode not in {"search", "refine"} or not self.site_name.strip() or any(ord(c)<32 for c in self.site_name)):
+            raise ValueError("invalid_site_filter")
+        if self.eligibility_check and self.mode not in {"search", "refine"}:
+            raise ValueError("invalid_eligibility_filter")
         if self.mode == "search" and ((not self.groups and not self.posted_from and not self.posted_to) or self.notice_ids):
             raise ValueError("search_requires_terms")
-        if self.mode == "refine" and not self.groups and not self.posted_from and not self.posted_to:
+        if (self.mode == "refine" and not self.groups and not self.posted_from
+                and not self.posted_to and not self.eligibility_check):
             raise ValueError("refine_requires_terms")
         if self.mode in {"details", "reason"} and not self.notice_ids:
             raise ValueError("details_requires_references")

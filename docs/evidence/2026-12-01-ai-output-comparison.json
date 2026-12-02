@@ -1,0 +1,272 @@
+{
+  "date_kst": "2026-12-01",
+  "model": "claude-haiku-4-5-20251001",
+  "scope": "Nine synthetic provider cases per comparison; one additional context case. No DB or production accuracy estimate.",
+  "limits": "Shared existing daily budget. Timing is not a controlled latency benchmark. Chat rule routes bypassed.",
+  "variants": [
+    {
+      "phase": "baseline",
+      "cases": [
+        {
+          "case": "search_initial",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 11872
+        },
+        {
+          "case": "search_existing",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 1701
+        },
+        {
+          "case": "refine_eligibility",
+          "stage": "chat",
+          "contract_valid": false,
+          "intent_match": false,
+          "error": "InvalidStructuredOutput",
+          "duration_ms": 3793
+        },
+        {
+          "case": "search_scholarship",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 1961
+        },
+        {
+          "case": "preference_future",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 3042
+        },
+        {
+          "case": "notice_application",
+          "stage": "notice",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 2158
+        },
+        {
+          "case": "notice_information",
+          "stage": "notice",
+          "contract_valid": false,
+          "intent_match": false,
+          "error": "NoticeAnalysisError",
+          "duration_ms": 2035
+        },
+        {
+          "case": "recommend_eligible",
+          "stage": "recommendation",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 6575
+        },
+        {
+          "case": "recommend_unknown",
+          "stage": "recommendation",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 3985
+        }
+      ],
+      "contract_passed": 7,
+      "intent_passed": 7
+    },
+    {
+      "phase": "strict_only_intermediate",
+      "cases": [
+        {
+          "case": "search_initial",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": false,
+          "duration_ms": 9434
+        },
+        {
+          "case": "search_existing",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": false,
+          "duration_ms": 2699
+        },
+        {
+          "case": "refine_eligibility",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": false,
+          "duration_ms": 2711
+        },
+        {
+          "case": "search_scholarship",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": false,
+          "duration_ms": 2559
+        },
+        {
+          "case": "preference_future",
+          "stage": "chat",
+          "contract_valid": false,
+          "intent_match": false,
+          "error": "InvalidStructuredOutput",
+          "duration_ms": 9124
+        },
+        {
+          "case": "notice_application",
+          "stage": "notice",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 8184
+        },
+        {
+          "case": "notice_information",
+          "stage": "notice",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 3478
+        },
+        {
+          "case": "recommend_eligible",
+          "stage": "recommendation",
+          "contract_valid": true,
+          "intent_match": false,
+          "duration_ms": 12840
+        },
+        {
+          "case": "recommend_unknown",
+          "stage": "recommendation",
+          "contract_valid": false,
+          "intent_match": false,
+          "error": "RecommendationError",
+          "duration_ms": 11539
+        }
+      ],
+      "contract_passed": 7,
+      "intent_passed": 2
+    },
+    {
+      "phase": "final",
+      "cases": [
+        {
+          "case": "search_initial",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "observed": {
+            "decision": "no_change",
+            "topic": "academic",
+            "search_mode": "search",
+            "operations": 0
+          },
+          "duration_ms": 3985
+        },
+        {
+          "case": "search_existing",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "observed": {
+            "decision": "no_change",
+            "topic": "academic",
+            "search_mode": "search",
+            "operations": 0
+          },
+          "duration_ms": 3837
+        },
+        {
+          "case": "refine_eligibility",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "observed": {
+            "decision": "no_change",
+            "topic": "academic",
+            "search_mode": "refine",
+            "operations": 0
+          },
+          "duration_ms": 3821
+        },
+        {
+          "case": "search_scholarship",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "observed": {
+            "decision": "no_change",
+            "topic": "academic",
+            "search_mode": "search",
+            "operations": 0
+          },
+          "duration_ms": 3565
+        },
+        {
+          "case": "preference_future",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "observed": {
+            "decision": "propose",
+            "topic": "academic",
+            "search_mode": null,
+            "operations": 2
+          },
+          "duration_ms": 3839
+        },
+        {
+          "case": "notice_application",
+          "stage": "notice",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 3522
+        },
+        {
+          "case": "notice_information",
+          "stage": "notice",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 3484
+        },
+        {
+          "case": "recommend_eligible",
+          "stage": "recommendation",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 3585
+        },
+        {
+          "case": "recommend_unknown",
+          "stage": "recommendation",
+          "contract_valid": true,
+          "intent_match": true,
+          "duration_ms": 3467
+        }
+      ],
+      "contract_passed": 9,
+      "intent_passed": 9
+    },
+    {
+      "phase": "additional_context",
+      "cases": [
+        {
+          "case": "lookup_saved_interest_context",
+          "stage": "chat",
+          "contract_valid": true,
+          "intent_match": true,
+          "observed": {
+            "decision": "no_change",
+            "topic": "academic",
+            "search_mode": "search",
+            "operations": 0
+          },
+          "duration_ms": 12914
+        }
+      ],
+      "contract_passed": 1,
+      "intent_passed": 1
+    }
+  ]
+}

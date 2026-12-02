@@ -222,9 +222,67 @@ Backend Reply optional search_result(status,items,limited,kind,synthetic), repla
 카드: notice_id, title, site_id, posted_at, source_url, excerpt. 기존 승인 API를 재사용한다.
 상세 [대화 탐색 문서](CHAT_CONVERSATIONAL_SEARCH.md). 신규 공개 검색 엔드포인트 없음.
 
+**Production 로컬 검증 보완 (2026-12-01, 원격 병합 전):** `refine`에서
+`eligibility_check=true`이면 새 키워드 없이 최근 결과의 지원 자격 근거를 확인할 수 있다.
+이 경우에도 최근 결과가 없으면 재질문하며, 지정한 ID는 최근 결과 안에 있어야 한다.
+Backend는 기존 결과 ID로만 조회하고 새 전체 검색으로 확대하지 않는다.
+검색어·게시일·지원 자격 확인이 모두 없는 `refine`과 검색어·게시일 없는 신규 `search`는 거절한다.
+공개 요청/응답 필드 및 사용자 승인·소유권·버전 계약은 바꾸지 않는다.
+모델 제공사에 대한 엄격한 도구 형식 적용은 내부 전송 방식이며 이 API 계약을 대신하지 않는다.
+개인 학적 자격을 확인하는 후속 `refine`에서는 사용자가 쓰지 않은 학년·학과를
+원문 키워드나 게시판 조건으로 자동 변환하지 않는다. 명시하지 않은 게시일/게시판 조건을
+제거하되 명시한 지역·주제·날짜·출처 조건은 보존한다. 원문/학적 정보가 부족하면 확인 필요이며,
+검색 결과 0건을 특정 기간 문제의 증거로 해석하지 않는다.
+독립적인 신규 검색은 이전 대화·결과 ID를 모델 문맥에서 제외하되 확정 조건·학적 정보·
+승인 대기안과 버전은 유지한다. 이는 내부 문맥 선택이며 공개 DTO 변경은 아니다.
+
+**Production 로컬 보완 (2026-12-02, 원격 병합 전):** 제공사 내부 검색 출력은
+`operation`으로 새 검색·기존 결과 필터·자격 비교·상세 조회를 구분한다.
+기간·게시판·자격 조건은 현재 사용자 요청의 인용을 검사하고, 상대 게시 기간은 서버가
+기준 날짜로 계산한 뒤 기존 `SearchPlan`으로 변환한다. 문장 표현 목록에 없다는 이유로
+날짜/게시판 필드를 금지하거나 삭제하지 않는다. 인용 존재 검사는 의미의 정확성을 보장하지
+않으므로 별도 의미 평가를 수행한다. 현재 요청의 `request_kind`(조회/설정/일반 대화)를
+먼저 분류하고 조회 작업이 생략되지 않았는지 검사한다. 과거 검색이 현재의 설정 전용 요청을
+조회 요청으로 바꾸지 않는다. 사용하지 않는 근거 항목은 실제 필터를 만들지 않는다.
+공개 DTO·승인·소유권·버전 계약과 요청당 최대 1회 보완 호출 정책은 유지한다.
+
+## Production 로컬 추천 불일치 보완 (2026-12-02, 병합 전)
+
+포함 관심 조건이 모두 `not_matched`이면 전체 관련성이 높아도 정상 추천하지 않는다.
+기존 필수 제외 우선 분류가 없는 경우 `not_relevant`이며 `include_unmatched` 사유를 기록한다.
+일치한 포함 조건이 없고 불확실성이 남으면 `review`를 기본으로 하되,
+기한 경과·자격 미충족·필수 제외의 기존 우선 분류는 유지한다.
+여러 조건 중 하나가 일치하면 기존 판단을 계속한다.
+Core의 최종 분류와 Backend 저장 검증에 같은 규칙을 적용한다.
+같은 결과·평가 시각의 이력에서 포함 조건 일치가 없는 과거 추천은 현재 목록과
+새 C 알림 전달 후보에서 제외한다. 인증·소유권·설정 버전·원문 동일성 계약은 유지한다.
+공개 요청·응답의 필드 구조나 새 DB 스키마를 추가하지 않는다.
+
 ## 2026-11-27: 초기 학적 폼 및 C 최신 계약 보완 (B 개발)
 - GET /api/tools/haksapick/preferences: 기존 preference_version/confirmed_preferences에 academic_profile 추가. null은 초기 입력 미완료, 빈 객체(실제 반환은 필드 null 가능)는 명시적 건너뛰기. 학교는 현재 CNU 단일 수집 범위, 별도 계정 관리/학교 인증 없음.
 - POST /api/tools/haksapick/preferences/profile: JWT subject 소유자, 정확히 {preference_version,academic_profile}. 프로필 필드는 department(최대120), year(1~10 정수), enrollment_status(enrolled/on_leave/graduated/other), completed_credits(0~500 정수), previous_term_gpa(0~5), gpa_scale(0 초과~5). 모두 선택. 평점은 만점 이하. 실제 사용자 입력을 학적 기관에서 검증한 사실로 간주하지 않는다. null 또는 누락 필드는 미입력; 전체 교체이며 명시적 빈 객체 허용. 400 형식, 401 인증, 409 버전 충돌. 동일 최신 프로필 재저장은 버전 증가 없음. 기존 관심 조건 불변. LLM은 프로필 변경 권한 없음. 변경은 사용자 폼으로만 가능.
 - GET /me/recommendations/current: 기존 items/page/size/hasMore + totalCount(현재 설정·정책·원문 일치하는 표시 대상 전체, past 포함). 카드에 bucket/checkItems/deadline/originalBucket 추가. recommend/review/ineligible/past 표시, excluded/not_relevant/analysis_error 미표시. 마감 경과는 현재 KST 기준 past로 전환, 이전 분류가 확인될 때만 originalBucket. 날짜만 있고 오늘인 마감은 review. 알림은 기존 안전한 recommend만 유지. C Backend/Frontend 매핑 변경 필요.
 - 내부 Java RecommendationIntegrationService.currentById(owner,id)는 같은 현재 표시 계약/소유권, 첫 페이지 제한 없이 조회. noticeById(owner,id)는 현재 표시 또는 과거 실제 recommend 이력이 있는 사용자·활성 출처의 현재 원문/버전 조회. GET /me/recommendations/notices/{noticeId}는 후자에 대응, 404 미소유/삭제·비활성/불량 원문. 과거 버전 원문 스냅샷 복원 아님.
 - Production C main a210092: C가 PUT/DELETE /me/notices/{noticeId}/feedback 및 c_notice_feedback을 소유. B 중복 저장/API 없음. 사용자별·공지별 최신 평가 보존, 변경·취소 전 이력과 추천 품질 개선은 후속 범위. 공유 DB에 C 스키마 실제 적용 여부 별도 확인.
+
+
+## 2026-12-02 반영 계약과 추천 상태 GET
+
+이 문서의 ‘로컬/병합 전’ 표시는 당시 기록이며 현재 게시·검증 범위는
+[반영 기록](technical-review/2026-12-02-publication.md)에서 구분합니다.
+`SearchPlan`의 선택 필드 `site_name`과 기본값 false인 `eligibility_check`를 B에도 맞췄습니다.
+`site_name`은 search/refine에서만 허용하며 1~128자·제어 문자 금지입니다.
+자격 비교도 search/refine에서만 허용합니다. 출처 필터는 실제 수집된 게시판 범위에서만 적용합니다.
+기존 호출의 기본 동작과 승인 요청 형식은 유지합니다.
+
+`GET /api/tools/haksapick/me/notices/status`는 기존 Bearer 인증이 필요합니다.
+소유자는 서버 인증 정보로 정하며 요청의 owner/user ID로 선택할 수 없습니다.
+읽기 전용이며 작업 등록·모델 호출·설정 저장을 하지 않고 `Cache-Control: no-store`를 반환합니다.
+응답 필드는 `state`, `reason`, `processedCount`, `failedCount`, `preferenceVersion`, `updatedAt`입니다.
+B 독립 Backend는 DTO를 직접, Production dev는 기존 `{data: ...}` 어댑터로 감쌉니다.
+이 차이를 Frontend의 응답 어댑터에서 처리합니다.
+
+상태는 idle/queued/processing/retrying/completed/blocked/failed입니다.
+처리 수는 현재 설정 버전·정책의 누적 기록이며 이번 요청의 완료율이 아닙니다.
+completed도 정상 추천이나 알림이 존재한다는 의미는 아닙니다.
+자세한 사유·폴링·중단 계약은 [추천 상태 문서](RECOMMENDATION_PROGRESS.md)를 따릅니다.

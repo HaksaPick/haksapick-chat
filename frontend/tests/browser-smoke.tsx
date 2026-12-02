@@ -69,7 +69,9 @@ async function run() {
     rejectSend!(Error('smoke-network-failure'));
     await until(() => rootElement.querySelector('[data-composer-waiting="false"]') &&
       rootElement.querySelector('.hpc-error')?.textContent?.includes('smoke-network-failure') &&
-      !prompt()!.disabled, 'failed reply clears loader, reports error and enables sending');
+      !rootElement.querySelector<HTMLTextAreaElement>('#hpc-message-input')?.disabled &&
+      !!rootElement.querySelector('.hpc-message-hint button'),
+      'failed reply clears loader, reports error and enables sending and retry');
     await until(() => overlay.dataset.rimRunning === 'false' && Number(getComputedStyle(overlay).opacity) < .01,
       'waiting indicator stops and hides after failure');
     check((await gateway.getPreferences()).conditions.length === 0, 'failed reply does not alter confirmed conditions');

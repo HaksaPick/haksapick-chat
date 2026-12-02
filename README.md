@@ -1,68 +1,112 @@
-# HaksaPick B — 대화형 관심 조건 및 AI 개인화
+# HaksaPick B · 공지 검색과 AI 개인화
 
-> **사용자 존재 전제 (2026-11-27 사용자 확정):** HaksaPick에는 별도의 회원가입·로그인·로그아웃 기능/화면/흐름을 구현하지 않는다. 이미 존재하고 서버에서 식별 가능한 사용자가 서비스를 이용한다고 가정한다. 최초 서비스 진입/기존 사용자 문맥에서 학적 정보 및 확정 관심 조건을 조회하고, 필요 시 설정 및 추천을 실행한다. 독립 검증에서는 명시적으로 격리된 가상 사용자 문맥을 사용한다. 사용자 식별·소유권·데이터 분리 및 기존 공통 Backend 인증 계약은 유지하며, 임의의 클라이언트 user_id 신뢰나 인증 우회로 해석하지 않는다.
+학생이 필요한 공지를 찾고, 앞으로 받을 관심 조건을 검토·승인하는 기능을 개발했습니다.
+이 저장소는 B의 코드·설계·실험·QA 기록을 관리합니다.
+B·C 통합 실행은 [HaksaPick-Production](https://github.com/HaksaPick/HaksaPick-Production)에서 관리합니다.
 
-**현재 B 파트의 기준 개발 저장소**입니다. 기존 `HyunKN/HaksaPick`의 **코드·설계 문서·검증 체계 전체**를 이전했습니다. 메인 서비스는 [HaksaPick-Production](https://github.com/HaksaPick/HaksaPick-Production)이며, **B 저장소 전체를 메인에 병합하지 않습니다.**
+> “학부생이 지원할 수 있는 AI 인턴 공지를 찾아주고, 다음 모집도 알려줘.”
+>
+> **이번 검색**은 원문을 찾아 보여주고, **앞으로 받을 설정**은 변경안을 승인한 뒤 저장합니다.
+> 채팅의 “네”라는 답만으로 설정을 저장하지 않습니다.
 
-## 무엇을 개발하나?
+## 먼저 읽을 자료
 
-- **대화 설정:** 사용자 ↔ Claude Haiku (LangChain), 추가 질문·조건 변경 분기 (LangGraph)
-- **사용자 승인:** B 저장소의 개발용 Spring Backend에서 소유권·설정 버전·중복 승인 검증 및 JPA 저장을 1차 구현하고 HTTP 테스트를 추가했습니다. 메인 서비스 인증·운영 DB 통합은 미완료입니다.
-- **공지 개인화:** A 파트의 공지 입력을 변환하고 후보 검색, 의미 분석, 최종 추천 정책을 독립 모듈로 구현 (후속 구현)
-- **채팅 UI:** 독립 React 컴포넌트와 시연용 Mock 화면을 구현했습니다. 메인 서비스의 '관심 조건'→'채팅' 메뉴 변경 및 실제 인증 연동은 아직 진행하지 않았습니다.
-
-## 기존 개발 자료 — 모두 이 저장소에 보관
-
-| 자료 | 파일 |
+| 알고 싶은 내용 | 자료 |
 |---|---|
-| 제품 요구사항 | [docs/PRD.md](docs/PRD.md) |
-| API 계약 | [docs/API_SPEC.md](docs/API_SPEC.md) |
-| DB/데이터 계약 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) |
-| 대화·변경안 승인 설계 | [docs/B_DIALOGUE_APPROVAL_DESIGN.md](docs/B_DIALOGUE_APPROVAL_DESIGN.md) |
-| 공지 추천 정책 | [docs/B_RECOMMENDATION_DESIGN.md](docs/B_RECOMMENDATION_DESIGN.md) |
-| LangChain·LangGraph 모듈 경계 | [docs/B_MODULE_ARCHITECTURE.md](docs/B_MODULE_ARCHITECTURE.md) |
-| LLM 평가·QA | [docs/B_LLM_EVALUATION_PLAN.md](docs/B_LLM_EVALUATION_PLAN.md) |
-| 검증 기반 개발 절차 | [docs/DEVELOPMENT_PROCESS.md](docs/DEVELOPMENT_PROCESS.md) |
-| 개발 시 지켜야 할 규칙 | [AGENTS.md](AGENTS.md) |
-| 원래의 문서/구조 검사 체계 | [quality/README.md](quality/README.md), [quality/policies.json](quality/policies.json) |
-| 기존 GitHub Actions 품질 검사 | [.github/workflows/quality-gate.yml](.github/workflows/quality-gate.yml) |
-| 원본 저장소 README 보존본 | [archive/HyunKN-HaksaPick-README.md](archive/HyunKN-HaksaPick-README.md) |
-| 메인 쪽에서 작업했던 미병합 채팅 API 초안 | [archive/unmerged-chat-ui-experiment](archive/unmerged-chat-ui-experiment/README.md) (실행 불가 참고용) |
+| B에서 무엇을 만들었습니까? | [기능과 기술 HTML](docs/presentation/HaksaPick-B-기능과-기술.html) · [온라인 안내](https://haksapick-technical-docs.vercel.app/b-guide.html) — Vercel 인증 필요 |
+| 시연 중 무엇을 왜 고쳤습니까? | [검색·추천·실행 안정성 기술 회고](docs/technical-review/2026-12-02-demo-engineering-review.md) |
+| 코드는 어디까지 반영했습니까? | [저장소 반영 범위와 검증](docs/technical-review/2026-12-02-publication.md) |
+| 영상에서 무엇을 확인했습니까? | [장면별 기록과 캡처 8개](docs/evidence/demo-20261202/README.md) |
+| 추천 시간·비용은 어떻게 더 개선합니까? | [후속 최적화 계획](docs/technical-review/2026-12-02-recommendation-optimization-plan.md) — 미적용 제안 |
 
-원래 Core 구현과 테스트는 `core/`에 있으며, [실행 방법](core/README.md)을 참조하세요. **이전된 문서의 설계·가정은 구현 완료를 뜻하지 않습니다.**
+## 학생이 사용하는 순서
 
-## 실행·테스트
+```mermaid
+flowchart LR
+    Q[학생의 질문] --> S[현재 공지 검색·원문 확인]
+    Q --> P[앞으로 받을 관심 조건 제안]
+    P --> A[학생의 승인]
+    A --> W[서버가 소유자·버전을 확인해 저장]
+    W --> R[공지 공통 분석·개인별 판단]
+    R --> V[맞춤 공지·확인 필요 표시]
+    R --> N[유효한 추천의 C 알림 전달 후보]
+```
 
-Python 3.11 및 Poetry 기준:
+| 검색 · 영상 00:45 | 추천 중간 결과 · 영상 03:02 |
+|---|---|
+| ![AI 인턴 공지 검색 결과](docs/evidence/demo-20261202/02-search.jpg) | ![처리 중 확인 필요 2건이 표시된 화면](docs/evidence/demo-20261202/08-two-review-items.jpg) |
 
-```bash
+2026-12-02 제공 영상의 캡처입니다. 검색 화면은 오른쪽 학적 정보 영역을 잘랐습니다.
+마지막은 **추천 0건·확인 필요 2건**의 처리 중 상태입니다.
+전체 추천 완료나 이번 수정 이후 새 C 알림 도착을 확인한 증거는 아닙니다.
+
+## 구현과 기술
+
+| 맡은 일 | 구현 |
+|---|---|
+| 대화와 화면 | React·TypeScript·Vite, 학적 정보 입력, 원문 카드, 승인·취소, 사용자별 탭 대화 |
+| 요청 해석 | Claude Haiku·LangChain, 엄격한 응답 형식, 조회/설정 구분, 최대 1회 형식 보완 |
+| 대화 흐름 | LangGraph, 승인 대기·후속 질문 분기. SDK·일반 Python 대체 경로 유지 |
+| 답 검사 | FastAPI·Pydantic, 현재 요청의 필터 근거, 최근 결과 범위와 원문 인용 검사 |
+| 검색 | SQL·BM25·한국어 두 글자 검색·학사 용어 사전. 임베딩·벡터 DB 미도입 |
+| 승인과 저장 | Spring Boot·JWT·PostgreSQL, 소유권·설정 버전·중복 승인 검사 |
+| 추천 | 공지 공통 분석 재사용, 개인별 조건 비교, 서버의 최종 분류, 큐·Outbox·상태 조회 |
+
+공지의 모집 대상·마감은 공통 분석으로 재사용하고, 학생의 학적 정보·관심 조건은 따로 비교합니다.
+모델의 답은 신뢰하지 않는 제안이며 최종 추천 규칙과 설정 저장은 코드에서 검사합니다.
+실패·불확실한 자격·근거 없는 마감을 정상 추천으로 꾸미지 않습니다.
+
+별도 회원가입·로그인·로그아웃 화면은 구현하지 않습니다.
+기존 서버가 식별한 사용자를 전제로 하며, 요청 본문의 임의 사용자 ID를 신뢰하지 않습니다.
+
+## 실행과 검사
+
+B 독립 미리보기·검사용입니다. 통합 실행은 [Production 실행 안내](https://github.com/HaksaPick/HaksaPick-Production#readme)를 따릅니다.
+기준 환경은 Python 3.11·Java 17·Node 22이며 macOS/Linux는 `./gradlew`를 사용합니다.
+
+```powershell
 cd core
 poetry install
 poetry run pytest tests -q
-cd ..
-python quality/checks/verify.py
-python -m unittest discover -s quality/tests -p 'test_*.py' -v
+cd ../backend
+.\gradlew.bat --no-daemon test
+cd ../frontend
+npm ci
+npm run lint
+npm test
+npm run build
+npm run test:browser
+npm run test:connected
 ```
 
-GitHub Actions의 `Quality Gate`는 현재 Core·Frontend·Backend 실제 테스트를 실행합니다. B 저장소 전용 `B-only checks`도 유지합니다. Mock 기반 테스트 통과는 운영 인증·DB·Claude E2E 검증 완료를 뜻하지 않습니다.
+Mock·단위 검사, 실제 DB 롤백, 유료 평가와 화면 검증은 [최종 검증 기록](docs/technical-review/2026-12-02-publication.md)에서 구분합니다.
+[Quality Gate](.github/workflows/quality-gate.yml)의 권한·승인·오류·비용·연결 검사를 유지합니다.
 
-## 메인과 분리해 작업하는 방법
+## 설계와 개발 근거
 
-- B 저장소에서는 B 관련 코드·문서·QA 도구를 모두 개발·관리합니다.
-- 메인 저장소의 채팅 UI·인증 코드가 변경되면 `scripts/sync_main_reference.py`로 **필요한 8개 파일만 로컬 참고용 폴더**에 갱신합니다. 전체 `git pull upstream main` / `git merge upstream/main`을 사용하지 않습니다.
-- 메인 통합은 최신 `HaksaPick-Production`의 새 기능 브랜치에서 **B의 필요한 실행 코드 및 테스트만** 선택 반영해 PR로 만듭니다. B의 `docs/`, `quality/`, `.github/`와 임시 개발 기록은 자동 이전하지 않습니다.
-- 통합 시 허용 파일 목록 검사기(`scripts/verify_integration_scope.py`)를 사용하고, 공통 `App.tsx`·`PreferencesPage.tsx` 수정은 별도 리뷰합니다. 상세: [INTEGRATION.md](INTEGRATION.md).
+| 주제 | 문서 |
+|---|---|
+| 제품·계약 | [PRD v0.3](docs/PRD.md) · [API](docs/API_SPEC.md) · [데이터](docs/DATA_MODEL.md) |
+| 대화·승인 | [설계](docs/B_DIALOGUE_APPROVAL_DESIGN.md) · [모듈 경계](docs/B_MODULE_ARCHITECTURE.md) |
+| 추천 처리 | [파이프라인](docs/B_RECOMMENDATION_PIPELINE.md) · [추천 정책](docs/B_RECOMMENDATION_DESIGN.md) |
+| 검색·모델 실험 | [검색 비교](docs/B_RETRIEVAL_EXPERIMENTS.md) · [시연 검색 개선](docs/experiments/2026-12-02-search-task-improvement.md) · [형식 개선](docs/AI_OUTPUT_RELIABILITY.md) |
+| 실행 상태 | [추천 상태 API·화면 계약](docs/RECOMMENDATION_PROGRESS.md) |
+| QA·측정 | [회차별 QA](docs/evidence/production-qa/README.md) · [증거 목록](docs/evidence/README.md) · [실험](docs/experiments/README.md) |
+| 설명·그림 | [회고](docs/technical-review/README.md) · [그림](docs/figures/README.md) · [시각 자료 소스](docs/visual-site/README.md) |
+| 개발 규칙 | [절차](docs/DEVELOPMENT_PROCESS.md) · [Quality Gate](quality/README.md) · [AGENTS.md](AGENTS.md) |
+| 이전 기록 | [원본 README](archive/HyunKN-HaksaPick-README.md) · [미병합 초기 실험](archive/unmerged-chat-ui-experiment/README.md) |
 
-**주의:** `.gitignore`는 이미 추적되는 파일의 이관을 막지 않습니다. 실제 통합 PR의 변경 경로를 검사하고 검증해야 합니다. 비밀키·토큰·사용자 개인정보는 저장소에 커밋하지 않습니다.
+과거 문서의 미구현·로컬·미커밋 표시는 해당 측정 당시의 상태입니다.
+현재 게시 범위와 한계는 날짜가 명시된 최신 반영 기록을 우선합니다.
+계획·설계·합성 평가를 운영 검증 완료로 해석하지 않습니다.
 
-## 개발 증거 및 기술 회고
+## Production 반영 경계
 
-- [사용자 흐름 기술 회고](docs/technical-review/README.md)
-- [실험 데이터 및 재현](docs/experiments/README.md)
-- [성능 그래프 및 아키텍처](docs/figures/README.md)
-- [테스트·CI 실행 기록](docs/evidence/README.md)
+두 저장소의 Git 이력을 통째로 병합하지 않습니다.
+B 공통 코드를 선택 반영하고 인증·공통 응답·C 화면·실행기 차이는 따로 검토합니다.
+실행 계약과 라이선스는 정확한 경로를 명시해 반영하며 연구·발표·품질 체계는 자동 복사하지 않습니다.
+자세한 내용은 [통합 규칙](INTEGRATION.md)과 [이번 반영 기록](docs/technical-review/2026-12-02-publication.md)을 따릅니다.
 
-> 위 독립 개발 설명은 당시 기록이다. B main 통합 전 검증은 PR #42에서 완료되었고, Production 통합은 별도 [PR #1](https://github.com/HaksaPick/HaksaPick-Production/pull/1)에서 진행한다.
-
-- [기술 탐색 사이트](https://haksapick-technical-docs.vercel.app) — 인터랙티브 구조도 및 Manim 설명 애니메이션 (선택, Vercel 인증 필요)
-- [시각화 원본 및 재현 방법](docs/figures/visual-explainers/README.md)
+비밀값·환경 파일·원본 로그·DB·개인 대화는 커밋하지 않습니다.
+원본 시연 영상 대신 검토한 캡처와 메타데이터를 보관했습니다.
+외부 로더의 저작권은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 남겼습니다.

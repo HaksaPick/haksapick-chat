@@ -1,5 +1,9 @@
 # HaksaPick B Core — 첫 실행 단위
 
+> 2026-12-02: 시연 중 수정한 B 공통 코드를 반영했습니다. 아래 초기 개발 기록과
+> 현재 통합 범위는 구분합니다. [최신 반영·검증 기록](../docs/technical-review/2026-12-02-publication.md)을 먼저 확인해 주세요.
+> 이 저장소의 독립 실행은 Production 통합 서버나 운영 배포를 대신하지 않습니다.
+
 범위: **사용자 메시지 → LangChain(Claude) 구조화 조건 해석 → LangGraph ask/propose/no_change 분기 → 변경안 반환**.
 
 - 실제 DB 수정/승인 기능은 **없음**. Core가 반환한 변경안은 반드시 Spring Backend에서 검증·보관·명시적 사용자 승인 후 저장해야 합니다.

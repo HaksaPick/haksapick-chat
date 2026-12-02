@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-02",
+  "base": "60faa39144b0d519e976ac2f9d1a208e69b28b17",
+  "dirty": true,
+  "source_sha256": {
+    "backend/src/main/java/com/haksapick/chat/RecommendationWorkStore.java": "cc18abcee04a666f2e2829e288786e8ce9634121ea01b24bd6c1618e41e8ac7b",
+    "backend/src/main/java/com/haksapick/chat/RecommendationHandoff.java": "77c8ad9ed227b292cf958301a510f906a8b553bd1c5a69aa0709f931ae90b965",
+    "backend/src/main/java/com/haksapick/chat/RecommendationResultStore.java": "9617cb1d4e468a4a85dcf865a7984ce41c15c79a6354673f5a5c05906ebe237d",
+    "core/app/notice/recommendation.py": "3306912c4fab3263b3941b7dc58fb64728e675d6bab227e2ef0f139482f9dfc7",
+    "core/app/notice/claude.py": "119389219845fd742de7ddbd425baf170aeb36bd56a946b47836821131651450",
+    "frontend/src/components/RecommendationProgress.tsx": "34e3c78a12074ac611bb81d1fd621c3807331adff60fcf8ddc2bfc1feb60f25a",
+    "frontend/src/components/recommendationProgress.css": "70b0d75a3131a03cf296c8c523a688fffa2301303315ec0e48c10aa76701506a"
+  },
+  "checks": {
+    "core_passed": 311,
+    "frontend_passed": 116,
+    "shared_rollback_targeted_passed": 2,
+    "launcher_passed": 12,
+    "frontend_final_lint_build": true
+  },
+  "limits": [
+    "full_new_recommendation_to_notification_not_replayed",
+    "some_provider_eligibility_validation_failures_remain"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "reviewed_at_kst": "2026-12-02T10:26:55+09:00",
+  "source_filename": "최종.mp4",
+  "source_sha256": "644c5885a5c41f3585570b86d26c74d4acd6405f7a2d36d4a5385e67e8b2d773",
+  "duration_seconds": 182.666633,
+  "size_bytes": 124280718,
+  "streams": [
+    {
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 1384,
+      "height": 908,
+      "r_frame_rate": "30/1"
+    },
+    {
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "r_frame_rate": "0/0"
+    }
+  ],
+  "review_method": "timestamped visual frames, not full audiovisual transcription",
+  "audio_reviewed": false,
+  "original_video_uploaded": false,
+  "profile_sidebar_excluded_from_published_chat_captures": true,
+  "terminal_observation": {
+    "recommend": 0,
+    "review": 2,
+    "ineligible": 0,
+    "visible_items": 2,
+    "processing_still_active": true,
+    "whole_job_complete_verified": false,
+    "new_notification_delivery_verified": false
+  },
+  "assets": [
+    {
+      "file": "01-entry.jpg",
+      "timestamp_seconds": 0,
+      "crop": null,
+      "sha256": "8983fe949f421e0f3df70b35bb48182693d2af2de9333608683d884992fced1a"
+    },
+    {
+      "file": "02-search.jpg",
+      "timestamp_seconds": 45,
+      "crop": "crop=850:700:100:125",
+      "sha256": "0c1fbeb53be7a275ab1ab1d69b9159cff95d097cbe3dd8b34186c8322e57c14a"
+    },
+    {
+      "file": "03-eligibility.jpg",
+      "timestamp_seconds": 75,
+      "crop": "crop=850:700:100:125",
+      "sha256": "75d3ef97d3a34acdc39ac90636bd9dd593939efa960cd9f89c598c6ca825440e"
+    },
+    {
+      "file": "04-proposal.jpg",
+      "timestamp_seconds": 90,
+      "crop": "crop=850:700:100:125",
+      "sha256": "b98d42700d33c548353c8d926d00e7c0572ef3b02512ba7702ebd62dee0051ad"
+    },
+    {
+      "file": "05-approved.jpg",
+      "timestamp_seconds": 105,
+      "crop": "crop=850:700:100:125",
+      "sha256": "d02cdc8e902ce7a020fc9ca0cb73644f4837c0e3a24155a540ee5769386a3ca5"
+    },
+    {
+      "file": "06-waiting.jpg",
+      "timestamp_seconds": 120,
+      "crop": null,
+      "sha256": "0ae1a376fbccaaa5bdfac462d8b865eb3b474720ea87c2bd60f29cf73c736a4b"
+    },
+    {
+      "file": "07-first-progress.jpg",
+      "timestamp_seconds": 165,
+      "crop": null,
+      "sha256": "de738a70cfe1912dfc8d45c1b4be62260e297e6c9d6fd4946d7818a78ce51555"
+    },
+    {
+      "file": "08-two-review-items.jpg",
+      "timestamp_seconds": 182,
+      "crop": null,
+      "sha256": "7e663a0876605083dd9ada7d9bae6ac850cea097dec0b077e3b8a003bc685203"
+    }
+  ]
+}

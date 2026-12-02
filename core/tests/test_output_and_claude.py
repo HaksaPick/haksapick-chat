@@ -173,13 +173,15 @@ def test_real_lcel_composition_uses_private_internal_schema_and_single_call(monk
     class FakeChatAnthropic:
         def __init__(self, **kwargs):
             settings.update(kwargs)
-        def with_structured_output(self, schema, *, include_raw):
-            assert schema is ModelInterpretation and include_raw is True
+        def bind_tools(self, tools, *, tool_choice, parallel_tool_calls):
+            assert len(tools) == 1 and tools[0]["strict"] is True
+            assert tool_choice == ModelInterpretation.__name__ and parallel_tool_calls is False
             def response(prompt):
                 calls.append(prompt.to_messages())
-                return {"raw":SimpleNamespace(usage_metadata={"input_tokens":100,"output_tokens":20}),
-                        "parsed":ModelInterpretation(topic="academic", decision="no_change", assistant_message="안내"),
-                        "parsing_error":None}
+                return SimpleNamespace(usage_metadata={"input_tokens":100,"output_tokens":20},
+                    response_metadata={"stop_reason":"tool_use"}, invalid_tool_calls=[],
+                    tool_calls=[{"name":tool_choice,"args":ModelInterpretation(topic="academic",
+                        decision="no_change",assistant_message="안내").model_dump(mode="json")}])
             return RunnableLambda(response)
     monkeypatch.setattr(langchain_anthropic, "ChatAnthropic", FakeChatAnthropic)
     a = LangChainClaudeInterpreter(PINNED_MODEL, LocalBudget(2, 1_000_000))
@@ -238,14 +240,14 @@ def test_provider_error_diagnostic_never_prints_exception_payload(monkeypatch, c
         assert client.post("/internal/haksapick/interpret", headers=headers, json=body).status_code == 429
     assert '"stage": "provider", "status": "start"' in caplog.text
     assert '"error_type": "FakeProviderError"' in caplog.text and '"http_status": 401' in caplog.text
-    assert '"reason": "local_session_budget"' in caplog.text and '"attempts": 1' in caplog.text
+    assert '"reason": "daily_call_limit"' in caplog.text and '"attempts": 1' in caplog.text
     assert "SYNTHETIC_SECRET_PAYLOAD_999" not in caplog.text
     assert "SYNTHETIC_PRIVATE_INPUT_999" not in caplog.text and "fake-token" not in caplog.text
 
 
 def test_structured_output_failure_has_distinct_metadata(monkeypatch, caplog):
     monkeypatch.setattr(logging.getLogger("haksapick.trace"), "propagate", True)
-    adapter = LangChainClaudeInterpreter(PINNED_MODEL, LocalBudget(1, 1_000_000))
+    adapter = LangChainClaudeInterpreter(PINNED_MODEL, LocalBudget(2, 1_000_000))
     monkeypatch.setattr(adapter, "_invoke", lambda _: {
         "raw": SimpleNamespace(usage_metadata={"input_tokens": 100, "output_tokens": 20}),
         "parsed": None, "parsing_error": ValueError("SYNTHETIC_PRIVATE_MODEL_OUTPUT")})
@@ -255,3 +257,4 @@ def test_structured_output_failure_has_distinct_metadata(monkeypatch, caplog):
     assert '"stage": "provider", "status": "ok"' in caplog.text
     assert '"stage": "provider_parse", "status": "error"' in caplog.text
     assert "SYNTHETIC_PRIVATE_MODEL_OUTPUT" not in caplog.text
+    assert adapter.budget.snapshot()["attempts"] == 2

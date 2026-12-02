@@ -1,0 +1,44 @@
+{
+  "recorded_at_kst": "2026-12-02T10:26:55+09:00",
+  "scope": "successful provider calls since last Core process start",
+  "source_snapshot_sha256": "fe3a0c3c7171543146bbdb8ecc0ba2c179b6de0162de961bc6286f32dbc11bbe",
+  "whole_user_request_latency": false,
+  "error_calls_excluded_from_latency": true,
+  "model": "claude-haiku-4-5-20251001",
+  "stages": {
+    "notice_provider": {
+      "successful_calls": 19,
+      "median_ms": 4549,
+      "p95_nearest_rank_ms": 7213,
+      "input_tokens": 72193,
+      "output_tokens": 6637
+    },
+    "recommendation_provider": {
+      "successful_calls": 25,
+      "median_ms": 7249,
+      "p95_nearest_rank_ms": 11310,
+      "input_tokens": 199049,
+      "output_tokens": 15986
+    },
+    "provider": {
+      "successful_calls": 3,
+      "median_ms": 4266,
+      "p95_nearest_rank_ms": 4287,
+      "input_tokens": 22636,
+      "output_tokens": 773
+    }
+  },
+  "last_local_budget": {
+    "attempts": 535,
+    "max_calls": 600,
+    "budget_micro_usd": 12000000,
+    "reserved_micro_usd": 11786531,
+    "settled_micro_usd": 7479331,
+    "unresolved_micro_usd": 4307200
+  },
+  "limits": [
+    "not a paired before/after experiment",
+    "not independent user samples",
+    "local usage estimate and conservative reservations are not a provider invoice"
+  ]
+}

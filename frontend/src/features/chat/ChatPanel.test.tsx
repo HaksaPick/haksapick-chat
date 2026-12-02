@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ChatPanel, ChangeCard, SearchCards } from './ChatPanel.tsx';
+import type { ChatGateway } from './chatApi.ts';
 import { AcademicProfileForm } from './AcademicProfileForm.tsx';
 import { createPreviewGateway } from './previewGateway.ts';
 import { shouldResurfacePendingProposal } from './proposalPresentation.ts';
@@ -17,7 +18,7 @@ test('has an accessible chat header, suggestions, explicit approval notice and m
   assert.match(html, /채팅/);
   assert.match(html, /승인/);
   assert.match(html, /현장실습 모집 공지를 관심 조건에 추가해줘/);
-  assert.match(html, /확정된 설정만 표시합니다/);
+  assert.match(html, /저장한 조건만 표시해요/);
 });
 test('a proposed change alone never modifies confirmed preferences', async () => {
   const gateway = createPreviewGateway();
@@ -73,10 +74,10 @@ test('change card explanation follows its actual approval, cancellation and veri
   const snapshot = await gateway.getPreferences();
   const common = { answer, snapshot, busy: false, onApprove: () => {}, onCancel: () => {}, onEdit: () => {} };
   const cases = [
-    ['pending', '아직 확정된 설정에 반영되지 않은 제안입니다.'],
-    ['approved', '승인한 변경안입니다.'],
-    ['cancelled', '취소한 변경안입니다.'],
-    ['verification-needed', '승인 후 서버 상태를 확인하지 못한 변경안입니다.'],
+    ['pending', '아직 저장하지 않은 변경안이에요.'],
+    ['approved', '변경안을 승인했어요.'],
+    ['cancelled', '변경안을 취소했어요.'],
+    ['verification-needed', '승인 결과를 아직 확인하지 못했어요.'],
   ] as const;
   for (const [status, expected] of cases) {
     const markup = renderToStaticMarkup(createElement(ChangeCard, { ...common, status }));
@@ -169,5 +170,35 @@ test('initial profile form offers optional facts and explicit skip; saved profil
   assert.match(initial,/학적 상태/);
   const existing=renderToStaticMarkup(createElement(AcademicProfileForm,{profile:{year:4},disabled:false,save:async()=>{}}));
   assert.match(existing,/4학년/);
-  assert.match(existing,/기본 정보 수정/);
+  assert.match(existing,/<button type="submit"[^>]*>저장<\/button>/);
+});
+
+test('production chat renders explicit approval and no standalone header',()=>{
+  const gateway:ChatGateway={
+    getPreferences:async()=>({preference_version:0,conditions:[]}),
+    send:async()=>({decision:'no_change',assistant_message:'안내',clarification:null,proposed_changes:[]}),
+    approve:async()=>{},cancel:async()=>{},
+  };
+  const html=renderToStaticMarkup(createElement(ChatPanel,{gateway}));
+  assert.match(html,/채팅/);
+  assert.match(html,/승인한 조건만 저장/);
+  assert.doesNotMatch(html,/시연 모드|개발용 Mock/);
+});
+test('profile is optional and can be edited',()=>{
+  const html=renderToStaticMarkup(createElement(AcademicProfileForm,{profile:null,disabled:false,save:async()=>{},onDismiss:()=>{}}));
+  assert.match(html,/나중에 입력/);
+  assert.match(html,/학적 상태/);
+});
+
+
+test('approved deletion renders stored label, never internal UUID or scope',()=>{
+  const id='hidden-condition-id';
+  const html=renderToStaticMarkup(createElement(ChangeCard,{
+    answer:{decision:'propose',assistant_message:'검토',clarification:null,proposal_id:'p',
+      base_preference_version:1,proposed_changes:[{operation:'remove',target_condition_id:id}]},
+    status:'approved',busy:false,snapshot:{preference_version:2,conditions:[]},targetLabels:{[id]:'성적 우수 장학금 신청 공지'},
+    onApprove:()=>{},onCancel:()=>{},onEdit:()=>{},
+  }));
+  assert.match(html,/성적 우수 장학금 신청 공지/);
+  assert.doesNotMatch(html,/hidden-condition-id|notices/);
 });

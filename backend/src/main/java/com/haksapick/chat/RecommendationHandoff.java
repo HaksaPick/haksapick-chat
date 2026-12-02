@@ -18,7 +18,7 @@ public final class RecommendationHandoff {
     private static final Set<String> REASONS = Set.of("required_exclude_match", "preferred_exclude_match",
             "required_include_match", "condition_conflict", "condition_uncertain", "relevance_low", "relevance_unknown",
             "eligibility_unmet", "eligibility_unknown", "deadline_past", "deadline_unknown", "source_missing",
-            "relevant_and_no_known_blocker");
+            "relevant_and_no_known_blocker", "include_unmatched");
 
     public record NoticeRow(long notice_id, String site_id, String title, String body,
                             String url, String posted_at, String content_hash) {
@@ -246,7 +246,8 @@ public final class RecommendationHandoff {
         for (Condition c : request.confirmed_preferences().conditions())
             if ("notices".equals(c.scope())) require(conditions.put(c.condition_id(), c) == null);
         boolean hardExclude = false, softExclude = false, requiredInclude = false, ambiguousExclude = false,
-                ambiguousInclude = false, includePossible = false, excludePossible = false;
+                ambiguousInclude = false, includePossible = false, excludePossible = false,
+                hasInclude = false, matchedInclude = false;
         String matchedText = null;
         List<ConditionMatch> matches = new ArrayList<>();
         for (JsonNode a : array(judgment, "conditions", 100)) {
@@ -260,6 +261,8 @@ public final class RecommendationHandoff {
             boolean include = "include".equals(condition.polarity());
             boolean required = "required".equals(condition.strength());
             if (include) {
+                hasInclude = true;
+                matchedInclude |= "matched".equals(match);
                 includePossible |= !"not_matched".equals(match);
                 if ("matched".equals(match)) {
                     require(!"low".equals(relevance));
@@ -302,9 +305,11 @@ public final class RecommendationHandoff {
         try { deadlineState = deadlineStatus(kind, date, time, evaluatedAt); }
         catch (DateTimeException ex) { throw invalidCore(); }
         require(deadlineState.equals(value(result, "deadline_status", 20)));
-        boolean ambiguous = ambiguousExclude || ambiguousInclude;
+        boolean includeUnmatched = hasInclude && !includePossible;
+        boolean ambiguous = ambiguousExclude || ambiguousInclude || (hasInclude && !matchedInclude && includePossible);
         // Mirror only the deterministic policy at the persistence/delivery boundary.
         String expected = conflict ? "review" : hardExclude ? "excluded"
+                : includeUnmatched ? "not_relevant"
                 : "low".equals(relevance) && !ambiguous ? "not_relevant"
                 : "past".equals(deadlineState) ? "past"
                 : "unmet".equals(eligibility) ? "ineligible"
@@ -322,6 +327,7 @@ public final class RecommendationHandoff {
         if (requiredInclude) expectedCodes.add("required_include_match");
         if (conflict) expectedCodes.add("condition_conflict");
         if (ambiguous) expectedCodes.add("condition_uncertain");
+        if (includeUnmatched) expectedCodes.add("include_unmatched");
         if (Set.of("low", "unknown").contains(relevance)) expectedCodes.add("relevance_" + relevance);
         if (Set.of("unmet","unknown").contains(eligibility)) expectedCodes.add("eligibility_"+eligibility);
         if (Set.of("past", "unknown").contains(deadlineState)) expectedCodes.add("deadline_" + deadlineState);

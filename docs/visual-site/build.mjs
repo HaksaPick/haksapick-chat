@@ -15,7 +15,7 @@ try{
   mkdirSync(join(dist,'assets'),{recursive:true});
   mkdirSync(join(dist,'licenses'),{recursive:true});
   // Only this explicit allowlist enters the web output. No source repo is provided to the renderer.
-  for(const name of ['index.html','style.css','viewer.js'])cpSync(join(root,name),join(dist,name));
+  for(const name of ['index.html','b-guide.html','style.css','viewer.js'])cpSync(join(root,name),join(dist,name));
   for(const name of ['retrieval.gif','cache.gif'])cpSync(join(root,'assets',name),join(dist,'assets',name));
   for(const name of ['archify.txt','manim.txt'])cpSync(join(root,'licenses',name),join(dist,'licenses',name));
   git('init',upstream);

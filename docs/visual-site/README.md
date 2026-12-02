@@ -1,5 +1,9 @@
 # HaksaPick 기술 탐색 사이트 (문서 전용)
 
+> 2026-12-02: B 안내 HTML과 홈 읽기 순서의 소스를 저장소에 보존했습니다.
+> 아래 배포 기록은 과거 기록이며 이번 GitHub 게시로 Vercel을 다시 배포하지 않았습니다.
+
+
 [배포 사이트](https://haksapick-technical-docs.vercel.app) — Vercel 인증 필요.
 
 B 저장소의 기존 README·Mermaid·개발 문서를 대체하지 않는 선택형 정적 사이트다. 실제 Archify HTML 2개와 한국어 ManimGL GIF 2개를 제공한다. 한국어 GIF는 [검증 성공 실행](https://github.com/HaksaPick/haksapick-chat/actions/runs/46002316987)의 결과물이다. 카드 재생 또는 크게 보기 버튼으로 확대 창을 열 수 있다. 아래 배포 기록은 이전 영어 영상 배포 기준이다.
@@ -17,6 +21,6 @@ B 저장소의 기존 README·Mermaid·개발 문서를 대체하지 않는 선�
 
 ## 업데이트 방법
 
-현재는 `docs/visual-site`의 index.html, style.css, viewer.js, build.mjs, vercel.json, specs/의 JSON 2개, licenses/의 라이선스 2개, assets/의 GIF 2개만 배포한다. 파일을 변경한 뒤 CI 빌드를 검증하고 동일 문서 전용 Vercel 프로젝트에 선별 파일을 다시 배포한다. Git 연동을 허용할 경우에만 해당 저장소와 Root Directory `docs/visual-site`를 연결한다.
+배포 원본은 `docs/visual-site`의 index.html, b-guide.html, style.css, viewer.js, build.mjs, vercel.json, specs/의 JSON 2개, licenses/의 라이선스 2개, assets/의 GIF 2개다. 홈에서 [B 파트 기능과 기술](https://haksapick-technical-docs.vercel.app/b-guide.html)을 먼저 읽고 구조도와 설명 영상으로 이어진다. 파일을 변경한 뒤 빌드를 검증하고 동일 문서 전용 Vercel 프로젝트에 선별 파일을 다시 배포한다. Git 연동을 허용할 경우에만 해당 저장소와 Root Directory `docs/visual-site`를 연결한다.
 
 로컬: 이 디렉터리에서 `node build.mjs` 후 `python -m http.server 8080 --directory dist`. 빌드 시 고정 Archify 커밋을 공개 GitHub에서 가져온다. 런타임 서버, LLM 호출, DB 접속은 없다.

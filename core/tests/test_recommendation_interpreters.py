@@ -1,3 +1,4 @@
+from app.llm.structured import strict_tool
 import json
 import sys
 from contextlib import nullcontext
@@ -65,7 +66,9 @@ def provider(request, monkeypatch):
         def __init__(self, **kwargs):
             state.kwargs = kwargs
         def bind_tools(self, schemas, **kwargs):
-            assert schemas == [RecommendationProviderJudgment] and kwargs == {"tool_choice": TOOL_NAME}
+            assert schemas[0]["strict"] is True
+            assert schemas[0]["input_schema"] == strict_tool(RecommendationProviderJudgment)["input_schema"]
+            assert kwargs == {"tool_choice": TOOL_NAME, "parallel_tool_calls": False}
             return self
         def invoke(self, messages):
             state.messages = messages
@@ -84,7 +87,8 @@ def provider(request, monkeypatch):
         def create(self, **kwargs):
             state.kwargs.update(kwargs)
             state.messages = [("system", kwargs["system"]), ("human", kwargs["messages"][0]["content"])]
-            assert kwargs["tools"][0]["input_schema"] == RecommendationProviderJudgment.model_json_schema()
+            assert kwargs["tools"][0]["strict"] is True
+            assert kwargs["tools"][0]["input_schema"] == strict_tool(RecommendationProviderJudgment)["input_schema"]
             assert kwargs["tool_choice"]["disable_parallel_tool_use"] is True
             output = response()
             return NS(content=[NS(type="tool_use", name=state.name, input=output)] * state.count,
