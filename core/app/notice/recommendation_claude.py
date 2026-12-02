@@ -7,6 +7,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from app.llm.budget import LocalBudget, MAX_RECOMMENDATION_OUTPUT_TOKENS, PINNED_MODEL
+from app.llm.structured import strict_tool
 from app.notice.recommendation import validate_request, validate_judgment, RecommendationError
 from app.notice.recommendation_constraints import reconcile_eligibility, INSTITUTION_CONTEXT
 from app.schemas.recommendation import RecommendationInput, RecommendationJudgment, RecommendationWireJudgment, RecommendationProviderJudgment
@@ -341,7 +342,8 @@ class LangChainClaudeRecommendationInterpreter:
             model = ChatAnthropic(model=self.model_id, temperature=0,
                                   max_tokens=MAX_RECOMMENDATION_OUTPUT_TOKENS,
                                   timeout=30, max_retries=0)
-            raw = model.bind_tools([RecommendationProviderJudgment], tool_choice=TOOL_NAME).invoke(
+            raw = model.bind_tools([strict_tool(RecommendationProviderJudgment)],
+                    tool_choice=TOOL_NAME, parallel_tool_calls=False).invoke(
                     [("system", PROMPT), ("human", DATA_PREFIX + context)])
         usage = getattr(raw, "usage_metadata", None) or {}
         metadata = getattr(raw, "response_metadata", None) or {}
@@ -428,8 +430,8 @@ class DirectClaudeRecommendationInterpreter(LangChainClaudeRecommendationInterpr
             response = client.messages.create(
                 model=self.model_id, temperature=0, max_tokens=MAX_RECOMMENDATION_OUTPUT_TOKENS,
                 system=PROMPT, messages=[{"role": "user", "content": DATA_PREFIX + context}],
-                tools=[{"name": TOOL_NAME, "description": "Return semantic recommendation judgment",
-                        "input_schema": RecommendationProviderJudgment.model_json_schema()}],
+                tools=[strict_tool(RecommendationProviderJudgment,
+                    description="Return semantic recommendation judgment")],
                 tool_choice={"type": "tool", "name": TOOL_NAME, "disable_parallel_tool_use": True},
             )
         calls = [b for b in response.content if getattr(b, "type", None) == "tool_use"]

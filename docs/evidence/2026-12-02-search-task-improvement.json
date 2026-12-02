@@ -1,0 +1,266 @@
+{
+  "date_kst": "2026-12-02",
+  "base_commit": "60faa39144b0d519e976ac2f9d1a208e69b28b17",
+  "working_tree": "uncommitted local Production changes",
+  "model": "claude-haiku-4-5-20251001",
+  "scope": "Synthetic planner evaluations and separately observed actual UI. No universal reliability claim.",
+  "baseline": {
+    "trials": 30,
+    "passed": 21,
+    "median_ms": 3561,
+    "repeat_tasks": 10,
+    "all_repeats_passed": 7,
+    "diagnostic": {
+      "passed": 12,
+      "trials": 18
+    },
+    "holdout": {
+      "passed": 9,
+      "trials": 12
+    },
+    "failures": [
+      {
+        "case": "grade_paraphrase",
+        "repetition": 1,
+        "issues": [
+          "operation",
+          "eligibility",
+          "unrequested_profile_keyword",
+          "qualification_as_keyword"
+        ]
+      },
+      {
+        "case": "date_korean_month",
+        "repetition": 1,
+        "issues": [
+          "publication_dates"
+        ]
+      },
+      {
+        "case": "date_previous_month",
+        "repetition": 1,
+        "issues": [
+          "publication_dates"
+        ]
+      },
+      {
+        "case": "board_paraphrase",
+        "repetition": 1,
+        "issues": [
+          "source_board"
+        ]
+      },
+      {
+        "case": "holdout_week",
+        "repetition": 1,
+        "issues": [
+          "publication_dates"
+        ]
+      },
+      {
+        "case": "holdout_schoolyear",
+        "repetition": 1,
+        "issues": [
+          "decision",
+          "operation"
+        ]
+      },
+      {
+        "case": "date_previous_month",
+        "repetition": 2,
+        "issues": [
+          "publication_dates"
+        ]
+      },
+      {
+        "case": "board_paraphrase",
+        "repetition": 2,
+        "issues": [
+          "source_board"
+        ]
+      },
+      {
+        "case": "holdout_week",
+        "repetition": 2,
+        "issues": [
+          "publication_dates"
+        ]
+      }
+    ]
+  },
+  "final": {
+    "regression": {
+      "fixture_sha256": "3f71f42da2a9ff4e9443e25c80b0dc41d26c8f22e0c6acaf5a0fedba2cbf6763",
+      "trials": 30,
+      "passed": 30,
+      "median_ms": 4076,
+      "budget_before": {
+        "attempts": 285,
+        "max_calls": 600,
+        "reserved_micro_usd": 4622373,
+        "budget_micro_usd": 8000000,
+        "settled_micro_usd": 4181413,
+        "unresolved_micro_usd": 440960
+      },
+      "budget_after": {
+        "attempts": 337,
+        "max_calls": 600,
+        "reserved_micro_usd": 5459043,
+        "budget_micro_usd": 8000000,
+        "settled_micro_usd": 5018083,
+        "unresolved_micro_usd": 440960
+      }
+    },
+    "additional": {
+      "fixture_sha256": "b4b52bd727d0cffc27327b9cc451a14d4d837e43f5b8216a48612336fdf77652",
+      "trials": 16,
+      "passed": 16,
+      "median_ms": 3501,
+      "budget_before": {
+        "attempts": 288,
+        "max_calls": 600,
+        "reserved_micro_usd": 5059069,
+        "budget_micro_usd": 8000000,
+        "settled_micro_usd": 4212989,
+        "unresolved_micro_usd": 846080
+      },
+      "budget_after": {
+        "attempts": 324,
+        "max_calls": 600,
+        "reserved_micro_usd": 5641567,
+        "budget_micro_usd": 8000000,
+        "settled_micro_usd": 4795487,
+        "unresolved_micro_usd": 846080
+      }
+    },
+    "chain": {
+      "fixture_sha256": "8c286c03d7c6992c872220e5b8ebbb14e695e6350f53b1d6cc7e038d21cebb8b",
+      "trials": 3,
+      "passed": 3,
+      "median_ms": 10528,
+      "budget_before": {
+        "attempts": 293,
+        "max_calls": 600,
+        "reserved_micro_usd": 5529036,
+        "budget_micro_usd": 8000000,
+        "settled_micro_usd": 4277836,
+        "unresolved_micro_usd": 1251200
+      },
+      "budget_after": {
+        "attempts": 320,
+        "max_calls": 600,
+        "reserved_micro_usd": 5967003,
+        "budget_micro_usd": 8000000,
+        "settled_micro_usd": 4715803,
+        "unresolved_micro_usd": 1251200
+      }
+    }
+  },
+  "sources": {
+    "core/app/llm/adapter.py": "79560e267e8b61e01731072a1997e0813881cf8ed3bfc940111ff21238622dbc",
+    "core/app/dialogue/search_task.py": "0813318e2a1786b518aec170c5c9c977762584e7069fcd701dccc4973225b0fb",
+    "core/app/dialogue/search_policy.py": "44af5bef7f18709956967365badcadfe4cd738353a963ddce5d556301e1a651b",
+    "core/app/dialogue/notice_intent.py": "a5fcccc4e7d0a8bc79d562a90e6a2d577bf721394e9fe6031ac3c72178859e8c",
+    "core/app/schemas/model_dialogue.py": "a3bf64aadb5bd1e7240fbf025c48cf2f194a3f2c35711795f1c6f167c6fab2da",
+    "core/app/llm/budget.py": "b0b6553b4a80d86c8a9c13beed2501171eef06bc92c129b5fc1c15c95b412d92",
+    "run_host.py": "91c81b0a3b636697d59e722c6bd4524036f10a493e8d76ced1446a06e4fce7f4",
+    "core/tests/test_search_task_compiler.py": "80012314db57fbb6f5388a55f6b661175aa215610447b3ab5ae47d42a565b40e",
+    "core/tests/test_strict_provider_transport.py": "4a060285df1e41b76d690922afe0b4cad634155187aecab332def7fdecd6f7c1",
+    "core/tests/test_eligibility_search_policy.py": "0b06b2cadd581091d4c5a6a9b82165daeef8f8170ab17f40611e82039ddc8c1f",
+    "core/tests/test_daily_budget.py": "604651386963f91ee5f4ab99d96a03df629d58c108dac6621f7e85e04c5a352d",
+    "core/evaluations/search_semantics.py": "283e963f7e78e55e40681a4164ba8a6f5bb82ad84ba8961f93262502501514ab",
+    "core/evaluations/search_task_holdout.py": "c4ed0c48511a789329a2a8b0ca4dd67009e899b2b9a04a9e3246a24fcf2d495b"
+  },
+  "system_prompt_sha256": "464a6814a64924ea3eaad5f08257aca926e3b907697dbdca663f70cbe7a7d9aa",
+  "unit_tests": {
+    "core_passed": 304,
+    "launcher_passed": 12
+  },
+  "dependencies": {
+    "anthropic": "2.15.0",
+    "langchain-anthropic": "1.7.13",
+    "langchain-core": "1.8.5",
+    "langgraph": "1.2.24",
+    "pydantic": "2.14.4"
+  },
+  "runtime": {
+    "daily_calls": 600,
+    "daily_budget_usd": 8,
+    "daily_notice_cap": 100,
+    "all_server_identified_users": true,
+    "ledger_reset": false
+  },
+  "limits": [
+    "Frozen data authored by implementer, no independent human gold review",
+    "Additional set used during tuning is now regression",
+    "Repeated inputs are not independent samples",
+    "No new full recommendation/notification end-to-end test",
+    "Source changes not pushed or merged"
+  ],
+  "actual_ui": {
+    "first_search_cards": 2,
+    "original_eligibility_candidates": 2,
+    "repeated_paraphrase_candidates": 2,
+    "last_month_named_board_cards": 1,
+    "fresh_search_after_filters_cards": 2,
+    "future_only_proposal_without_new_search": true,
+    "test_proposal_cancelled": true,
+    "confirmed_interests_unchanged": 0,
+    "original_user_tab_preserved": true,
+    "backend_result_status": "200 for final requests, checked separately in metadata logs",
+    "final_fresh_search_then_original_followup_verified": true,
+    "final_backend_200_responses_checked": 6
+  },
+  "development_history": [
+    {
+      "phase": "v1",
+      "trials": 30,
+      "passed": 30,
+      "failures": []
+    },
+    {
+      "phase": "v2",
+      "trials": 30,
+      "passed": 30,
+      "failures": []
+    },
+    {
+      "phase": "v3",
+      "trials": 30,
+      "passed": 29,
+      "failures": [
+        {
+          "case": "not_board",
+          "issues": [
+            "eligibility"
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "v4",
+      "trials": 30,
+      "passed": 30,
+      "failures": []
+    },
+    {
+      "phase": "initial actual UI",
+      "result": "repeated qualification followup failed after original followup; fixed subsequent iterations"
+    },
+    {
+      "phase": "repeated followup v2",
+      "trials": 3,
+      "passed": 0
+    },
+    {
+      "phase": "new requests v3",
+      "trials": 16,
+      "passed": 12
+    },
+    {
+      "phase": "new requests v4",
+      "trials": 16,
+      "passed": 14
+    }
+  ]
+}

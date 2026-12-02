@@ -70,6 +70,20 @@ def test_legacy_quote_still_has_exact_source_guard():
         analyze_notice(notice(), obj)
 
 
+@pytest.mark.parametrize("kind", ["not_applicable", "open_ended"])
+def test_ungrounded_known_deadline_retains_valid_facts_but_becomes_unknown(kind):
+    raw = payload()
+    raw["deadline"] = {"kind": kind, "date": None, "local_time": None,
+                       "raw_text": None, "evidence": []}
+    obj = LangChainClaudeNoticeInterpreter(budget=LocalBudget(1, 1_000_000))
+    obj._invoke = Mock(return_value=(raw, 100, 100, None))
+    analysis = analyze_notice(notice(), obj)
+    assert analysis.interpretation.deadline.kind == "unknown"
+    assert analysis.interpretation.deadline.date is None
+    assert analysis.interpretation.requirements
+    assert obj._invoke.call_count == 1
+
+
 def test_catalog_covers_tail_of_long_or_fragmented_source():
     for body in ["가"*29000 + "신청 마감: 2026년 12월 8일",
                  "가\n"*12000 + "신청 마감: 2026년 12월 8일"]:

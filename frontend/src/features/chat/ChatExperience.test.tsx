@@ -55,7 +55,7 @@ test('open chat panel provides the center shared hero orb without touching store
   assert.match(html, /hpc-cobalt-sprite--hero/);
   assert.match(html, /data-composer-waiting="false"/);
   assert.match(html, /hpc-sky-orb--shared/);
-  assert.match(html, /명시적으로 승인한 조건만 적용/);
+  assert.match(html, /승인한 조건만 저장/);
 });
 
 test('thinking orb is distinguishable from the calm orb while remaining decorative', () => {

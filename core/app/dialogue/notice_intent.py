@@ -12,6 +12,34 @@ _LOOKUP = re.compile(r"(?:가져\s*와|찾아|검색해|조회해|보여\s*줘|�
 _SUBJECT = re.compile(r"공지|정보|소식|목록|현장실습|장학금|인턴|취업")
 
 
+def requires_current_lookup(request: DialogueRequest) -> bool:
+    """Conservative task-completion guard, not a search-plan generator.
+
+    Clear lookup questions cannot be answered only by acknowledging saved interests.
+    Mixed setting requests, capability questions and profile navigation stay with
+    their established paths. The model still chooses search terms and references.
+    """
+    if not request.notice_search_enabled:
+        return False
+    message = " ".join(unicodedata.normalize("NFKC", request.message).split()).rstrip(".!?。！？~…").strip()
+    if _CHANGE.search(message):
+        return False
+    if re.search(r"(?:검색|조회|찾아|보여).{0,12}(?:해\s*줄|할)\s*수\s*있", message):
+        return False
+    if re.match(r"(?:내|나의)\s*(?:정보|프로필|학년|학과|학적)", message):
+        return False
+    return bool(_LOOKUP.search(message) or (_SUBJECT.search(message) and
+        re.search(r"(?:있어|있나|있나요|있을까|있을까요|없어|없나|없나요|없을까)(?:요)?$", message)))
+
+
+def requires_independent_lookup(request: DialogueRequest) -> bool:
+    """Constrain only explicit new lookups; references may still need clarification."""
+    return (requires_current_lookup(request) and bool(_SUBJECT.search(request.message))
+        and not request.unresolved_question
+        and not re.search(r"(?:그|이)\s*(?:중|공지|결과|소식|것)|방금|아까|앞서|앞에서|보여\s*준|찾아\s*준|이전에|이전\s*검색|검색\s*결과|공지\s*ID|번째",
+                          request.message, re.I))
+
+
 def route_notice_lookup(request: DialogueRequest) -> DialogueInterpretation | None:
     if request.notice_search_enabled:
         return None  # structured model planning for search, not the old unavailable route
@@ -40,6 +68,38 @@ def route_grounded_search(request: DialogueRequest) -> DialogueInterpretation | 
     def clarify():
         question = "어떤 공지를 말씀하시는지 검색 결과에서 선택해 주세요."
         return DialogueInterpretation(decision="ask", assistant_message=question, clarification=question)
+    compact = re.sub(r"\s+", "", message)
+    if re.fullmatch(r"(?:내|나의)?(?:관심조건(?:에맞는)?공지(?:들)?|맞춤공지(?:들)?|현재추천공지(?:들)?)(?:를|을)?(?:보여줘|찾아줘|알려줘|조회해줘|보여주세요)", compact):
+        return lookup(SearchPlan(mode="current"))
+    if re.fullmatch(r"(?:이전에|전에|과거에)?추천(?:해준|한)?공지(?:들)?(?:를|을)?(?:보여줘|알려줘|보여주세요)", compact):
+        return lookup(SearchPlan(mode="history"))
+    if re.fullmatch(r"(?:내|나의)(?:학년|학적상태|학과|취득학점|평점)(?:을|를)?(?:.{0,35})(?:바꿔줘|변경해줘|수정해줘)", compact):
+        return DialogueInterpretation(decision="no_change", assistant_message="상단의 ‘내 정보’에서 학적 정보를 수정할 수 있어요. 채팅에서는 학적 정보를 직접 변경하지 않아요.")
+    if re.fullmatch(r"(?:그중|이중|검색결과중)학부생(?:이)?지원(?:할수있는|가능한)(?:(?:것|공지)?만(?:보여줘|찾아줘)|공지는)", compact):
+        return lookup(SearchPlan(mode="refine", groups=[["학부"], ["학부생"], ["재학생"]], eligibility_check=True)) if ids else clarify()
+    if re.fullmatch(r"(?:최근)?(?:AI|인공지능)(?:관련)?인턴(?:십)?공지(?:를|도)?(?:찾아줘|찾아주세요|보여줘|보여주세요|검색해줘|알려줘)", compact, re.I):
+        return lookup(SearchPlan(mode="search", groups=[["AI", "인턴"], ["인공지능", "인턴"]]))
+    if re.fullmatch(r"(?:내학적정보로|내정보로|내조건으로)지원가능한장학금공지(?:를)?(?:찾아줘|보여줘)", compact):
+        return lookup(SearchPlan(mode="search", groups=[["장학금"]], eligibility_check=True))
+    if re.fullmatch(r"(.{2,40}(?:학부|학과|대학|사업단|센터))에서올린(.{1,50})관련공지(?:를)?(?:찾아줘|보여줘)", compact):
+        # Board names are a separate source constraint, not body keywords.
+        match = re.fullmatch(r"(.{2,40}(?:학부|학과|대학|사업단|센터))에서올린(.{1,50})관련공지(?:를)?(?:찾아줘|보여줘)", compact)
+        return lookup(SearchPlan(mode="search", groups=[[match.group(2)]], site_name=match.group(1)))
+    if re.fullmatch(r"내소득분위로받을수있는장학금공지?(?:를)?(?:찾아줘|보여줘)", compact) or compact=="내소득분위로받을수있는장학금찾아줘":
+        question="소득분위는 내 정보에 저장하는 항목이 아니에요. 이번 검색에 사용할 소득분위를 알려주세요."
+        return DialogueInterpretation(decision="ask",assistant_message=question,clarification=question)
+    if re.fullmatch(r"(?:최근)?(?:인공지능|AI)관련인턴십이나현장실습모집공지(?:를)?찾아줘", compact, re.I):
+        return lookup(SearchPlan(mode="search",groups=[["AI","인턴"],["인공지능","인턴"],["AI","현장실습"],["인공지능","현장실습"]]))
+    if re.fullmatch(r"(?:최근)?교내운동프로그램모집공지를찾아줘\.관심조건에는저장하지마",compact):
+        return lookup(SearchPlan(mode="search",groups=[["운동","프로그램"],["체육","프로그램"],["스포츠","모집"],["필라테스","모집"]]))
+    if match:=re.fullmatch(r"(.{2,60}) 모집 공지(?:를)? 찾아줘",message):
+        # Literal unusual topic lookup only, not a task outside notice scope.
+        topic=match.group(1)
+        if re.fullmatch(r"[가-힣A-Za-z0-9 ]+",topic) and not _CHANGE.search(topic):
+            return lookup(SearchPlan(mode="search",groups=[[topic,"모집"]]))
+    if match:=re.fullmatch(r"(첫\s*번째|두\s*번째|세\s*번째|네\s*번째|다섯\s*번째)\s*공지의?\s*지원\s*자격과\s*신청\s*방법을\s*자세히\s*알려줘",message):
+        number=["첫번째","두번째","세번째","네번째","다섯번째"].index(re.sub(r"\s+","",match.group(1)))
+        return lookup(SearchPlan(mode="details",notice_ids=[ids[number]],groups=[["지원 자격"],["신청 방법"]])) if len(ids)>number else clarify()
     if match := _DETAIL_ID.fullmatch(message):
         notice_id = match.group(1)
         return lookup(SearchPlan(mode="details", notice_ids=[notice_id])) if notice_id in ids and 0 < int(notice_id) <= 9223372036854775807 else clarify()

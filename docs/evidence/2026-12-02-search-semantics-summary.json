@@ -1,0 +1,213 @@
+{
+  "started_utc": "2026-12-01T15:00:23.310022+00:00",
+  "model": "claude-haiku-4-5-20251001",
+  "scope": "Synthetic planner pilot only; no application DB/UI. No runtime changes.",
+  "fixture_sha256": "3f71f42da2a9ff4e9443e25c80b0dc41d26c8f22e0c6acaf5a0fedba2cbf6763",
+  "summary": {
+    "current": {
+      "trials": 30,
+      "passed": 21,
+      "median_ms": 3561,
+      "repeat_tasks": 10,
+      "all_repeats_passed": 7,
+      "diagnostic": {
+        "passed": 12,
+        "trials": 18
+      },
+      "holdout": {
+        "passed": 9,
+        "trials": 12
+      },
+      "failures": [
+        {
+          "case": "grade_paraphrase",
+          "repetition": 1,
+          "issues": [
+            "operation",
+            "eligibility",
+            "unrequested_profile_keyword",
+            "qualification_as_keyword"
+          ]
+        },
+        {
+          "case": "date_korean_month",
+          "repetition": 1,
+          "issues": [
+            "publication_dates"
+          ]
+        },
+        {
+          "case": "date_previous_month",
+          "repetition": 1,
+          "issues": [
+            "publication_dates"
+          ]
+        },
+        {
+          "case": "board_paraphrase",
+          "repetition": 1,
+          "issues": [
+            "source_board"
+          ]
+        },
+        {
+          "case": "holdout_week",
+          "repetition": 1,
+          "issues": [
+            "publication_dates"
+          ]
+        },
+        {
+          "case": "holdout_schoolyear",
+          "repetition": 1,
+          "issues": [
+            "decision",
+            "operation"
+          ]
+        },
+        {
+          "case": "date_previous_month",
+          "repetition": 2,
+          "issues": [
+            "publication_dates"
+          ]
+        },
+        {
+          "case": "board_paraphrase",
+          "repetition": 2,
+          "issues": [
+            "source_board"
+          ]
+        },
+        {
+          "case": "holdout_week",
+          "repetition": 2,
+          "issues": [
+            "publication_dates"
+          ]
+        }
+      ]
+    },
+    "evidence": {
+      "trials": 30,
+      "passed": 25,
+      "median_ms": 3944,
+      "repeat_tasks": 10,
+      "all_repeats_passed": 9,
+      "diagnostic": {
+        "passed": 16,
+        "trials": 18
+      },
+      "holdout": {
+        "passed": 9,
+        "trials": 12
+      },
+      "failures": [
+        {
+          "case": "new_after_qualification",
+          "repetition": 1,
+          "issues": [
+            "operation",
+            "eligibility",
+            "unrequested_profile_keyword",
+            "missing_topic_group"
+          ]
+        },
+        {
+          "case": "grade_paraphrase",
+          "repetition": 1,
+          "issues": [
+            "contract_or_provider_error"
+          ]
+        },
+        {
+          "case": "holdout_week",
+          "repetition": 1,
+          "issues": [
+            "publication_dates"
+          ]
+        },
+        {
+          "case": "holdout_schoolyear",
+          "repetition": 1,
+          "issues": [
+            "contract_or_provider_error"
+          ]
+        },
+        {
+          "case": "holdout_week",
+          "repetition": 2,
+          "issues": [
+            "publication_dates"
+          ]
+        }
+      ]
+    }
+  },
+  "budget_before": {
+    "attempts": 0,
+    "max_calls": 300,
+    "reserved_micro_usd": 0,
+    "budget_micro_usd": 8000000,
+    "settled_micro_usd": 0,
+    "unresolved_micro_usd": 0
+  },
+  "budget_after": {
+    "attempts": 64,
+    "max_calls": 300,
+    "reserved_micro_usd": 840987,
+    "budget_micro_usd": 8000000,
+    "settled_micro_usd": 840987,
+    "unresolved_micro_usd": 0
+  },
+  "base_commit": "60faa39144b0d519e976ac2f9d1a208e69b28b17",
+  "working_tree": "dirty; source hashes identify the actual local files",
+  "sources": {
+    "core/evaluations/search_semantics.py": "3596798f7bab9c62edea080f352fc479bb4975fc45488d39bce1db03a00cfb47",
+    "core/app/llm/adapter.py": "2d3ed52c3c7f914504033ab6492ab63092d2854cfd5587e3e9c5257672c08fee",
+    "core/app/llm/structured.py": "0a1fd21f4b8c9a62ada9f8da28d489f95da6fb0d9b62d86491b69ed36d361ff2",
+    "core/app/dialogue/search_policy.py": "6da7a836fd8e7f98b9224a116d2e07eeebfd0396a34038a40fe4c5c06acdd215",
+    "core/app/guardrails/output.py": "172d7b1f8fe622429638aa3eb0e2c56f01eeb2264db06f527926aa87b498877f",
+    "core/app/schemas/model_dialogue.py": "4d9d6327d9de5c16dc7433a8c0c95cdca9ddc0e14219bae5d405d2a6722c369e",
+    "core/app/schemas/dialogue.py": "eed2173493582c277cfe98091f09a116e0320cc6f7a753ed311ed6d5c6570a88"
+  },
+  "dependencies": {
+    "anthropic": "2.15.0",
+    "langchain-anthropic": "1.7.13",
+    "langchain-core": "1.8.5",
+    "langgraph": "1.2.24",
+    "pydantic": "2.14.4"
+  },
+  "protocol": {
+    "distinct_tasks": 20,
+    "diagnostic_tasks": 12,
+    "holdout_tasks": 8,
+    "logical_trials": 60,
+    "repeated_tasks_per_arm": 10,
+    "temperature": 0,
+    "max_schema_repair_attempts": 1,
+    "application_db_access": false,
+    "runtime_changes": false,
+    "independent_human_gold_review": false
+  },
+  "shared_ledger_days": [
+    {
+      "day": "2026-12-02",
+      "attempts": 64,
+      "reserved_micro_usd": 840987,
+      "settled_micro_usd": 840987
+    }
+  ],
+  "shared_ledger_delta": {
+    "attempts": 64,
+    "settled_micro_usd": 840987,
+    "note": "Shared ledger delta; not per-arm cost or provider invoice. Prior invalid-request reservations preserved."
+  },
+  "paired_outcomes": {
+    "both_pass": 20,
+    "candidate_only_pass": 5,
+    "current_only_pass": 1,
+    "both_fail": 4
+  },
+  "interpretation": "Pilot only. Equal holdout result; candidate introduces a new-search regression. Do not adopt or claim service reliability."
+}

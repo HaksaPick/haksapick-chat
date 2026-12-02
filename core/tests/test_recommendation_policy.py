@@ -60,6 +60,28 @@ def test_recommend_and_no_mutation():
     assert req.model_dump_json() == before
 
 
+@pytest.mark.parametrize("strength", ["preferred", "required"])
+@pytest.mark.parametrize("relevance", ["high", "medium"])
+def test_no_matching_interest_cannot_be_recommended(strength, relevance):
+    req = inputs().model_dump()
+    req["confirmed_preferences"]["conditions"][0].update(text="AI 인턴", strength=strength)
+    other_subject = judgment(relevance=relevance, conditions=[{
+        "condition_id": "i", "match": "not_matched", "reason": "다른 주제",
+        "evidence": [TITLE]}])
+    result = apply_policy(RecommendationInput.model_validate(req), other_subject, NOW)
+    assert result.primary_bucket == "not_relevant"
+    assert "include_unmatched" in result.reason_codes
+
+
+def test_uncertain_preferred_interest_does_not_become_recommendation():
+    req = inputs().model_dump()
+    req["confirmed_preferences"]["conditions"][0]["strength"] = "preferred"
+    result = apply_policy(RecommendationInput.model_validate(req), judgment(conditions=[{
+        "condition_id": "i", "match": "unknown", "reason": "판단 불가", "evidence": []}]), NOW)
+    assert result.primary_bucket == "review"
+    assert "condition_uncertain" in result.reason_codes
+
+
 @pytest.mark.parametrize("eligibility,bucket", [
     ("unknown", "review"), ("unmet", "ineligible"),
 ])

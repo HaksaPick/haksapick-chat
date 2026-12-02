@@ -87,7 +87,7 @@ def main() -> None:
             if status != 401:
                 raise RuntimeError("FastAPI rejected-token check failed")
             print("PASS: live FastAPI readiness and wrong-token rejection", flush=True)
-            command = ["gradlew.bat" if os.name == "nt" else "./gradlew",
+            command = [str(ROOT / "backend" / ("gradlew.bat" if os.name == "nt" else "gradlew")),
                        "--no-daemon", "test", "--tests", CLASS, "--rerun-tasks"]
             subprocess.run(command, cwd=ROOT / "backend",
                            env=dict(env, B_TEST_CORE_URL=url, B_TEST_CORE_TOKEN=token),

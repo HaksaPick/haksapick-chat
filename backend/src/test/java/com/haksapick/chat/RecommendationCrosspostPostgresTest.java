@@ -84,7 +84,7 @@ class RecommendationCrosspostPostgresTest {
                       notice_id bigint PRIMARY KEY,site_id text,title text,body text,url text,
                       posted_at date,updated_at timestamptz,content_hash text,author text,article_no text)
                     """);
-                sql.execute("CREATE TABLE public.b_recommendation_owner_link(owner_id text PRIMARY KEY)");
+                sql.execute("CREATE TABLE public.b_user_preference(owner_id text PRIMARY KEY,conditions_json text NOT NULL DEFAULT '[]')");
                 sql.execute("""
                     CREATE TABLE public.b_recommendation_result(
                       owner_id text,notice_id text,notice_version text,site_id text,posted_at text,
@@ -97,7 +97,7 @@ class RecommendationCrosspostPostgresTest {
                       content_sha256 text,preference_version bigint,policy_revision text,not_before timestamptz)
                     """);
                 sql.execute("INSERT INTO public.sites VALUES ('site-a',true),('site-b',true)");
-                sql.execute("INSERT INTO public.b_recommendation_owner_link VALUES ('test-owner')");
+                sql.execute("INSERT INTO public.b_user_preference(owner_id) VALUES ('test-owner')");
                 String body=INTRO+"하여 안내드립니다.\n"+DETAILS;
                 String copy=INTRO+"하니, 관심있는 학생들의 참여 바랍니다.\n"+
                         DETAILS.replace("가. ","1. ").replace("나. ","2. ").replace("다. ","3. ").replace("라. ","4. ");
@@ -116,7 +116,7 @@ class RecommendationCrosspostPostgresTest {
                     ON public.notices TO b_crosspost_reader
                     """);
                 sql.execute("""
-                    GRANT SELECT ON public.b_recommendation_owner_link,public.b_recommendation_result,
+                    GRANT SELECT ON public.b_user_preference,public.b_recommendation_result,
                         public.b_recommendation_deferred TO b_crosspost_reader
                     """);
                 sql.execute("SET LOCAL ROLE b_crosspost_reader");

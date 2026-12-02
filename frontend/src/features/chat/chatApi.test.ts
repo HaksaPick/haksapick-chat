@@ -63,7 +63,7 @@ test('approve sends proposal ID only, without trusting client operations', async
   assert.equal(calls[0].options?.body, undefined);
 });
 test('404/409 Backend errors cannot be represented as successful approvals', async () => {
-  for (const [status, pattern] of [[404, /아직 연결/], [409, /버전/]] as const) {
+  for (const [status, pattern] of [[404, /아직 연결/], [409, /설정이 바뀌었어요/]] as const) {
     const gateway = createHttpChatGateway({
       requestApi: async () => new Response(null, { status }), unwrap: body => body,
     });
@@ -108,4 +108,20 @@ test('profile form sends only owner-independent data and the base preference ver
   assert.deepEqual(saved.academic_profile,profile);
   assert.throws(()=>parsePreferences({...snapshot,academic_profile:{year:'4'}}),/학적 정보/);
   assert.throws(()=>parsePreferences({...snapshot,academic_profile:{previous_term_gpa:4.5,gpa_scale:4.0}}),/학적 정보/);
+});
+
+test('restores only a verified pending proposal from authenticated Backend',async()=>{
+  const gateway=createHttpChatGateway({requestApi:async()=>data({proposal_id:'proposal-1',base_preference_version:3,operations:proposal.proposed_changes}),unwrap:b=>(b as {data:unknown}).data});
+  const pending=await gateway.getPending!('proposal-1');
+  assert.equal(pending?.proposal_id,'proposal-1');
+  assert.equal(pending?.proposed_changes.length,1);
+  await assert.rejects(gateway.getPending!('other-proposal'),/응답 형식/);
+  const missing=createHttpChatGateway({requestApi:async()=>new Response(null,{status:404}),unwrap:b=>b});
+  assert.equal(await missing.getPending!('missing'),null);
+});
+test('daily call, cost, and transient limits have distinct guidance',async()=>{
+  for(const [reason,pattern] of [['daily_call_limit',/이용 횟수/],['daily_cost_limit',/이용 예산/],['core_capacity_limit',/잠시 후/]] as const){
+    const gateway=createHttpChatGateway({requestApi:async()=>new Response(null,{status:429,headers:{'X-HaksaPick-Limit-Reason':reason}}),unwrap:b=>b});
+    await assert.rejects(gateway.send('테스트',[]),pattern);
+  }
 });

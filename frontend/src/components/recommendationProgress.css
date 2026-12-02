@@ -1,0 +1,19 @@
+/* Adapted from https://uiverse.io/mobinkakei/grumpy-turtle-41 (MIT, mobinkakei/Mobeen). */
+.hw-recommendation-progress { display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:280px;padding:40px 24px;text-align:center;color:#334155; }
+.hw-recommendation-progress h2 { margin:0;font-size:17px;line-height:1.6;font-weight:650;letter-spacing:-.025em; }
+.hw-recommendation-progress p { margin:8px 0 0;max-width:440px;color:#64748b;font-size:14px;line-height:1.8;word-break:keep-all; }
+.hw-recommendation-progress--compact { min-height:0;padding:22px 24px;flex-direction:row;justify-content:flex-start;text-align:left;border-bottom:1px solid #edf0f5;background:#fafbff;gap:20px; }
+.hw-recommendation-progress--compact h2 { font-size:14px; }
+.hw-recommendation-progress--compact p { margin-top:3px;font-size:13px;max-width:none; }
+.hw-recommendation-progress__symbol { display:grid;place-items:center;flex-shrink:0;width:32px;height:32px;border-radius:50%;background:#edf2ff;color:#4f46e5;font-size:20px;font-weight:600; }
+.hw-recommendation-progress--stopped .hw-recommendation-progress__symbol { color:#475569;background:#e9edf3; }
+.hw-recommendation-loader { width:112px;height:46px;position:relative;flex-shrink:0;isolation:isolate; }
+.hw-recommendation-loader__dot { width:12px;height:12px;position:absolute;left:15%;border-radius:50%;background:#4f46e5;transform-origin:50%;animation:hw-recommendation-bounce .55s alternate infinite ease; }
+.hw-recommendation-loader__dot:nth-child(2) { left:45%;animation-delay:.18s; }
+.hw-recommendation-loader__dot:nth-child(3) { left:auto;right:15%;animation-delay:.32s; }
+.hw-recommendation-loader__shadow { width:12px;height:3px;position:absolute;top:41px;left:15%;border-radius:50%;background:#4f46e5;opacity:.2;filter:blur(1px);transform-origin:50%;animation:hw-recommendation-shadow .55s alternate infinite ease;z-index:-1; }
+.hw-recommendation-loader__shadow:nth-child(5) { left:45%;animation-delay:.18s; }
+.hw-recommendation-loader__shadow:nth-child(6) { left:auto;right:15%;animation-delay:.32s; }
+@keyframes hw-recommendation-bounce { 0% { top:34px;height:6px;border-radius:50% 50% 35% 35%;transform:scaleX(1.4); } 40% { height:12px;border-radius:50%;transform:scaleX(1); } 100% { top:2px; } }
+@keyframes hw-recommendation-shadow { 0% { transform:scaleX(1.4);opacity:.24; } 100% { transform:scaleX(.8);opacity:.08; } }
+@media (max-width:560px) { .hw-recommendation-progress--compact { padding:20px 16px;gap:12px;flex-direction:column;text-align:center; } .hw-recommendation-progress { min-height:240px; } .hw-recommendation-progress--compact { min-height:0; } }

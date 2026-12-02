@@ -42,7 +42,7 @@ def test_strength_mapping_and_truthful_explanation(runner, polarity, intent, exp
     assert response.proposed_changes[0].condition.strength == expected
     assert label in response.assistant_message
     assert ("기본 설정" in response.assistant_message) == (intent == "unspecified")
-    assert "승인하면 적용" in response.assistant_message
+    assert "승인하면 저장" in response.assistant_message
     assert "strength_intent" not in response.model_dump_json()
 
 
@@ -55,7 +55,7 @@ def test_d12_independent_strength_and_no_model_generated_contradiction(runner):
     ))).run(DialogueRequest(message="교내 장학금 모집은 포함하고 외부 공모전 모집은 반드시 제외해줘.",
                             preference_version=0))
     assert [op.condition.strength for op in response.proposed_changes] == ["preferred", "required"]
-    assert "교내 장학금 모집" in response.assistant_message and "중요도를 따로 말씀하지" in response.assistant_message
+    assert "교내 장학금 모집" in response.assistant_message and "별도 요청이 없어" in response.assistant_message
     assert "‘우선 추천’으로" in response.assistant_message and "‘추천 제외’로" in response.assistant_message
     assert "우선 추천" in response.assistant_message and "추천 제외" in response.assistant_message
     assert "모두 필수" not in response.assistant_message
@@ -74,7 +74,7 @@ def test_update_preserves_strength_unless_explicit_or_polarity_changes(runner, p
             "strength": "required", "text": "장학금"}]})
     result = runner(Fake(model(change(polarity, intent, target="c1")))).run(request)
     assert result.proposed_changes[0].condition.strength == expected
-    assert ("기존 설정대로" in result.assistant_message) == (polarity == "include" and intent == "unspecified")
+    assert ("기존 중요도를 유지해" in result.assistant_message) == (polarity == "include" and intent == "unspecified")
     assert request.confirmed_preferences.conditions[0].strength == "required"
 
 

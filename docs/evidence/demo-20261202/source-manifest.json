@@ -1,0 +1,297 @@
+{
+  "recorded_at_kst": "2026-12-02T10:26:55+09:00",
+  "repository": "HaksaPick/HaksaPick-Production",
+  "base_commit": "60faa39144b0d519e976ac2f9d1a208e69b28b17",
+  "branch": "codex/recommendation-progress",
+  "working_tree_dirty": true,
+  "source_changes_committed": false,
+  "source_changes_pushed": false,
+  "scope": "selected modified and untracked runtime/test files; cumulative working tree, not a commit diff or exact recording-time snapshot",
+  "files": [
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "sha256": "cbfc0cb6e13be9bcb1fe2411beb1ad82282a3ae4bb1daf054076aae06a2998b4",
+      "bytes": 1453
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/ChatSearchValidation.java",
+      "sha256": "c35edbea5d8b5c3c28984b1091cd542825451011aa8ba256e149295ffa6634a4",
+      "bytes": 3596
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/ChatService.java",
+      "sha256": "09e2afc26a685fa8d1e8e3031db8aacd2d21627755ea9d407fcc59345bd1a465",
+      "bytes": 9217
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/RecommendationHandoff.java",
+      "sha256": "77c8ad9ed227b292cf958301a510f906a8b553bd1c5a69aa0709f931ae90b965",
+      "bytes": 27906
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/RecommendationProgress.java",
+      "sha256": "24959ef4277d5e694637156afc9b342576a20de384a1613aaa645dd13a2d3cb1",
+      "bytes": 339
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/RecommendationProgressController.java",
+      "sha256": "dce429ed33153a8646cecd2a6157abed4e7f4159fcef912773e8ed36ba88f31b",
+      "bytes": 1111
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/RecommendationProgressService.java",
+      "sha256": "66a621fd5667d324e41fe0bc68bd5b2a567460d1e172731d1ab8a777122dabb4",
+      "bytes": 2982
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/RecommendationResultStore.java",
+      "sha256": "9617cb1d4e468a4a85dcf865a7984ce41c15c79a6354673f5a5c05906ebe237d",
+      "bytes": 6846
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/RecommendationWorkStore.java",
+      "sha256": "cc18abcee04a666f2e2829e288786e8ce9634121ea01b24bd6c1618e41e8ac7b",
+      "bytes": 28304
+    },
+    {
+      "path": "backend/src/main/java/com/haksapick/chat/RecommendationWorker.java",
+      "sha256": "19438533c438f7be8fa66c944b189796ef2e8610fc1976b7835517de011302be",
+      "bytes": 7931
+    },
+    {
+      "path": "backend/src/test/java/com/haksapick/ConcurrentRecommendationHttpTest.java",
+      "sha256": "9b3636b6baba1d954a7908cfad41c0d0de9fb9bd55553258065f7b4b24f5d9d7",
+      "bytes": 3975
+    },
+    {
+      "path": "backend/src/test/java/com/haksapick/chat/ChatSearchValidationTest.java",
+      "sha256": "84a1d16269d67b12f14bdd8d7086fe7a078573fc45efd05bb47b312f4417a101",
+      "bytes": 1430
+    },
+    {
+      "path": "backend/src/test/java/com/haksapick/chat/RecommendationCrosspostPostgresTest.java",
+      "sha256": "65caadb447c847b4f3d6db88f45ec8f0cddc98e183ac7d6cd09161bb18a0357d",
+      "bytes": 9483
+    },
+    {
+      "path": "backend/src/test/java/com/haksapick/chat/RecommendationProgressHttpTest.java",
+      "sha256": "ed524250f1fb09760d624245aeabce0a6d50af071ac96ecd5b515383d792b61b",
+      "bytes": 2550
+    },
+    {
+      "path": "backend/src/test/java/com/haksapick/chat/RecommendationProgressServiceTest.java",
+      "sha256": "b22b324bab31ca1d719abb13903db3e9b9e650aea48fb57b6b69ad9ee12a1673",
+      "bytes": 4299
+    },
+    {
+      "path": "backend/src/test/java/com/haksapick/chat/RecommendationWorkerLimitTest.java",
+      "sha256": "d61896ff5722038963f9fea19fec26fc2cd1025e759abad31351a1b6f18d9172",
+      "bytes": 3305
+    },
+    {
+      "path": "backend/src/test/java/com/haksapick/chat/ScopedRecommendationWorkStoreTest.java",
+      "sha256": "8617f34323e94b3a2c4bb998fa3176db282842177b9cda38eb6ed219e57dab64",
+      "bytes": 2678
+    },
+    {
+      "path": "backend/src/test/java/com/haksapick/chat/SharedRecommendationProgressDatabaseTest.java",
+      "sha256": "81bf9119e505dd64c78039e4785402724cb3e27f6255a44ae6aaf0b27b81729d",
+      "bytes": 6634
+    },
+    {
+      "path": "core/app/dialogue/notice_intent.py",
+      "sha256": "a5fcccc4e7d0a8bc79d562a90e6a2d577bf721394e9fe6031ac3c72178859e8c",
+      "bytes": 9752
+    },
+    {
+      "path": "core/app/dialogue/search_policy.py",
+      "sha256": "44af5bef7f18709956967365badcadfe4cd738353a963ddce5d556301e1a651b",
+      "bytes": 1937
+    },
+    {
+      "path": "core/app/dialogue/search_task.py",
+      "sha256": "0813318e2a1786b518aec170c5c9c977762584e7069fcd701dccc4973225b0fb",
+      "bytes": 5199
+    },
+    {
+      "path": "core/app/guardrails/output.py",
+      "sha256": "172d7b1f8fe622429638aa3eb0e2c56f01eeb2264db06f527926aa87b498877f",
+      "bytes": 5230
+    },
+    {
+      "path": "core/app/llm/adapter.py",
+      "sha256": "79560e267e8b61e01731072a1997e0813881cf8ed3bfc940111ff21238622dbc",
+      "bytes": 35743
+    },
+    {
+      "path": "core/app/llm/budget.py",
+      "sha256": "b0b6553b4a80d86c8a9c13beed2501171eef06bc92c129b5fc1c15c95b412d92",
+      "bytes": 8338
+    },
+    {
+      "path": "core/app/llm/structured.py",
+      "sha256": "0a1fd21f4b8c9a62ada9f8da28d489f95da6fb0d9b62d86491b69ed36d361ff2",
+      "bytes": 1138
+    },
+    {
+      "path": "core/app/notice/claude.py",
+      "sha256": "119389219845fd742de7ddbd425baf170aeb36bd56a946b47836821131651450",
+      "bytes": 18607
+    },
+    {
+      "path": "core/app/notice/recommendation.py",
+      "sha256": "3306912c4fab3263b3941b7dc58fb64728e675d6bab227e2ef0f139482f9dfc7",
+      "bytes": 9054
+    },
+    {
+      "path": "core/app/notice/recommendation_claude.py",
+      "sha256": "11de9b955f6a56544d114d037757ed979b35eba2c3a7b06ed192efa01363d8d7",
+      "bytes": 25246
+    },
+    {
+      "path": "core/app/schemas/dialogue.py",
+      "sha256": "eed2173493582c277cfe98091f09a116e0320cc6f7a753ed311ed6d5c6570a88",
+      "bytes": 8824
+    },
+    {
+      "path": "core/app/schemas/model_dialogue.py",
+      "sha256": "a3bf64aadb5bd1e7240fbf025c48cf2f194a3f2c35711795f1c6f167c6fab2da",
+      "bytes": 5121
+    },
+    {
+      "path": "core/evaluations/search_semantics.py",
+      "sha256": "283e963f7e78e55e40681a4164ba8a6f5bb82ad84ba8961f93262502501514ab",
+      "bytes": 21061
+    },
+    {
+      "path": "core/evaluations/search_task_holdout.py",
+      "sha256": "c4ed0c48511a789329a2a8b0ca4dd67009e899b2b9a04a9e3246a24fcf2d495b",
+      "bytes": 7079
+    },
+    {
+      "path": "core/evaluations/structured_output_reliability.py",
+      "sha256": "10eecd57b4694c26aac29368ea0788c4c4607903452717b676a5e1267bee0cc7",
+      "bytes": 10269
+    },
+    {
+      "path": "core/pyproject.toml",
+      "sha256": "4c6c95101875b6501a17293f4cf0fecc64154e2ed7b6ff676ff5ac19942d405c",
+      "bytes": 648
+    },
+    {
+      "path": "core/tests/test_chat_search_plan.py",
+      "sha256": "810108fc0549bfa2ccf5701a2b4e2c95c9db0316f110988b126512664efdd14a",
+      "bytes": 13653
+    },
+    {
+      "path": "core/tests/test_daily_budget.py",
+      "sha256": "604651386963f91ee5f4ab99d96a03df629d58c108dac6621f7e85e04c5a352d",
+      "bytes": 8150
+    },
+    {
+      "path": "core/tests/test_eligibility_search_policy.py",
+      "sha256": "0b06b2cadd581091d4c5a6a9b82165daeef8f8170ab17f40611e82039ddc8c1f",
+      "bytes": 3553
+    },
+    {
+      "path": "core/tests/test_notice_evidence_ids.py",
+      "sha256": "1f8e4b025be344acf9b7f22837b8d55b984c91f99994fa3aebc9170b7c3d93cf",
+      "bytes": 4531
+    },
+    {
+      "path": "core/tests/test_provider_schema_retry.py",
+      "sha256": "4e7ab2173dbf039224735d1699b74820343d22a04bd566bd24d851d7b5c667d9",
+      "bytes": 8489
+    },
+    {
+      "path": "core/tests/test_recommendation_policy.py",
+      "sha256": "187742b0cefc1755dc714032ec312e9a6af3e1265c085f3a40ddfd9590406a39",
+      "bytes": 17151
+    },
+    {
+      "path": "core/tests/test_search_semantics_evaluation.py",
+      "sha256": "a992d7ac7edc3fee16fc018213a89bc80e9bad3965e9459de9a0cb1b509fcda4",
+      "bytes": 3470
+    },
+    {
+      "path": "core/tests/test_search_task_compiler.py",
+      "sha256": "80012314db57fbb6f5388a55f6b661175aa215610447b3ab5ae47d42a565b40e",
+      "bytes": 9120
+    },
+    {
+      "path": "core/tests/test_strict_provider_transport.py",
+      "sha256": "4a060285df1e41b76d690922afe0b4cad634155187aecab332def7fdecd6f7c1",
+      "bytes": 6782
+    },
+    {
+      "path": "frontend/eslint.config.js",
+      "sha256": "5ec7386b6eb6548dff8e661c32b9d2c59441255ce62a6ac259d21c7def0f4717",
+      "bytes": 550
+    },
+    {
+      "path": "frontend/public/third-party-notices.txt",
+      "sha256": "cbfc0cb6e13be9bcb1fe2411beb1ad82282a3ae4bb1daf054076aae06a2998b4",
+      "bytes": 1453
+    },
+    {
+      "path": "frontend/src/App.tsx",
+      "sha256": "b7cb15f1ea8a84261e44aa1221441432d65f4b04cc4cf6d620122071cc66bf12",
+      "bytes": 16022
+    },
+    {
+      "path": "frontend/src/components/RecommendationProgress.tsx",
+      "sha256": "34e3c78a12074ac611bb81d1fd621c3807331adff60fcf8ddc2bfc1feb60f25a",
+      "bytes": 1810
+    },
+    {
+      "path": "frontend/src/components/recommendationProgress.css",
+      "sha256": "70b0d75a3131a03cf296c8c523a688fffa2301303315ec0e48c10aa76701506a",
+      "bytes": 2651
+    },
+    {
+      "path": "frontend/src/main.tsx",
+      "sha256": "3619e82d82da264dcf21ede338e4272db1deb3724f7d15485cf0ce2475245b74",
+      "bytes": 665
+    },
+    {
+      "path": "frontend/src/noticeService.ts",
+      "sha256": "edfead06f3fb2f83b9e661d2e76e4aae5a1293ed29eba3ed30ea8713fa86bf5d",
+      "bytes": 5706
+    },
+    {
+      "path": "frontend/src/pages/NoticesPage.tsx",
+      "sha256": "8a4dbb23cffd0247f99716fcde32ee67ebd419277919f3a294c654f8f9a24e4b",
+      "bytes": 8735
+    },
+    {
+      "path": "frontend/src/recommendationProgress.test.ts",
+      "sha256": "f93324186d81b36236778dba8e7ce9ee88341bcf30521c783f7d6e10b874ecc7",
+      "bytes": 5566
+    },
+    {
+      "path": "frontend/src/recommendationProgress.ts",
+      "sha256": "c7a7c612cfe3c990bb2b9f12c837223304cd76cd2bd3091fbd5c197236a3f1ca",
+      "bytes": 5393
+    },
+    {
+      "path": "frontend/src/types.ts",
+      "sha256": "c119d8b303dd7f0365682e6ecac1e6111cb031afe681035ab751b7afbabaea34",
+      "bytes": 2785
+    },
+    {
+      "path": "run_host.py",
+      "sha256": "9fda57e5eda14428a23ac7ae5c7e0176bda15fc87aee66c41eb028e3d99a8b58",
+      "bytes": 19728
+    },
+    {
+      "path": "test_run_host.py",
+      "sha256": "9c7716dc29627ba9c4bebce21f7e8d16e0839da386cd12c3bea5709999880285",
+      "bytes": 10948
+    },
+    {
+      "path": "windows_process_job.py",
+      "sha256": "bfedc2a6d3a28c03342d067d75e3d2829996dc5756dacd84958de3ec381e8f6e",
+      "bytes": 2654
+    }
+  ]
+}

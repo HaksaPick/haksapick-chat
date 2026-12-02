@@ -1,3 +1,4 @@
+from app.llm.structured import strict_tool
 import json
 import sys
 from contextlib import nullcontext
@@ -49,7 +50,8 @@ def provider(request, monkeypatch):
         def __init__(self, **kwargs):
             state.kwargs = kwargs
         def bind_tools(self, schemas, **kwargs):
-            assert schemas == [NoticeProviderInterpretation] and kwargs == {"tool_choice": TOOL_NAME}
+            assert schemas == [strict_tool(NoticeProviderInterpretation)]
+            assert kwargs == {"tool_choice": TOOL_NAME, "parallel_tool_calls": False}
             return self
         def invoke(self, messages):
             state.messages = messages
@@ -71,8 +73,7 @@ def provider(request, monkeypatch):
             state.kwargs.update(kwargs)
             state.messages = [("system", kwargs["system"]), ("human", kwargs["messages"][0]["content"])]
             parsed = response()
-            assert kwargs["tools"] == [{"name": TOOL_NAME, "description": "Return the structured notice analysis",
-                                       "input_schema": NoticeProviderInterpretation.model_json_schema()}]
+            assert kwargs["tools"] == [strict_tool(NoticeProviderInterpretation, name=TOOL_NAME, description="Return the structured notice analysis")]
             assert kwargs["tool_choice"] == {"type": "tool", "name": TOOL_NAME, "disable_parallel_tool_use": True}
             return NS(stop_reason=state.stop, content=[NS(type="tool_use", name=state.name, input=parsed)] * state.calls,
                       usage=NS(input_tokens=state.input_tokens, output_tokens=state.output_tokens))

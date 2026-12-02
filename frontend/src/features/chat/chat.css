@@ -143,3 +143,12 @@
 .hpc-pending-strip .hpc-review-pending{flex:none;color:#4055bc;border-color:#b8c5ec;background:#fff}
 .hpc-pending-strip .hpc-review-pending:focus-visible{outline:2px solid #4055bc;outline-offset:2px}
 @media(max-width:380px){.hpc-pending-strip{gap:6px;padding:7px}.hpc-pending-strip .hpc-review-pending{padding:6px}}
+
+/* Embedded initial profile in the shared product shell. */
+.hw-profile-onboarding{max-width:480px;margin:24px auto}.hpc-root .hpc-side-card input,.hpc-root .hpc-side-card select{min-width:0;width:100%;padding:8px;border:1px solid #dce2ed;border-radius:7px;background:#fff;color:#18233c;font:inherit}.hpc-root .hpc-side-card h3{margin:0 0 8px}.hpc-root{color-scheme:light}.hpc-root a{color:#3e52bd}
+
+/* Keep action labels compact; long condition names wrap inside their own column. */
+.hpc-proposal-rows li {align-items:flex-start;}
+.hpc-change-tag {flex-shrink:0;white-space:nowrap;}
+.hpc-proposal-detail {min-width:0;overflow-wrap:anywhere;}
+.hpc-error .hpc-btn {margin-left:8px;}
