@@ -292,37 +292,45 @@ class RecommendationWorkStore {
                  array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
             """;
     private static final String DISPLAY_SELECT = """
-            SELECT r.notice_id,n.title,s.category,s.name,n.posted_at::text,n.url,r.reason,
+            SELECT r.notice_id,n.title,s.category,s.name AS department,n.posted_at::text AS posted_at,
+                   n.url AS source_url,r.reason,
                    r.notice_version,r.evaluated_at,r.bucket,r.reason_codes,r.deadline_kind,r.deadline_date,r.deadline_time
             """;
-    private RecommendationCard displayCard(java.sql.ResultSet rs,Instant now) throws java.sql.SQLException {
-        String stored=rs.getString(10),bucket=stored,original=null,reason=rs.getString(7);
-        String date=rs.getString(13);
-        String deadline=RecommendationHandoff.deadlineStatus(rs.getString(12),date,rs.getString(14),now);
-        if("past".equals(deadline) && !"past".equals(stored)) {
-            original=stored; bucket="past";
-        } else if("recommend".equals(stored) && "unknown".equals(deadline)) {
-            bucket="review";
+    private RecommendationCard displayCard(java.sql.ResultSet row, Instant now) throws java.sql.SQLException {
+        String storedBucket = row.getString("bucket");
+        String bucket = storedBucket;
+        String originalBucket = null;
+        String reason = row.getString("reason");
+        String deadlineDate = row.getString("deadline_date");
+        String deadlineStatus = RecommendationHandoff.deadlineStatus(
+                row.getString("deadline_kind"), deadlineDate, row.getString("deadline_time"), now);
+        if ("past".equals(deadlineStatus) && !"past".equals(storedBucket)) {
+            originalBucket = storedBucket;
+            bucket = "past";
+        } else if ("recommend".equals(storedBucket) && "unknown".equals(deadlineStatus)) {
+            bucket = "review";
         }
-        List<String> checks=new ArrayList<>();
-        for(String code:rs.getString(11).split(",")) {
-            switch(code) {
-                case "eligibility_unknown" -> checks.add("지원 자격을 원문에서 확인해 주세요.");
-                case "eligibility_unmet" -> checks.add("지원 자격 미충족 판단. "+reason);
-                case "deadline_unknown" -> checks.add("신청 마감일 또는 시각을 확인해 주세요.");
-                case "condition_conflict","condition_uncertain" -> checks.add("관심 조건을 추가 확인해 주세요.");
-                case "relevance_unknown","relevance_low" -> checks.add("관심 조건과 관련성이 불명확합니다.");
+        List<String> checkItems = new ArrayList<>();
+        for (String reasonCode : row.getString("reason_codes").split(",")) {
+            switch (reasonCode) {
+                case "eligibility_unknown" -> checkItems.add("지원 자격을 원문에서 확인해 주세요.");
+                case "eligibility_unmet" -> checkItems.add("지원 자격 미충족 판단. " + reason);
+                case "deadline_unknown" -> checkItems.add("신청 마감일 또는 시각을 확인해 주세요.");
+                case "condition_conflict", "condition_uncertain" -> checkItems.add("관심 조건을 추가 확인해 주세요.");
+                case "relevance_unknown", "relevance_low" -> checkItems.add("관심 조건과 관련성이 불명확합니다.");
                 default -> {}
             }
         }
-        if("review".equals(bucket) && "unknown".equals(deadline)
-                && !checks.contains("신청 마감일 또는 시각을 확인해 주세요."))
-            checks.add("신청 마감일 또는 시각을 확인해 주세요.");
-        if("past".equals(bucket))reason="신청 기한이 지났습니다. "+reason;
-        if("review".equals(bucket) && "recommend".equals(stored))reason="마감 시각 확인이 필요합니다.";
-        return new RecommendationCard(rs.getString(1),rs.getString(2),rs.getString(3),
-                rs.getString(4),rs.getString(5),rs.getString(6),reason,List.of(),rs.getString(8),
-                rs.getTimestamp(9).toInstant(),bucket,List.copyOf(checks),date,original);
+        if ("review".equals(bucket) && "unknown".equals(deadlineStatus)
+                && !checkItems.contains("신청 마감일 또는 시각을 확인해 주세요."))
+            checkItems.add("신청 마감일 또는 시각을 확인해 주세요.");
+        if ("past".equals(bucket)) reason = "신청 기한이 지났습니다. " + reason;
+        if ("review".equals(bucket) && "recommend".equals(storedBucket)) reason = "마감 시각 확인이 필요합니다.";
+        return new RecommendationCard(
+                row.getString("notice_id"), row.getString("title"), row.getString("category"),
+                row.getString("department"), row.getString("posted_at"), row.getString("source_url"),
+                reason, List.of(), row.getString("notice_version"), row.getTimestamp("evaluated_at").toInstant(),
+                bucket, List.copyOf(checkItems), deadlineDate, originalBucket);
     }
 
     @Transactional(readOnly=true)
