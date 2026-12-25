@@ -132,6 +132,37 @@ def test_common_analysis_global_only_personal_both(tmp_path):
         g.check_user(u)
 
 
+@pytest.mark.parametrize('engine', ['basic', 'langgraph'])
+@pytest.mark.parametrize('global_calls,user_calls,kept', [(20, 1, 1), (3, 5, 1)])
+def test_limit_during_batch_keeps_paid_work(tmp_path, engine, global_calls, user_calls, kept):
+    from app.notice.pipeline import RecommendationPipeline
+    from test_recommendation_pipeline import Common, Personal, notice, run
+    g = FairLedger(global_calls, 10_000_000, str(tmp_path/'budget'), 'day')
+    u = g.for_user('A', user_calls, 5_000_000)
+
+    class PaidCommon(Common):
+        budget = g
+        def interpret(self, value):
+            self.budget.reserve(max_output_tokens=3072)
+            self.budget.settle(1000, 100, max_output_tokens=3072)
+            return super().interpret(value)
+
+    class PaidPersonal(Personal):
+        budget = u
+        def interpret(self, request):
+            self.budget.reserve(max_output_tokens=8192)
+            self.budget.settle(1000, 100, max_output_tokens=8192)
+            return super().interpret(request)
+
+    pipeline = RecommendationPipeline(PaidCommon(), PaidPersonal(), analysis_revision='fake',
+                                      engine=engine, budget=g, cache_capacity=0)
+    batch = run(pipeline, [notice('a'), notice('b')])
+    assert len(batch.results) == kept
+    assert [(f.stage, f.reason) for f in batch.failures] == [('recommendation', 'budget_blocked')]
+    assert len(batch.common_analyses) == 2  # Paid shared analyses still reach the Backend cache.
+    assert batch.recommendation_attempts == kept
+
+
 def test_http_user_reason_missing_identity_and_auth(monkeypatch, tmp_path):
     monkeypatch.setenv('HAKSAPICK_CORE_INTERNAL_TOKEN', 'test-only-token')
     monkeypatch.setenv('HAKSAPICK_PAID_ENABLED', '1')

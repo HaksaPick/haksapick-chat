@@ -49,6 +49,23 @@ class RecommendationWorkerTest {
         order.verify(exec).execute(eq("owner"),eq(new AuthorizedNotices(List.of("site"),List.of(row(2)))),eq(snapshot),eq(claim));
         verify(jobs).finish(claim,true,null,2);
     }
+    @Test void userDailyLimitWaitsForNextKoreanDayWithoutClosingTheJob() {
+        var exhausted=new RecommendationWorkStore.Claim("owner",1,"claim",9);
+        when(prefs.read("owner")).thenReturn(snapshot);
+        when(jobs.pending("owner",2,"test-v1",90,false)).thenReturn(List.of(row(1)));
+        when(core.rank(any())).thenReturn(rankResponse("1"));
+        when(jobs.reserve(exhausted,30)).thenReturn(true);
+        when(exec.execute(eq("owner"),any(),eq(snapshot),eq(exhausted))).thenThrow(
+                new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,"user_daily_cost_limit"));
+        var zone=java.time.ZoneId.of("Asia/Seoul");
+        var before=java.time.ZonedDateTime.now(zone);
+        worker.process(exhausted);
+        var delay=org.mockito.ArgumentCaptor.forClass(Long.class);
+        verify(jobs).finish(eq(exhausted),eq(true),eq("user_daily_cost_limit"),delay.capture());
+        assertTrue(before.plusSeconds(delay.getValue()).toLocalDate().isAfter(before.toLocalDate()));
+        assertTrue(delay.getValue()<=86_405);
+    }
     @Test void budgetExhaustionAndForgedRankNeverCallPaidExecution() {
         when(prefs.read("owner")).thenReturn(snapshot);
         when(jobs.pending("owner",2,"test-v1",90,false)).thenReturn(List.of(row(1)));

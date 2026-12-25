@@ -189,8 +189,6 @@ class RecommendationPipeline:
             analysis = analyze_notice(n, self._notice_interpreter)
             self._put(key, analysis)
             return {"analysis": analysis, "analysis_attempted": True}
-        except BudgetExceeded:
-            raise
         except Exception as exc:
             # Stable code allowlist; no source text, raw error, or user information.
             known = {"notice_id_mismatch", "evidence_not_in_source", "deadline_text_not_in_evidence",
@@ -220,7 +218,8 @@ class RecommendationPipeline:
             result = apply_policy(request, raw, state["now"])
             return {"result": result, "recommendation_attempted": True}
         except BudgetExceeded:
-            raise
+            # Keep already paid analyses and results; only this notice is blocked.
+            return {"failure": self._failure(state, "recommendation", "budget_blocked")}
         except Exception as exc:
             from app.notice.recommendation import RecommendationError
             known = {"analysis_source_mismatch", "condition_coverage_mismatch", "judgment_notice_mismatch",

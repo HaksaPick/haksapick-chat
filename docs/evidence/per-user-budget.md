@@ -8,8 +8,8 @@
 
 | 검사 | 명령 | 결과 |
 |---|---|---|
-| Core 전체 | `cd core; python -m pytest -q --tb=line` | 740 passed, 1 skipped |
-| Backend 전체 | `cd backend; .\gradlew.bat test --console=plain` | 110개 중 101 통과, 9 skip, 실패·오류 0 |
+| Core 전체 | `cd core; python -m pytest -q --tb=short` | 744 passed, 1 skipped |
+| Backend 전체 | `cd backend; .\gradlew.bat test --console=plain` | 111개 중 102 통과, 9 skip, 실패·오류 0 |
 | Frontend | `npm run lint`, `npm test`, `npm run build` | lint·typecheck·build 통과, 63개 통과 |
 | 정책 | `python quality/checks/verify.py` | PASS |
 | 정책 실패 사례 | `python -m unittest discover -s quality/tests -p 'test_*.py' -q` | 7개 통과 |
@@ -40,12 +40,19 @@ Backend는 기존 Gradle 캐시 접근 권한으로 재실행했습니다. 최�
   브라우저가 조작한 owner 헤더가 무시되고 JWT subject가 전송됨을 확인했습니다.
 - `RecommendationHandoffTest`: 추천 클라이언트에도 인증 owner가 전달됨을 확인했습니다.
 - 기존 Frontend 한도 안내 테스트에서 개인/전체 사유별 문구를 구분했습니다.
+- 추천 도중 개인 또는 전체 한도에 걸려도 이미 비용을 낸 공통 분석과 추천 결과를 돌려주고,
+  막힌 공지만 `budget_blocked`로 표시하는지 두 실행 엔진에서 확인했습니다.
+- `RecommendationWorkerTest`: 개인 한도 429를 받으면 작업을 닫지 않고 한국 시간 다음 날로 미룹니다.
+- `RecommendationProgressServiceTest`: 미뤄진 작업은 `blocked`와 개인 한도 사유로 조회됩니다.
 
 ## 실패 이력과 한계
 
 구현 중 Backend Mock이 기존 1인자 메서드만 흉내 내어 실패했습니다. 보안·승인 검사를
 제거하지 않고 2인자 owner 계약으로 fixture를 수정했습니다.
 Core에서는 예외 import 누락과 테스트 배치 오류를 수정한 뒤 전체 검사를 다시 통과했습니다.
+첫 커밋(`1a575be`)은 추천 도중 한도 초과를 요청 전체의 429로 처리해 이미 비용을 낸 결과를 버렸습니다.
+Worker도 이를 일반 오류로 재시도해 공유 일일 평가 횟수를 쓰고 작업을 종료할 수 있었습니다.
+push 전 재현으로 확인해 후속 커밋에서 수정하고 위 회귀 테스트를 추가했습니다.
 
 Core skip 1개는 기존 직접 SDK에 적용하지 않는 LangChain 전용 tool-binding 사례입니다.
 Backend skip 9개는 실제 FastAPI 계약 3개, PostgreSQL 3개, Supabase 관련 3개입니다.

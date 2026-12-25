@@ -369,6 +369,7 @@ class LangChainClaudeRecommendationInterpreter:
             self.budget.reserve(max_output_tokens=cap)
         except BudgetExceeded as exc:
             from app.llm.fair_budget import UserBudget
+            record(trace, "recommendation_provider", "blocked", reason=str(exc), **meta)
             if isinstance(self.budget, UserBudget):
                 raise
             raise RecommendationError("recommendation_budget_blocked") from None
