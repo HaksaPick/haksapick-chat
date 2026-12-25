@@ -34,6 +34,10 @@ public class HttpCoreInterpreter implements CoreInterpreter {
     }
     @Override
     public CoreReply interpret(CoreRequest request) {
+        return interpret(request, "");
+    }
+    @Override
+    public CoreReply interpret(CoreRequest request, String owner) {
         long started = System.nanoTime();
         if (url.isBlank() || token.isBlank()) {
             log.warn("[Backend] trace_id={} stage=core_http status=error reason=not_configured", request.trace_id());
@@ -42,6 +46,7 @@ public class HttpCoreInterpreter implements CoreInterpreter {
         try {
             CoreReply reply = client.post().uri(url)
                     .header("X-HaksaPick-Internal-Token", token)
+                    .header("X-HaksaPick-Budget-Owner", owner)
                     .body(request).retrieve().body(CoreReply.class);
             if (reply == null) {
                 log.warn("[Backend] trace_id={} stage=core_http status=error reason=empty_response", request.trace_id());
@@ -61,7 +66,7 @@ public class HttpCoreInterpreter implements CoreInterpreter {
                     var body=new com.fasterxml.jackson.databind.ObjectMapper().readTree(ex.getResponseBodyAsByteArray());
                     if(body!=null && body.isObject()) {
                         String value=body.path("detail").asText();
-                        if(java.util.Set.of("daily_call_limit","daily_cost_limit","local_session_budget").contains(value)) reason=value;
+                        if(java.util.Set.of("daily_call_limit","daily_cost_limit","user_daily_call_limit","user_daily_cost_limit","local_session_budget").contains(value)) reason=value;
                     }
                 } catch (Exception ignored) { /* Never expose upstream error text. */ }
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,reason);

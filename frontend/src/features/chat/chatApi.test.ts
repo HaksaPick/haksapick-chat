@@ -120,7 +120,7 @@ test('restores only a verified pending proposal from authenticated Backend',asyn
   assert.equal(await missing.getPending!('missing'),null);
 });
 test('daily call, cost, and transient limits have distinct guidance',async()=>{
-  for(const [reason,pattern] of [['daily_call_limit',/이용 횟수/],['daily_cost_limit',/이용 예산/],['core_capacity_limit',/잠시 후/]] as const){
+  for(const [reason,pattern] of [['user_daily_call_limit',/본인의 AI 이용 횟수/],['user_daily_cost_limit',/본인의 AI 이용 예산/],['daily_call_limit',/이용 횟수/],['daily_cost_limit',/이용 예산/],['core_capacity_limit',/잠시 후/]] as const){
     const gateway=createHttpChatGateway({requestApi:async()=>new Response(null,{status:429,headers:{'X-HaksaPick-Limit-Reason':reason}}),unwrap:b=>b});
     await assert.rejects(gateway.send('테스트',[]),pattern);
   }

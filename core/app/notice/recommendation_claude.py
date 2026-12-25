@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from app.llm.budget import LocalBudget, MAX_RECOMMENDATION_OUTPUT_TOKENS, PINNED_MODEL
+from app.llm.budget import BudgetExceeded, LocalBudget, MAX_RECOMMENDATION_OUTPUT_TOKENS, PINNED_MODEL
 from app.llm.structured import strict_tool
 from app.notice.recommendation import validate_request, validate_judgment, RecommendationError
 from app.notice.recommendation_constraints import reconcile_eligibility, INSTITUTION_CONTEXT
@@ -367,6 +367,11 @@ class LangChainClaudeRecommendationInterpreter:
         cap = MAX_RECOMMENDATION_OUTPUT_TOKENS
         try:
             self.budget.reserve(max_output_tokens=cap)
+        except BudgetExceeded as exc:
+            from app.llm.fair_budget import UserBudget
+            if isinstance(self.budget, UserBudget):
+                raise
+            raise RecommendationError("recommendation_budget_blocked") from None
         except Exception:
             record(trace, "recommendation_provider", "blocked", reason="budget_reservation_failed", **meta)
             raise RecommendationError("recommendation_budget_blocked") from None

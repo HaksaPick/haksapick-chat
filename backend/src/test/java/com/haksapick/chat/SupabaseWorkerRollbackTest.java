@@ -107,12 +107,12 @@ class SupabaseWorkerRollbackTest {
             req.notices().forEach(r->ids.add(r.id()));
             return rank;
         }).when(core).rank(any());
-        doAnswer(call->syntheticPositive(call.getArgument(0))).when(core).recommend(any());
+        doAnswer(call->syntheticPositive(call.getArgument(0))).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         // Manual tick, real queue/lease/source/write logic, never a scheduler or real model.
         var worker=new RecommendationWorker(jobs,prefs,core,execution,json,REV,90,cap,false);
         worker.process(claim);
         verify(core,times(1)).rank(any());
-        verify(core,times(1)).recommend(any());
+        verify(core,times(1)).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         assertEquals(cap,budget());
         assertTrue(jobs.claim(cap).isEmpty(),"daily cap");
         assertEquals(initialHistory+1,count("SELECT count(*) FROM public.b_recommendation_history"));

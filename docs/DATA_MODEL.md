@@ -326,3 +326,14 @@ SearchPlan은 모델 제안 DTO, SearchResult는 서버가 검증한 원문 카�
 소유자·설정 버전·정책·원문 해시·중복 공지 검사는 유지합니다.
 기존 불일치 추천의 현재 표시와 신규 C 전달을 차단해도 과거 판단과 기존 알림은 삭제하지 않습니다.
 [실제 구현·검증 범위](technical-review/2026-12-02-publication.md)
+
+
+## AI 비용 장부의 사용자별 집계
+
+인증된 Backend owner를 내부 전용 `X-HaksaPick-Budget-Owner` 헤더로 전달합니다.
+브라우저 값은 사용하지 않으며 모델 입력·장부·로그에 원래 ID를 넣지 않습니다.
+Core가 가명 집계와 전체 집계를 한 트랜잭션에서 예약·정산합니다.
+기존 본문 DTO와 승인·소유권 계약은 유지합니다.
+개인 초과는 `user_daily_call_limit` / `user_daily_cost_limit` HTTP 429로 구분합니다.
+기존 전체 장부는 보존하며 새 가명 개인 집계와 seed 메타데이터를 추가합니다.
+[설정·귀속·마이그레이션·한계](operations/PER_USER_AI_BUDGET.md)를 참고하세요.

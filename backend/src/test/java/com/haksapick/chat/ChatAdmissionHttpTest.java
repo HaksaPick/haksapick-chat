@@ -25,16 +25,16 @@ class ChatAdmissionHttpTest {
 
     @Test void rejectedChatNeverReachesCoreAndOtherUserCanStillChat() throws Exception {
         String a=UUID.randomUUID().toString(), b=UUID.randomUUID().toString();
-        when(core.interpret(any())).thenReturn(new CoreReply("no_change","안내",List.of(),null,"trace"));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("no_change","안내",List.of(),null,"trace"));
         for(int i=0;i<2;i++) mvc.perform(post(API+"/chat").with(jwt().jwt(t->t.subject(a)))
             .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"안녕\"}")).andExpect(status().isOk());
         mvc.perform(post(API+"/chat").with(jwt().jwt(t->t.subject(a)))
             .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"안녕\"}")).andExpect(status().isTooManyRequests());
-        verify(core,times(2)).interpret(any());
+        verify(core,times(2)).interpret(any(), org.mockito.ArgumentMatchers.anyString());
         mvc.perform(get(API+"/preferences").with(jwt().jwt(t->t.subject(a))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.preference_version").value(0));
         mvc.perform(post(API+"/chat").with(jwt().jwt(t->t.subject(b)))
             .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"안녕\"}")).andExpect(status().isOk());
-        verify(core,times(3)).interpret(any());
+        verify(core,times(3)).interpret(any(), org.mockito.ArgumentMatchers.anyString());
     }
 }
