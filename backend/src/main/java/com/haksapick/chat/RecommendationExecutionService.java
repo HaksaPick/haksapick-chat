@@ -35,7 +35,7 @@ public class RecommendationExecutionService {
         var request = cache.attach(RecommendationHandoff.request(snapshot, source));
         if (request.notices().isEmpty()) return new Execution("complete", 0, 0, 0);
         // Model work is outside the persistence transaction.
-        var batch = RecommendationHandoff.validate(request, core.recommend(request));
+        var batch = RecommendationHandoff.validate(request, core.recommend(request, owner));
         String runId = UUID.randomUUID().toString();
         store.save(owner, snapshot, batch, runId, claim);
         var result = batch.execution();

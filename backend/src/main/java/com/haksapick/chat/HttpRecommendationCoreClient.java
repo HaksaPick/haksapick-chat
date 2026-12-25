@@ -41,21 +41,37 @@ final class HttpRecommendationCoreClient implements RecommendationCoreClient {
     }
 
     @Override
+    public JsonNode recommend(RecommendationHandoff.CoreRequest request, String owner) {
+        return call(client, url, request, owner);
+    }
+
+    @Override
     public JsonNode rank(RecommendationHandoff.RankRequest request) {
         return call(rankClient, rankUrl, request);
     }
 
     private JsonNode call(RestClient client, String url, Object request) {
+        return call(client, url, request, "");
+    }
+    private JsonNode call(RestClient client, String url, Object request, String owner) {
         if (url.isBlank() || token.isBlank())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "recommendation_core_not_configured");
         try {
             JsonNode response = client.post().uri(url).header("X-HaksaPick-Internal-Token", token)
+                    .header("X-HaksaPick-Budget-Owner", owner)
                     .body(request).retrieve().body(JsonNode.class);
             if (response == null) throw RecommendationHandoff.invalidCore();
             return response;
         } catch (RestClientResponseException ex) {
             int status = ex.getStatusCode().value();
-            if (status == 429) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "recommendation_capacity_limit");
+            if (status == 429) {
+                String reason = "recommendation_capacity_limit";
+                try {
+                    String detail = new com.fasterxml.jackson.databind.ObjectMapper().readTree(ex.getResponseBodyAsByteArray()).path("detail").asText();
+                    if (java.util.Set.of("daily_call_limit", "daily_cost_limit", "user_daily_call_limit", "user_daily_cost_limit").contains(detail)) reason = detail;
+                } catch (Exception ignored) { }
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, reason);
+            }
             if (status == 413) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "recommendation_context_limit");
             if (status == 400 || status == 422) throw RecommendationHandoff.invalidCore();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "recommendation_core_unavailable");

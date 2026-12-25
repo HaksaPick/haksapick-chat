@@ -8,7 +8,7 @@ from threading import Lock
 from typing import Literal, Protocol, TypedDict
 
 from app.llm.budget import (
-    LocalBudget, MAX_NOTICE_OUTPUT_TOKENS, MAX_RECOMMENDATION_OUTPUT_TOKENS, reservation_for,
+    LocalBudget, BudgetExceeded, MAX_NOTICE_OUTPUT_TOKENS, MAX_RECOMMENDATION_OUTPUT_TOKENS, reservation_for,
 )
 from app.notice.analysis import NoticeAnalysisError, NoticeInterpreter, analyze_notice, content_digest, validate_interpretation
 from app.notice.candidates import MAX_CANDIDATES
@@ -105,7 +105,7 @@ class RecommendationPipeline:
             raise ValueError("invalid_pipeline_budget")
         for adapter in (notice_interpreter, recommendation_interpreter):
             adapter_budget = getattr(adapter, "budget", None)
-            if adapter_budget is not None and (budget is None or adapter_budget is not budget):
+            if adapter_budget is not None and (budget is None or (adapter_budget is not budget and getattr(adapter_budget, 'parent', None) is not budget)):
                 raise ValueError("shared_pipeline_budget_required")
         if retrieval_strategy not in STRATEGIES:
             raise ValueError("invalid_retrieval_strategy")
@@ -217,6 +217,9 @@ class RecommendationPipeline:
             raw = self._recommendation_interpreter.interpret(request.model_copy(deep=True))
             result = apply_policy(request, raw, state["now"])
             return {"result": result, "recommendation_attempted": True}
+        except BudgetExceeded:
+            # Keep already paid analyses and results; only this notice is blocked.
+            return {"failure": self._failure(state, "recommendation", "budget_blocked")}
         except Exception as exc:
             from app.notice.recommendation import RecommendationError
             known = {"analysis_source_mismatch", "condition_coverage_mismatch", "judgment_notice_mismatch",
@@ -306,6 +309,7 @@ class RecommendationPipeline:
 
 
 def build_claude_pipeline(*, budget: LocalBudget,
+                          personal_budget: LocalBudget | None = None,
                           adapter: Literal["langchain", "sdk"] = "langchain",
                           engine: Literal["langgraph", "basic"] = "langgraph",
                           cache_capacity: int = 100,
@@ -328,7 +332,7 @@ def build_claude_pipeline(*, budget: LocalBudget,
     if adapter not in pairs:
         raise ValueError("invalid_pipeline_adapter")
     common, personal = pairs[adapter]
-    return RecommendationPipeline(common(budget=budget), personal(budget=budget),
+    return RecommendationPipeline(common(budget=budget), personal(budget=personal_budget if personal_budget is not None else budget),
                                   analysis_revision=f"{PINNED_MODEL}:{PROMPT_SHA256}:notice-v4:{adapter}",
                                   engine=engine, cache_capacity=cache_capacity, budget=budget,
                                   retrieval_strategy=retrieval_strategy)

@@ -44,7 +44,7 @@ class ChatApprovalHttpTest {
                         new Draft("notices", "include", "preferred", topic))), null, "trace-1");
     }
     private String staged(String user, String topic) throws Exception {
-        when(core.interpret(any())).thenReturn(propose(topic));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(propose(topic));
         String body = mvc.perform(send(user, topic)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.decision").value("propose"))
                 .andReturn().getResponse().getContentAsString();
@@ -54,15 +54,15 @@ class ChatApprovalHttpTest {
     @Test
     void traceHeaderMatchesCoreRequestAndIgnoresClientTraceOnSuccessAndFailure() throws Exception {
         String user = newUser();
-        when(core.interpret(any())).thenReturn(propose("현장실습"));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(propose("현장실습"));
         var ok = mvc.perform(send(user, "현장실습").header("X-HaksaPick-Trace-Id", "client-injected"))
                 .andExpect(status().isOk()).andReturn().getResponse();
         var captured = org.mockito.ArgumentCaptor.forClass(CoreRequest.class);
-        verify(core).interpret(captured.capture());
+        verify(core).interpret(captured.capture(), org.mockito.ArgumentMatchers.anyString());
         String trace = ok.getHeader("X-HaksaPick-Trace-Id");
         org.junit.jupiter.api.Assertions.assertEquals(captured.getValue().trace_id(), trace);
         org.junit.jupiter.api.Assertions.assertEquals(trace, UUID.fromString(trace).toString());
-        when(core.interpret(any())).thenThrow(new org.springframework.web.server.ResponseStatusException(
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenThrow(new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "local_session_budget"));
         mvc.perform(send(user, "재요청")).andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("X-HaksaPick-Trace-Id"))
@@ -139,7 +139,7 @@ class ChatApprovalHttpTest {
     @Test
     void invalidCoreOutputCannotBeStaged() throws Exception {
         String user = newUser();
-        when(core.interpret(any())).thenReturn(new CoreReply("propose", "삭제할까요?",
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("propose", "삭제할까요?",
                 List.of(new Operation("remove", "someone-elses-condition", null)), null, "trace-2"));
         mvc.perform(send(user, "조건 삭제")).andExpect(status().isBadGateway());
         mvc.perform(authenticated(get(ROOT + "/preferences"), user))
@@ -158,7 +158,7 @@ class ChatApprovalHttpTest {
     @Test
     void modelServiceFailureCannotAppearSuccessful() throws Exception {
         String user = newUser();
-        when(core.interpret(any())).thenThrow(new org.springframework.web.server.ResponseStatusException(
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenThrow(new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "core_unavailable"));
         mvc.perform(send(user, "현장실습")).andExpect(status().isServiceUnavailable());
         mvc.perform(authenticated(get(ROOT + "/preferences"), user))
@@ -168,7 +168,7 @@ class ChatApprovalHttpTest {
     @Test
     void questionAndSmallTalkNeverCreateAProposal() throws Exception {
         String user = newUser();
-        when(core.interpret(any())).thenReturn(new CoreReply("no_change", "승인 버튼으로만 저장할 수 있어요.",
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("no_change", "승인 버튼으로만 저장할 수 있어요.",
                 List.of(), null, "trace-1"));
         mvc.perform(send(user, "응")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.proposal_id").isEmpty())
@@ -197,7 +197,7 @@ class ChatApprovalHttpTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.decision").value("no_change"))
                 .andExpect(jsonPath("$.proposal_id").isEmpty());
         var captured = org.mockito.ArgumentCaptor.forClass(CoreRequest.class);
-        verify(core, times(2)).interpret(captured.capture());
+        verify(core, times(2)).interpret(captured.capture(), org.mockito.ArgumentMatchers.anyString());
         var pending = (ProposalContext) captured.getAllValues().get(1).pending_proposal();
         org.junit.jupiter.api.Assertions.assertEquals(id, pending.proposal_id());
         org.junit.jupiter.api.Assertions.assertEquals(before, proposals.count());
@@ -218,12 +218,12 @@ class ChatApprovalHttpTest {
         proposals.saveAndFlush(new PendingProposal(expired, user, 0,
                 mapper.writeValueAsString(propose("취업").proposed_changes()), java.time.Instant.now().minusSeconds(30)));
         clearInvocations(core);
-        when(core.interpret(any())).thenReturn(new CoreReply("no_change", "검토해 주세요.", List.of(), null, "trace"));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("no_change", "검토해 주세요.", List.of(), null, "trace"));
         for (String hint : List.of(foreign, own, expired)) {
             mvc.perform(contextual(user, "좋아", hint, null)).andExpect(status().isOk());
         }
         var captured = org.mockito.ArgumentCaptor.forClass(CoreRequest.class);
-        verify(core, times(3)).interpret(captured.capture());
+        verify(core, times(3)).interpret(captured.capture(), org.mockito.ArgumentMatchers.anyString());
         for (CoreRequest request : captured.getAllValues())
             org.junit.jupiter.api.Assertions.assertNull(request.pending_proposal());
     }
@@ -232,11 +232,11 @@ class ChatApprovalHttpTest {
     void clarificationAndNewIntentAreForwardedWithoutAutoApproval() throws Exception {
         String user = newUser();
         String id = staged(user, "인턴 모집");
-        when(core.interpret(any())).thenReturn(propose("해외 현장실습"));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(propose("해외 현장실습"));
         mvc.perform(contextual(user, "좋아", id, "해외 현장실습도 포함할까요?"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.decision").value("propose"));
         var captured = org.mockito.ArgumentCaptor.forClass(CoreRequest.class);
-        verify(core, times(2)).interpret(captured.capture());
+        verify(core, times(2)).interpret(captured.capture(), org.mockito.ArgumentMatchers.anyString());
         org.junit.jupiter.api.Assertions.assertEquals("해외 현장실습도 포함할까요?", captured.getAllValues().get(1).unresolved_question());
         mvc.perform(authenticated(get(ROOT + "/preferences"), user))
                 .andExpect(jsonPath("$.preference_version").value(0));
@@ -259,7 +259,7 @@ class ChatApprovalHttpTest {
     @Test
     void multipleIncludeExcludeChangesAreAtomicAtApproval() throws Exception {
         String user = newUser();
-        when(core.interpret(any())).thenReturn(new CoreReply("propose", "포함과 제외 조건을 적용할까요?",
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("propose", "포함과 제외 조건을 적용할까요?",
                 List.of(
                     new Operation("add", null, new Draft("notices", "include", "preferred", "현장실습")),
                     new Operation("add", null, new Draft("notices", "exclude", "required", "국가장학금"))
@@ -284,7 +284,7 @@ class ChatApprovalHttpTest {
         String conditionId = mapper.readTree(result).path("confirmed_preferences").path("conditions")
                 .get(0).path("condition_id").asText();
 
-        when(core.interpret(any())).thenReturn(new CoreReply("propose", "기존 조건을 수정할까요?",
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("propose", "기존 조건을 수정할까요?",
                 List.of(new Operation("update", conditionId,
                         new Draft("notices", "exclude", "required", "국가장학금"))), null, "trace-4"));
         String update = mvc.perform(send(user, "기존 장학금 조건을 국가장학금 제외로 수정"))
@@ -296,7 +296,7 @@ class ChatApprovalHttpTest {
                 .andExpect(jsonPath("$.confirmed_preferences.conditions[0].polarity").value("exclude"))
                 .andExpect(jsonPath("$.preference_version").value(2));
 
-        when(core.interpret(any())).thenReturn(new CoreReply("propose", "조건 삭제 제안",
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("propose", "조건 삭제 제안",
                 List.of(new Operation("remove", conditionId, null)), null, "trace-5"));
         String remove = mvc.perform(send(user, "이 조건 삭제해줘"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -314,7 +314,7 @@ class ChatApprovalHttpTest {
         mvc.perform(authenticated(post(ROOT + "/proposals/" + id + "/approve"), owner))
                 .andExpect(status().isOk());
         long count = proposals.count();
-        when(core.interpret(any())).thenReturn(propose("  현장실습   모집 "));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(propose("  현장실습   모집 "));
         mvc.perform(send(owner, "현장실습 모집 조건 추가")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.decision").value("no_change"))
                 .andExpect(jsonPath("$.proposal_id").isEmpty());
@@ -328,7 +328,7 @@ class ChatApprovalHttpTest {
     void duplicateWithinSingleProposalIsNotStaged() throws Exception {
         String owner = newUser();
         Operation op = propose("장학금").proposed_changes().get(0);
-        when(core.interpret(any())).thenReturn(new CoreReply("propose", "검토", List.of(op, op), null, "trace"));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("propose", "검토", List.of(op, op), null, "trace"));
         mvc.perform(send(owner, "장학금 추가")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.decision").value("no_change"))
                 .andExpect(jsonPath("$.proposal_id").isEmpty());
@@ -351,9 +351,9 @@ class ChatApprovalHttpTest {
         mvc.perform(authenticated(get(ROOT+"/preferences"),bob)).andExpect(jsonPath("$.preference_version").value(0));
         mvc.perform(authenticated(get(ROOT+"/preferences"),alice)).andExpect(jsonPath("$.academic_profile.department").value("컴퓨터융합학부"));
         clearInvocations(core);
-        when(core.interpret(any())).thenReturn(new CoreReply("no_change","안내",List.of(),null,"trace"));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("no_change","안내",List.of(),null,"trace"));
         mvc.perform(send(alice,"안녕")).andExpect(status().isOk());
-        verify(core).interpret(argThat(request->request.academic_profile()!=null && request.academic_profile().year()==4 && request.preference_version()==2));
+        verify(core).interpret(argThat(request->request.academic_profile()!=null && request.academic_profile().year()==4 && request.preference_version()==2), org.mockito.ArgumentMatchers.anyString());
         String next=staged(alice,"인턴");
         mvc.perform(authenticated(post(ROOT+"/proposals/"+next+"/approve"),alice))
             .andExpect(status().isOk()).andExpect(jsonPath("$.preference_version").value(3))
