@@ -24,7 +24,7 @@
 | processing | 현재 사용자의 작업에 유효한 실행 lease가 있음 |
 | retrying | 실행 실패 후 서버의 제한된 재시도 대기 중 |
 | completed | 등록된 generation까지 처리를 마침. 추천이 반드시 존재한다는 의미는 아님 |
-| blocked | Worker 비활성, 시연 처리 사용자 불일치, 실행당/공유 일일 한도 도달 |
+| blocked | Worker 비활성, 시연 처리 사용자 불일치, 실행당/공유/개인 일일 한도 도달 |
 | failed | 현재 작업의 재시도가 종료됨 |
 
 `processedCount`는 현재 승인 설정 버전·추천 정책의 분석 기록 수이며 `analysis_error`도 포함합니다.
@@ -33,7 +33,8 @@
 `updatedAt`은 마지막 작업 확인 또는 결과 기록 시각이며 없으면 null입니다.
 
 `reason`: `no_conditions`, `worker_scope_mismatch`, `worker_unavailable`, `launch_attempt_limit`,
-`daily_budget_exhausted`, `execution_failed` 등 서버가 정한 사유만 반환합니다.
+`daily_budget_exhausted`, `user_daily_call_limit`, `user_daily_cost_limit`, `execution_failed` 등
+서버가 정한 사유만 반환합니다. 개인 한도로 막힌 작업은 한국 시간 다음 날 자동으로 이어 갑니다.
 다른 사용자 ID, 공지 본문, 인증값, 내부 예외 전문은 반환하지 않습니다.
 
 ## 화면 동작

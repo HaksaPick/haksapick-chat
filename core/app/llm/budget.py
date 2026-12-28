@@ -79,7 +79,8 @@ class LocalBudget:
 class PersistentDailyLedger(LocalBudget):
     """Same reservation contract, durable on a single host across restarts/processes.
 
-    The ledger contains only dates and aggregate counters, never user data or keys.
+    This legacy global-only class contains dates and aggregate counters. Production
+    DailyBudget uses FairLedger with pseudonymous per-user counters (no raw IDs).
     SQLite transactions serialize concurrent reservations. Missing usage retains
     the reservation, and an unavailable ledger blocks paid calls.
     """
@@ -164,9 +165,21 @@ class DailyBudget:
                         raise ValueError()
                     calls = int(os.getenv("HAKSAPICK_DAILY_MAX_CALLS", "20"))
                     path = os.getenv("HAKSAPICK_BUDGET_LEDGER_PATH", "").strip()
-                    budget = (PersistentDailyLedger(calls, int(dollars * 1_000_000), path, day.isoformat())
-                              if path else LocalBudget(calls, int(dollars * 1_000_000)))
+                    from app.llm.fair_budget import FairLedger
+                    if path:
+                        Path(path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+                    budget = FairLedger(calls, int(dollars * 1_000_000), path, day.isoformat())
                 except (ValueError, OverflowError, InvalidOperation):
                     raise ValueError("invalid_daily_budget") from None
                 self.budget, self.day = budget, day
             return self.budget
+
+    def for_user(self, owner):
+        try:
+            calls = int(os.getenv('HAKSAPICK_USER_DAILY_MAX_CALLS', '5'))
+            dollars = Decimal(os.getenv('HAKSAPICK_USER_DAILY_BUDGET_USD', '0.5'))
+            if not dollars.is_finite():
+                raise ValueError()
+            return self.current().for_user(owner, calls, int(dollars * 1_000_000))
+        except (ValueError, OverflowError, InvalidOperation):
+            raise ValueError('invalid_user_daily_budget') from None

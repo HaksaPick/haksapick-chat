@@ -86,8 +86,9 @@ class RecommendationHandoffTest {
         add(user, "현장실습");
         add(other, "현장실습");
         var source = source(row());
-        doAnswer(call -> response(call.getArgument(0), false)).when(core).recommend(any());
+        doAnswer(call -> response(call.getArgument(0), false)).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         assertEquals("complete", service.execute(user, source).status());
+        verify(core).recommend(any(), org.mockito.ArgumentMatchers.eq(user));
         assertEquals("recommend", store.readCurrent(user, source).get(0).bucket());
         var view = store.forC(user, source);
         assertEquals("15", view.notices().get(0).id());
@@ -111,7 +112,7 @@ class RecommendationHandoffTest {
         String user = owner();
         add(user, "현장실습");
         var source = source(row());
-        doAnswer(call -> response(call.getArgument(0), true)).when(core).recommend(any());
+        doAnswer(call -> response(call.getArgument(0), true)).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         assertEquals("failed", service.execute(user, source).status());
         assertEquals("analysis_error", store.readCurrent(user, source).get(0).bucket());
         assertTrue(store.forC(user, source).notices().isEmpty());
@@ -137,7 +138,7 @@ class RecommendationHandoffTest {
                     case "coverage" -> ((com.fasterxml.jackson.databind.node.ArrayNode)item.path("judgment").path("conditions")).removeAll();
                 }
                 return batch;
-            }).when(core).recommend(any());
+            }).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
             assertEquals(502, assertThrows(ResponseStatusException.class,
                     () -> service.execute(user, source)).getStatusCode().value(), fault);
             assertTrue(store.readCurrent(user, source).isEmpty());
@@ -154,7 +155,7 @@ class RecommendationHandoffTest {
             ObjectNode batch = response(call.getArgument(0), false);
             add(user, "장학금");
             return batch;
-        }).when(core).recommend(any());
+        }).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         assertEquals(409, assertThrows(ResponseStatusException.class,
                 () -> service.execute(user, source)).getStatusCode().value());
         assertTrue(store.readCurrent(user, source).isEmpty());
@@ -177,7 +178,7 @@ class RecommendationHandoffTest {
             ((ObjectNode) item.path("judgment")).put("eligibility", "unknown");
             item.putArray("reason_codes").add("eligibility_unknown");
             return batch;
-        }).when(core).recommend(any());
+        }).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         service.execute(user, source);
         assertEquals("review", store.readCurrent(user, source).get(0).bucket());
         assertTrue(store.forC(user, source).notices().isEmpty());
@@ -200,13 +201,13 @@ class RecommendationHandoffTest {
         String user = owner(), other = owner();
         add(user, "현장실습");
         var source = source(row());
-        doAnswer(call -> response(call.getArgument(0), false)).when(core).recommend(any());
+        doAnswer(call -> response(call.getArgument(0), false)).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         var first = service.execute(user, source);
         doAnswer(call -> {
             var batch = response(call.getArgument(0), true);
             batch.put("evaluated_at", Instant.now().plusSeconds(1).toString());
             return batch;
-        }).when(core).recommend(any());
+        }).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         var second = service.execute(user, source);
         assertNotEquals(first.runId(), second.runId());
         var rows = store.readHistory(user, 0, 10);
@@ -256,11 +257,11 @@ class RecommendationHandoffTest {
             deadline.putArray("evidence").addObject().put("field","content").put("quote","신청 자격 및 마감 없음");
             batch.put("cache_hits",req.cached_analyses().size());
             return batch;
-        }).when(core).recommend(any());
+        }).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         service.execute(first,src);
         service.execute(second,src);
         var captured=org.mockito.ArgumentCaptor.forClass(RecommendationHandoff.CoreRequest.class);
-        verify(core,times(2)).recommend(captured.capture());
+        verify(core,times(2)).recommend(captured.capture(), org.mockito.ArgumentMatchers.anyString());
         assertTrue(captured.getAllValues().get(0).cached_analyses().isEmpty());
         var cached=captured.getAllValues().get(1).cached_analyses();
         assertEquals(1,cached.size());
@@ -297,7 +298,7 @@ class RecommendationHandoffTest {
             j.putArray("eligibility_evidence").addObject().put("field","content").put("quote",body);
             ((ObjectNode)item.path("deadline")).putArray("evidence").addObject().put("field","title").put("quote",title);
             return batch;
-        }).when(core).recommend(any());
+        }).when(core).recommend(any(), org.mockito.ArgumentMatchers.anyString());
         assertEquals("complete",service.execute(user,authorized).status());
         var current=store.readCurrent(user,authorized).get(0);
         assertEquals("ineligible",current.bucket());

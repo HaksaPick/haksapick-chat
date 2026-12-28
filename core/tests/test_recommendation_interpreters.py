@@ -120,6 +120,21 @@ def test_provider_contract_and_budget(provider):
     assert state.invoked == 1
 
 
+def test_personal_budget_reason_settlement_and_identity_privacy(provider, tmp_path, caplog):
+    from app.llm.fair_budget import FairLedger
+    from app.llm.budget import BudgetExceeded
+    adapter, state, _ = provider
+    global_budget = FairLedger(10, 10_000_000, str(tmp_path / 'ledger'), 'day')
+    adapter.budget = global_budget.for_user('owner-not-for-model', 1, 1_000_000)
+    adapter.interpret(inputs())
+    assert global_budget._row(adapter.budget.subject) == (1, 450, 450)
+    with pytest.raises(BudgetExceeded, match='user_daily_call_limit'):
+        adapter.interpret(inputs())
+    assert state.invoked == 1
+    assert 'owner-not-for-model' not in str(state.messages)
+    assert 'owner-not-for-model' not in caplog.text
+
+
 @pytest.mark.parametrize("field,value", [
     ("stop", "max_tokens"), ("count", 0), ("count", 2), ("name", "delete_preferences"),
 ])

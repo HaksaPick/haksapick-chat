@@ -44,6 +44,8 @@ class RecommendationProgressService {
         if (jobs.scoped() && worker.launchLimitReached())
             return status("blocked","launch_attempt_limit",job,version);
         if (job.dailyAttempts()>=dailyLimit)return status("blocked","daily_budget_exhausted",job,version);
+        if (job.lastError()!=null && RecommendationWorker.USER_DAILY_LIMITS.contains(job.lastError()))
+            return status("blocked",job.lastError(),job,version);
         if (job.lastError()!=null)return status("retrying",job.lastError(),job,version);
         return status("queued",null,job,version);
     }

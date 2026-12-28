@@ -37,7 +37,7 @@ class ChatSearchHttpTest {
     private Operation add(String text){return new Operation("add",null,new Draft("notices","include","preferred",text));}
     @Test void immediateSearchUsesAuthenticatedOwnerAndNoPreferenceWrite()throws Exception{
         String user=owner();
-        when(core.interpret(any())).thenReturn(new CoreReply("no_change","가상 공지를 찾았습니다",List.of(),null,"trace",plan()));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("no_change","가상 공지를 찾았습니다",List.of(),null,"trace",plan()));
         when(search.search(user,plan(),List.of())).thenReturn(found());
         mvc.perform(send(user,Map.of("message","AI 인턴 찾아줘"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.search_result.items[0].notice_id").value("12"))
@@ -50,7 +50,7 @@ class ChatSearchHttpTest {
     @Test void emptySearchExplainsAllSourceScopeWithoutChangingPreferences()throws Exception{
         String user=owner();
         var scholarship=new SearchPlan("search",List.of(List.of("장학금")),List.of());
-        when(core.interpret(any())).thenReturn(new CoreReply("no_change","조회",List.of(),null,"trace",scholarship));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("no_change","조회",List.of(),null,"trace",scholarship));
         when(search.search(user,scholarship,List.of())).thenReturn(new SearchResult("empty",List.of(),false));
         mvc.perform(send(user,Map.of("message","최근 장학금 공지 찾아줘"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.search_result.status").value("empty"))
@@ -68,7 +68,7 @@ class ChatSearchHttpTest {
     }
     @Test void mixedSearchOffersAndOnlyExplicitApprovalCommits()throws Exception{
         String user=owner();
-        when(core.interpret(any())).thenReturn(new CoreReply("propose","검토",List.of(add("AI 인턴")),null,"trace",plan()));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("propose","검토",List.of(add("AI 인턴")),null,"trace",plan()));
         when(search.search(user,plan(),List.of())).thenReturn(found());
         var response=mvc.perform(send(user,Map.of("message","AI 인턴 받고 싶어"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.search_result.items[0].title").value("AI 인턴 공지"))
@@ -81,7 +81,7 @@ class ChatSearchHttpTest {
     }
     @Test void modelCannotReferenceUnlistedNoticeOrForgeOwner()throws Exception{
         String user=owner();
-        when(core.interpret(any())).thenReturn(new CoreReply("no_change","조회",List.of(),null,"trace",
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("no_change","조회",List.of(),null,"trace",
                 new SearchPlan("details",List.of(),List.of("99"))));
         mvc.perform(send(user,Map.of("message","그 공지","recent_notice_ids",List.of("12"))))
             .andExpect(status().isBadGateway());
@@ -89,10 +89,10 @@ class ChatSearchHttpTest {
     }
     @Test void refinedProposalInvalidatesOldBeforeEitherCanBeApproved()throws Exception{
         String user=owner();
-        when(core.interpret(any())).thenReturn(new CoreReply("propose","검토",List.of(add("현장실습")),null,"trace"));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("propose","검토",List.of(add("현장실습")),null,"trace"));
         String first=json.readTree(mvc.perform(send(user,Map.of("message","현장실습 추가")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("proposal_id").asText();
-        when(core.interpret(any())).thenReturn(new CoreReply("propose","검토",List.of(add("AI 인턴")),null,"trace"));
+        when(core.interpret(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(new CoreReply("propose","검토",List.of(add("AI 인턴")),null,"trace"));
         String second=json.readTree(mvc.perform(send(user,Map.of("message","아니다 인턴만","active_proposal_id",first)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.replaced_proposal_id").value(first))
                 .andReturn().getResponse().getContentAsString()).path("proposal_id").asText();

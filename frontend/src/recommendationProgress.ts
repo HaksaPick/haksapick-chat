@@ -66,6 +66,8 @@ export function recommendationMessage(p: RecommendationProgress): { title: strin
     worker_unavailable: ['추천 서비스가 준비되지 않았어요', '추천 처리 연결을 확인한 후 다시 시도해 주세요.'],
     launch_attempt_limit: ['이번 실행의 분석 한도에 도달했어요', `${count} 시연 실행 한도를 확인한 후 다시 진행해 주세요.`.trim()],
     daily_budget_exhausted: ['오늘의 추천 분석 한도에 도달했어요', '이미 확인한 결과는 유지돼요. 다음 날 다시 요청해 주세요.'],
+    user_daily_call_limit: ['오늘 본인의 AI 이용 한도에 도달했어요', '이미 확인한 결과는 유지돼요. 내일 자동으로 이어서 확인해요.'],
+    user_daily_cost_limit: ['오늘 본인의 AI 이용 한도에 도달했어요', '이미 확인한 결과는 유지돼요. 내일 자동으로 이어서 확인해요.'],
   };
   const [title, detail] = reasons[p.reason ?? ''] ?? ['공지 분석을 마치지 못했어요', `${count} 연결 상태를 확인하고 다시 요청해 주세요.`.trim()];
   return { title, detail, animated: false };

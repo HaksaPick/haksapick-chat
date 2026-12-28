@@ -38,12 +38,20 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
     now = clock or (lambda: datetime.now(timezone.utc))
     daily_budget = DailyBudget(now)
 
-    def make_recommendation_pipeline():
+    def make_recommendation_pipeline(user_budget):
         if recommendation_factory is not None:
             return recommendation_factory()
         if os.getenv("HAKSAPICK_PAID_ENABLED") != "1" or os.getenv("HAKSAPICK_RECOMMENDATION_ENABLED") != "1":
             raise HTTPException(status_code=503, detail="recommendation_disabled")
-        return build_claude_pipeline(budget=daily_budget.current(), cache_capacity=0)
+        user_budget.parent.check_user(user_budget, max_output_tokens=8192)
+        return build_claude_pipeline(budget=user_budget.parent, personal_budget=user_budget, cache_capacity=0)
+
+    def user_budget(http):
+        values = http.headers.getlist('X-HaksaPick-Budget-Owner')
+        # Only the authenticated Backend sends this header. It never enters model context.
+        if len(values) != 1 or not values[0] or len(values[0]) > 256:
+            raise HTTPException(status_code=422, detail='budget_owner_required')
+        return daily_budget.for_user(values[0])
 
     @app.get("/health")
     def health():
@@ -66,7 +74,7 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
         return JSONResponse(status_code=422, content={"detail": "invalid_request"})
 
     @app.post("/internal/haksapick/interpret", response_model=DialogueResponse)
-    def interpret(request: DialogueRequest) -> DialogueResponse:
+    def interpret(request: DialogueRequest, http: Request) -> DialogueResponse:
         request = traced_request(request)
         started = time.monotonic()
         record(request.trace_id, "core_request", "received")
@@ -82,18 +90,20 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
             raise HTTPException(status_code=429, detail="core_capacity_limit")
         record(request.trace_id, "input_guard", "ok")
         try:
-            adapter = interpreter if interpreter is not None else LangChainClaudeInterpreter(PINNED_MODEL,daily_budget.current())
+            adapter = interpreter if interpreter is not None else LangChainClaudeInterpreter(PINNED_MODEL,user_budget(http))
             response = LangGraphDialogueRunner(adapter).run(request)
             record(request.trace_id, "core_response", "ok", http_status=200,
                    duration_ms=round((time.monotonic() - started) * 1000))
             return response
         except BudgetExceeded as exc:
-            reason = str(exc) if str(exc) in {"daily_call_limit", "daily_cost_limit"} else "local_session_budget"
-            budget = getattr(adapter, "budget", None)
+            reason = str(exc) if str(exc) in {"daily_call_limit", "daily_cost_limit", "user_daily_call_limit", "user_daily_cost_limit"} else "local_session_budget"
+            budget = getattr(locals().get('adapter'), "budget", None)
             record(request.trace_id, "provider", "blocked", reason=reason,
                    **(budget.snapshot() if budget else {}))
             record(request.trace_id, "core_response", "error", http_status=429, reason=reason)
             raise HTTPException(status_code=429, detail=reason) from None
+        except HTTPException:
+            raise
         except (ValueError, ValidationError):
             record(request.trace_id, "core_response", "error", http_status=502, reason="invalid_llm_output",
                    duration_ms=round((time.monotonic() - started) * 1000))
@@ -126,7 +136,7 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
             rank_slots.release()
 
     @app.post("/internal/haksapick/recommend", response_model=RecommendationBatchResponse)
-    def recommend(request: RecommendationBatchRequest) -> RecommendationBatchResponse:
+    def recommend(request: RecommendationBatchRequest, http: Request) -> RecommendationBatchResponse:
         try:
             serialize_context(request)
             prepared = prepare_batch(request)
@@ -137,8 +147,12 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
         if not slots.acquire(blocking=False):
             raise HTTPException(status_code=429, detail="core_capacity_limit")
         try:
-            pipeline = make_recommendation_pipeline()
+            enabled = os.getenv('HAKSAPICK_PAID_ENABLED') == '1' and os.getenv('HAKSAPICK_RECOMMENDATION_ENABLED') == '1'
+            pipeline = make_recommendation_pipeline(user_budget(http) if recommendation_factory is None and enabled else None)
             return execute_batch(request, prepared, pipeline, now=now())
+        except BudgetExceeded as exc:
+            reason = str(exc) if str(exc) in {'daily_call_limit','daily_cost_limit','user_daily_call_limit','user_daily_cost_limit'} else 'local_session_budget'
+            raise HTTPException(status_code=429, detail=reason) from None
         except HTTPException:
             raise
         except Exception:

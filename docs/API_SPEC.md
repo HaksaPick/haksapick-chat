@@ -286,3 +286,14 @@ B 독립 Backend는 DTO를 직접, Production dev는 기존 `{data: ...}` 어댑
 처리 수는 현재 설정 버전·정책의 누적 기록이며 이번 요청의 완료율이 아닙니다.
 completed도 정상 추천이나 알림이 존재한다는 의미는 아닙니다.
 자세한 사유·폴링·중단 계약은 [추천 상태 문서](RECOMMENDATION_PROGRESS.md)를 따릅니다.
+
+
+## 사용자별 AI 한도 내부 헤더
+
+인증된 Backend owner를 내부 전용 `X-HaksaPick-Budget-Owner` 헤더로 전달합니다.
+브라우저 값은 사용하지 않으며 모델 입력·장부·로그에 원래 ID를 넣지 않습니다.
+Core가 가명 집계와 전체 집계를 한 트랜잭션에서 예약·정산합니다.
+기존 본문 DTO와 승인·소유권 계약은 유지합니다.
+개인 초과는 `user_daily_call_limit` / `user_daily_cost_limit` HTTP 429로 구분합니다.
+기존 전체 장부는 보존하며 새 가명 개인 집계와 seed 메타데이터를 추가합니다.
+[설정·귀속·마이그레이션·한계](operations/PER_USER_AI_BUDGET.md)를 참고하세요.

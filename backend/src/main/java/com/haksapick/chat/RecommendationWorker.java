@@ -23,6 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnProperty(name="haksapick.recommendation.worker-enabled", havingValue="true")
 class RecommendationWorker {
     private static final Logger LOG=LoggerFactory.getLogger(RecommendationWorker.class);
+    private static final java.time.ZoneId BUDGET_ZONE=java.time.ZoneId.of("Asia/Seoul");
+    static final Set<String> USER_DAILY_LIMITS=Set.of("user_daily_call_limit","user_daily_cost_limit");
     private final RecommendationWorkStore jobs;
     private final PreferenceService preferences;
     private final RecommendationCoreClient core;
@@ -124,10 +126,23 @@ class RecommendationWorker {
                     result.status(),result.succeeded(),result.failed());
             jobs.finish(claim,true,null,2);
         } catch (RuntimeException ex) {
+            if (ex instanceof ResponseStatusException limited && limited.getReason()!=null
+                    && USER_DAILY_LIMITS.contains(limited.getReason())) {
+                // Retrying today cannot succeed and would spend the evaluation cap shared with other owners.
+                LOG.info("recommendation_job_deferred reason={}",limited.getReason());
+                jobs.finish(claim,true,limited.getReason(),secondsUntilBudgetReset());
+                return;
+            }
             LOG.warn("recommendation_job_failed type={}",ex.getClass().getSimpleName());
             long delay=Math.min(3600,30L * (1L << Math.min(7,claim.attempts())));
             jobs.finish(claim,claim.attempts()<4,"execution_failed",delay);
         }
+    }
+
+    private static long secondsUntilBudgetReset() {
+        var now=java.time.ZonedDateTime.now(BUDGET_ZONE);
+        var reset=now.toLocalDate().plusDays(1).atStartOfDay(BUDGET_ZONE);
+        return java.time.Duration.between(now,reset).toSeconds()+5;
     }
 
     RankRequest fitPage(Snapshot snapshot,List<NoticeRow> candidates) {

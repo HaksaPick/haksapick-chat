@@ -41,6 +41,7 @@ class CoreHttpRoundTripTest {
     private static final AtomicInteger calls = new AtomicInteger();
     private static final AtomicReference<String> lastBody = new AtomicReference<>();
     private static final AtomicReference<String> lastHeader = new AtomicReference<>();
+    private static final AtomicReference<String> lastBudgetOwner = new AtomicReference<>();
     private static final HttpServer core = startCore();
 
     @Autowired MockMvc mvc;
@@ -75,6 +76,7 @@ class CoreHttpRoundTripTest {
     private static void handle(HttpExchange exchange) throws IOException {
         calls.incrementAndGet();
         lastHeader.set(exchange.getRequestHeaders().getFirst("X-HaksaPick-Internal-Token"));
+        lastBudgetOwner.set(exchange.getRequestHeaders().getFirst("X-HaksaPick-Budget-Owner"));
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         lastBody.set(body);
         String response;
@@ -136,6 +138,16 @@ class CoreHttpRoundTripTest {
                 .content(mapper.writeValueAsBytes(java.util.Map.of(
                         "message", message, "recent_history",
                         List.of(java.util.Map.of("role", "user", "content", "학사 공지 관심"))))), owner);
+    }
+
+    @Test
+    void budgetOwnerComesFromJwtAndIgnoresBrowserHeader() throws Exception {
+        String owner = "budget-" + UUID.randomUUID();
+        mvc.perform(message(owner, "고마워").header("X-HaksaPick-Budget-Owner", "other-student"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(owner, lastBudgetOwner.get());
+        org.junit.jupiter.api.Assertions.assertFalse(lastBody.get().contains(owner));
+        org.junit.jupiter.api.Assertions.assertFalse(lastBody.get().contains("other-student"));
     }
 
     @Test

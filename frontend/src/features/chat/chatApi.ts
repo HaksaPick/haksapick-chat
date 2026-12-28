@@ -156,6 +156,8 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
       await response.body?.cancel();
       if (response.status === 429) {
         const reason=response.headers.get('X-HaksaPick-Limit-Reason');
+        if(reason==='user_daily_call_limit')throw Error('오늘 본인의 AI 이용 횟수를 모두 사용했어요. 내일 다시 이용할 수 있어요.');
+        if(reason==='user_daily_cost_limit')throw Error('오늘 본인의 AI 이용 예산을 모두 사용했어요. 내일 다시 이용할 수 있어요.');
         if(reason==='daily_call_limit')throw Error('오늘의 AI 이용 횟수를 모두 사용했어요. 내일 다시 이용할 수 있어요.');
         if(reason==='daily_cost_limit'||reason==='local_session_budget')throw Error('오늘의 AI 이용 예산이 부족해요. 내일 다시 이용할 수 있어요.');
         throw Error('요청이 많아 처리하기 어려워요. 잠시 후 다시 시도해 주세요.');

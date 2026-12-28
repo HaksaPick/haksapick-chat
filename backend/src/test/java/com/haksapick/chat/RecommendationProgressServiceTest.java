@@ -58,6 +58,9 @@ class RecommendationProgressServiceTest {
         var done=service.read("alice");assertEquals("completed",done.state());assertEquals(3,done.processedCount());assertEquals(1,done.failedCount());
     }
     @Test void retryAndFinalFailureAreDifferentAndUnapprovedUserGetsNoAnalysis() {
+        job(false,false,"user_daily_call_limit",1,0,1);
+        assertEquals("blocked",service.read("alice").state());
+        assertEquals("user_daily_call_limit",service.read("alice").reason());
         job(false,false,"execution_failed",0,0,0);assertEquals("retrying",service.read("alice").state());
         job(true,false,"execution_failed",0,0,0);assertEquals("failed",service.read("alice").state());
         when(preferences.read("alice")).thenReturn(new ChatContract.Snapshot(0,new ChatContract.Confirmed(List.of())));
